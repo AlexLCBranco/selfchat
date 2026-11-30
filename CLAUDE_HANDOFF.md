@@ -18,7 +18,7 @@ Implementation-continuity record. Keep the states **Implemented**, **Tested**, *
 
 ## Not yet done / next steps
 
-1. Owner imports the real backup (`node import-backup.js "<backup.json>"`) and confirms `RESULT: MATCH`. Optionally first with `--data` into a trial folder.
+1. Done 2026-11-30: trial import, then real import of `selfchat-backup-2026-11-30.json` into `DocumentsSelfChat Data`, both `RESULT: MATCH` (13 chats, 1203 messages, 158 attachments, 1 Trash item). 19 image messages (Nov 5–8) reference pictures that were already absent from the backup; the messages are kept and show "Image unavailable". The server then opened the folder (integrity passed, 159 records), served every chat with no browser errors, and wrote the first verified backup to `DocumentsSelfChat Backups`.
 2. Owner switches: merge `storage-rebuild` into `main`. Decide then whether to retire the hosted site (needs explicit approval; changing Vercel settings is not covered by standing authorization).
 3. The old browser data in IndexedDB at `http://127.0.0.1:47832` is not read or changed by v3.0.0; it stays as a fallback until the owner decides otherwise.
 
