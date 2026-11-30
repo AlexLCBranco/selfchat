@@ -5,7 +5,7 @@ IDs are SC-1, SC-2, ... (never reused or renumbered). Status: Candidate → Appr
 
 ## Next
 
-- **SC-23 switch-over (owner step):** import the real backup into `Documents\SelfChat Data` with `node import-backup.js`, confirm `RESULT: MATCH`, then merge branch `storage-rebuild` into `main`. Until then `main` and the hosted site stay on v2.10.0.
+- **SC-23 switch-over:** the real backup (`selfchat-backup-2026-11-30.json`) was imported into `Documents\SelfChat Data` on 2026-11-30 with `RESULT: MATCH` (13 chats, 1203 messages, 158 attachments, 1 Trash item). Remaining: the owner checks the app, then `storage-rebuild` is merged into `main`. Until then `main` and the hosted site stay on v2.10.0.
 
 ## Approved
 
