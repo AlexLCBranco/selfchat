@@ -218,12 +218,12 @@ function verifyImport(store, parsed) {
 function formatReport(report) {
   const rows = ["chats", "messages", "attachments", "trash"];
   const lines = [];
-  lines.push(`${"".padEnd(13)}${"in backup".padStart(11)}${"in store".padStart(11)}${"found".padStart(9)}`);
+  lines.push(`${"".padEnd(13)}${"in backup".padStart(11)}${"in store".padStart(11)}${"found".padStart(16)}`);
   rows.forEach(key => {
     const label = key === "trash" ? "trash items" : key;
     const after = report.storeAfter ? report.storeAfter[key] : "-";
     const found = report.verification ? `${report.verification.found[key]}/${report.backup[key]}` : "-";
-    lines.push(`${label.padEnd(13)}${String(report.backup[key]).padStart(11)}${String(after).padStart(11)}${found.padStart(9)}`);
+    lines.push(`${label.padEnd(13)}${String(report.backup[key]).padStart(11)}${String(after).padStart(11)}${` ${found}`.padStart(16)}`);
   });
   lines.push("");
   lines.push(`Added: ${report.added.chats} chats, ${report.added.messages} messages, ${report.added.attachments} attachments, ${report.added.trash} trash items, ${report.added.customStickers} stickers`);

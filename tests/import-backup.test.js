@@ -100,3 +100,10 @@ test("importing through the running app reports counts and then serves the data"
   const bad = await request(server, "POST", "/api/import", { hello: "world" });
   assert.equal(bad.status, 400);
 });
+
+test("the count table keeps its columns apart for large numbers", () => {
+  const { formatReport } = require("../transfer");
+  const counts = { chats: 13, messages: 1203, attachments: 158, trash: 1 };
+  const text = formatReport({ backup: counts, storeAfter: counts, verification: { ok: true, found: counts, missing: {} }, added: counts, updated: counts, unchanged: counts, skipped: [], warnings: [] });
+  assert.match(text, /messages\s+1203\s+1203\s+1203\/1203/);
+});
