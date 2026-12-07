@@ -129,6 +129,8 @@ test("a stopped server shows an error screen on load, and a failed send keeps th
   const page = await h.newPage();
   await ready(page);
   await openChat(page, "NBA");
+  // The reload below is served by the offline app shell, so it has to be installed before the server stops.
+  await page.evaluate(() => navigator.serviceWorker.ready.then(() => null));
   await stopServer(h.server);
   await page.fill("#messageInput", "not yet saved");
   await page.press("#messageInput", "Enter");
@@ -179,6 +181,8 @@ test("feature parity: attachments, edit, star, pin, move, Trash, chats, notes an
   // Edit
   await page.click('#messageList article:has(.message-text:text-is("second"))', { button: "right" });
   await page.click('#messageContextMenu [data-action="edit"]');
+  // The app focuses the box and puts the caret at the end a frame after it opens; fill only after that.
+  await page.waitForSelector(".inline-message-edit textarea:focus");
   await page.fill(".inline-message-edit textarea", "second edited");
   await page.click('.inline-message-edit button[type="submit"]');
   await page.waitForSelector('#messageList .message-text:text-is("second edited")');

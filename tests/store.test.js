@@ -155,8 +155,10 @@ test("invalid operations are rejected and nothing is written", t => {
 });
 
 test("a delete is never derived from a difference: undeclared removals are refused", () => {
-  const before = { chats: [{ id: "nba", name: "NBA" }], messages: [message("m1"), message("m2")], customStickers: [], trash: [], drafts: {} };
-  const after = { ...before, messages: [message("m2")] };
+  // The kept message is the same record before and after (a second message("m2") could get a later timestamp).
+  const kept = message("m2");
+  const before = { chats: [{ id: "nba", name: "NBA" }], messages: [message("m1"), kept], customStickers: [], trash: [], drafts: {} };
+  const after = { ...before, messages: [{ ...kept }] };
   assert.throws(() => core.operationsForChange(before, after), error => error.code === "UNDECLARED_DELETE");
   const ops = core.operationsForChange(before, after, { messages: ["m1"] });
   assert.deepEqual(ops, [{ op: "delete", store: "messages", id: "m1" }]);

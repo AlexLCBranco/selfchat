@@ -41,7 +41,11 @@ test("killing the server during writes never loses an acknowledged message", asy
         }
       }
     });
-    await new Promise(resolve => setTimeout(resolve, 150 + round * 70));
+    // Kill mid-stream at a different moment each round, but only once this round has acknowledged writes to lose:
+    // a fixed wait alone acknowledges too few when the machine is busy.
+    const before = acknowledged.length;
+    while (acknowledged.length < before + 12) await new Promise(resolve => setTimeout(resolve, 5));
+    await new Promise(resolve => setTimeout(resolve, round * 70));
     await harness.kill();
     stop = true;
     await Promise.allSettled(writers);

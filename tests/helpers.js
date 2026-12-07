@@ -7,7 +7,14 @@ const path = require("path");
 const http = require("http");
 
 const ROOT = path.join(__dirname, "..");
-let nextPort = 48100 + Math.floor(Math.random() * 500);
+// Test files run in parallel, one process each, and the test runner numbers the processes that are running at the
+// same time (NODE_TEST_WORKER_ID). Each number gets its own block of ports, so two files can never take each other's
+// port (a restarted server must get its old port back). The blocks stay below the real app's port.
+const PORT_BLOCK = 200;
+function firstPort(workerId) {
+  return 20000 + (Number(workerId) || 0) * PORT_BLOCK;
+}
+let nextPort = firstPort(process.env.NODE_TEST_WORKER_ID);
 
 function tempDir(label) {
   return fs.mkdtempSync(path.join(os.tmpdir(), `selfchat-${label}-`));
@@ -72,4 +79,4 @@ function message(id, chatId = "nba", text = `text ${id}`, createdAt = new Date()
   return { id, chatId, text, createdAt, editedAt: null };
 }
 
-module.exports = { ROOT, tempDir, removeDir, startServer, stopServer, request, message };
+module.exports = { PORT_BLOCK, firstPort, ROOT, tempDir, removeDir, startServer, stopServer, request, message };

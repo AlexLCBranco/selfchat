@@ -209,6 +209,8 @@ test("the chat keeps its scroll position while the window is resized through eve
   const { page } = await app(t, 1400);
   await page.click('[data-chat-open-id] .chat-row-name:text-is("NBA")');
   for (let i = 0; i < 40; i += 1) await send(page, `line ${i}`);
+  // The app scrolls to the newest message a frame after a send; let that finish before scrolling up.
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   await page.evaluate(() => { document.querySelector("#messageStage").scrollTop = 300; });
   await resize(page, 500);
   await page.click("#backToChatsButton");
