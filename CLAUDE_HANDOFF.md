@@ -19,6 +19,13 @@ Implementation-continuity record. Keep the states **Implemented**, **Tested**, *
 - **Not automated:** how it feels while dragging the window edge. Dragging a selection onto a sidebar chat is not possible in one-pane mode; Move from the menu still works.
 - **Deployed:** not applicable (local app). The server on this PC serves this folder, so a page reload shows v3.1.0.
 
+## Fix: inline edit lost when another change arrives (v3.1.1, 2026-12-07)
+
+- **Cause:** `commitChanges` and `scheduleRemoteRender` run `state = normalizeState(state)`, which deep-copies every record. `startInlineMessageEdit` kept the message object from when the box opened, so after any other save it edited a discarded copy: no operation was sent, but the screen was updated. Present since v3.0.0.
+- **Fix:** the submit handler looks the message up by id in the current `state`. Rule for new code: never keep a record object across an `await` or a user pause; keep its id.
+- **Test:** `an edit left open while another change arrives is still saved` in `tests/e2e.test.js` (fails on v3.1.0).
+- Also on 2026-12-07 the test suite was made stable under parallel runs (own port block per test process, waits on conditions instead of fixed times); 20 consecutive full runs passed.
+
 ## Delivery state
 
 - **Implemented:** yes, on `main` (`storage-rebuild` was merged into it on 2026-12-07; `main` is the only line).

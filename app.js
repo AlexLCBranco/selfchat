@@ -1805,6 +1805,10 @@ function startInlineMessageEdit(messageId) {
   });
   form.addEventListener("submit", async event => {
     event.preventDefault();
+    // Saves and live updates replace the records in `state` with copies, so the record from when the box
+    // opened may no longer be the live one. Edit the current record, or nothing would be saved.
+    const message = state.messages.find(item => item.id === messageId);
+    if (!message) { cancelInlineMessageEdit(); return showToast("This message is no longer in the chat", 5000); }
     const text = input.value.trim();
     if (!text && message.type !== "image" && message.type !== "file") return;
     const previous = structuredClone(message);

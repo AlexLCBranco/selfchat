@@ -399,3 +399,28 @@ test("the backup folder can be changed in Settings and a verified backup is writ
   assert.equal(fs.readdirSync(target).filter(name => name.startsWith("SelfChat backup ")).length, 1);
   assert.equal((await h.state()).meta.backupDir, target);
 });
+
+test("an edit left open while another change arrives is still saved", async t => {
+  const h = await app(t);
+  const page = await h.newPage();
+  await ready(page);
+  await openChat(page, "NBA");
+  await send(page, "original");
+  await page.click('#messageList article:has(.message-text:text-is("original"))', { button: "right" });
+  await page.click('#messageContextMenu [data-action="edit"]');
+  await page.waitForSelector(".inline-message-edit textarea:focus");
+  // Something else is saved while the edit box is open (another tab, here a direct request).
+  const other = await request(h.server, "POST", "/api/commit", { origin: "another-tab", ops: [{ op: "put", store: "messages", value: { id: "from-elsewhere", chatId: "soccer", text: "from another tab", createdAt: new Date().toISOString(), editedAt: null } }] });
+  assert.equal(other.status, 200);
+  await page.waitForSelector('.chat-row[data-chat-id="soccer"] .chat-row-preview:text-is("from another tab")');
+  await page.fill(".inline-message-edit textarea", "edited while busy");
+  await page.click('.inline-message-edit button[type="submit"]');
+  await page.waitForSelector('#messageList .message-text:text-is("edited while busy")');
+  await page.waitForSelector(".inline-message-edit", { state: "detached" });
+  const saved = (await h.state()).messages.find(message => message.text.startsWith("edited") || message.text === "original");
+  assert.equal(saved.text, "edited while busy", "the edit shown on screen is the edit on disk");
+  await page.reload();
+  await ready(page);
+  await page.waitForSelector('#messageList .message-text:text-is("edited while busy")');
+  assert.deepEqual(h.errors, []);
+});
