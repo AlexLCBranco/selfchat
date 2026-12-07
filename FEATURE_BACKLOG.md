@@ -8,11 +8,12 @@ IDs are SC-1, SC-2, ... (never reused or renumbered). Status: Candidate → Appr
 - **SC-23 switch-over:** done 2026-12-07. `storage-rebuild` was merged into `main`; `main` is the only branch (v3.2.0 since SC-18 and SC-25). Open question for the owner: retire the hosted site (`selfchat-home.vercel.app`) or leave it.
 - **Owner check (SC-25):** in a normal Chrome tab, press Ctrl+2 with SelfChat open. Chrome is expected to switch tabs instead of opening chat 2 (which is why Alt+1–9 was added and is the listed binding). This cannot be automated: test tools send keys straight to the page and skip the browser's own shortcuts.
 
+- **SC-21 dropped** by the owner on 2026-12-07 (see `DECISIONS.md`). The ID is not reused.
+
 ## Approved
 
 | ID | Feature | Notes |
 |---|---|---|
-| SC-21 | Installable Windows desktop application | Supported Windows install and app-like launch. Now also needs the local server to start with the app. |
 | SC-22 | Installable mobile experience with offline functionality | Out of scope for the storage rebuild; with disk storage on the PC this needs a new design before work starts. |
 
 ## Candidate

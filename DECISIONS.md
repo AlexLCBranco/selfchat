@@ -349,6 +349,12 @@ Replaces the browser-storage decisions above (IndexedDB as source of truth, sing
 - **Import** of the existing backup format merges by stable ID, never deletes, and prints matching counts; it is the gate for switching.
 - **Interface** was ported, not rewritten: rendering and interaction code is unchanged; only the storage layer and storage-related text changed.
 
+## 2026-12-07 — No installable Windows application (SC-21 dropped)
+
+SC-21 is removed from the backlog on the owner's instruction. SelfChat is used in a normal Chrome tab, with the local server starting at sign-in. The manifest and service worker stay as they are; no Windows packaging or app-window work is planned.
+
+Reason: on 2026-12-01 the owner found a separate app window inconvenient and went back to a Chrome tab, and the server already starts on its own.
+
 ## 2026-12-07 — Sections are stored on the chat, not as messages (v3.2.0, SC-18)
 
 A section divider is `{ id, name, at }` in the chat record's `sections` list. It is shown before every message created after `at`; "above a message" means one millisecond before that message. Dividers are not messages: they never appear in message counts, previews, search, copy, All Messages, or Trash, and changing them writes only the chat record.

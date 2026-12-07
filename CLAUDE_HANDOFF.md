@@ -26,7 +26,7 @@ Implementation-continuity record. Keep the states **Implemented**, **Tested**, *
 - **SC-25 implemented:** `#shortcutsDialog`, Settings → Keyboard shortcuts, `?` when not typing; Alt+P and Alt+1–9 in the document `keydown` handler in `app.js`; the hint line under the composer.
 - **Tested:** `tests/sections-shortcuts.test.js` (4 end-to-end tests, including every listed shortcut) and 2 unit tests in `tests/app-core.test.js`.
 - **Not automated, and why:** whether Chrome passes Ctrl+1–9 to a page in a normal tab. Playwright and browser-extension key presses go straight to the page and skip the browser's own shortcuts. One owner check is listed in `FEATURE_BACKLOG.md`.
-- **Next approved items:** SC-21 (Windows install) and SC-22 (mobile) both need a decision or a design from the owner before work starts; see `FEATURE_BACKLOG.md`.
+- **Next approved item:** SC-22 (mobile) only, and it needs a new design from the owner before work starts. SC-21 (Windows install) was dropped by the owner on 2026-12-07; see `DECISIONS.md`.
 
 ## Fix: inline edit lost when another change arrives (v3.1.1, 2026-12-07)
 
