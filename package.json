@@ -1,6 +1,6 @@
 {
   "name": "selfchat",
-  "version": "3.0.0",
+  "version": "3.1.0",
   "description": "SelfChat is a private, desktop-first message stream organized into multiple chats containing only you. A local server saves everything to disk.",
   "main": "server.js",
   "directories": {

@@ -2,17 +2,27 @@
 
 Implementation-continuity record. Keep the states **Implemented**, **Tested**, **Committed**, **Pushed**, **Deployed** separate. Earlier history (v0.9.2–v2.10.0, IndexedDB and SC-20 sync) is in git history of this file (`e80931f`).
 
-## Current state (2026-11-24)
+## Current state (2026-12-07)
 
-- Branch `storage-rebuild` holds **v3.0.0**: the disk-backed storage rebuild from `REBUILD_SPEC.md` (SC-23). `main` and `https://selfchat-home.vercel.app` remain **v2.10.0**, untouched.
+- Branch `storage-rebuild` holds **v3.1.0**: the disk-backed storage rebuild from `REBUILD_SPEC.md` (SC-23, v3.0.0) plus the responsive layout (SC-24, v3.1.0). `main` and `https://selfchat-home.vercel.app` remain **v2.10.0**, untouched.
 - Owner decisions (2026-11-24): leave the hosted site as-is for now; drop sync; data folder `Documents\SelfChat Data`; backup folder `Documents\SelfChat Backups`; Delete permanently = hide only (text stays in the log); backups at start + hourly if changed; retention newest per day for 30 days + newest 5 today; version 3.0.0.
 - The interface was ported, not rewritten. Storage-related text changed: data status panel (data folder, integrity, message count, last backup), "Saved on this PC", Settings copy, backup-folder dialog (path entry replaces the browser folder picker), Delete-permanently wording, recovery-preview wording, error/loading screen replacing the single-tab screen. The pairing dialog and sync section were removed.
 - Sending: the text stays in the composer until the server acknowledges the save, then the message appears (previously optimistic).
 
+## SC-24 responsive layout (v3.1.0, 2026-12-07)
+
+- **Implemented:** `styles.css` (fluid columns, breakpoints at 999px for split view, 699px for one pane, 479px for small extras), `index.html` (`#backToChatsButton`), `app.js` (`showConversationPane` / `showChatListPane`; the `chat-list-open` class on `.app` only matters under 700px).
+- The conversation is the default pane in a narrow window, so load, resize and the fast send loop behave as in a wide window. The hidden pane uses `visibility: hidden` in the same grid cell, not `display: none`, so the chat keeps its scroll position.
+- Bubble widths come from `--bubble-max` on `.message`; code blocks and file cards set a `min-width` on the bubble relative to it instead of fixed `vw` minimums.
+- Ctrl+K shows the chat list and focuses the filter; Escape there returns to the conversation. The chat notes button hides under 480px (still in Chat options). The keyboard hint line hides under 700px.
+- **Tested:** `npm test` 96/96 (5 new in `tests/layout.test.js`, which fail on v3.0.0), the `node --check` list, and screenshots at 360–1400px from a throwaway data folder.
+- **Not automated:** how it feels while dragging the window edge. Dragging a selection onto a sidebar chat is not possible in one-pane mode; Move from the menu still works.
+- **Deployed:** not applicable (local app). The server on this PC serves this folder, so a page reload shows v3.1.0.
+
 ## Delivery state
 
 - **Implemented:** yes, on `storage-rebuild`.
-- **Tested:** yes, `npm test` (unit, integration, crash, import, backup, Playwright end-to-end) and the `node --check` list in `AGENTS.md`, on 2026-11-24. See `BUILT.md` and the final report for counts.
+- **Tested:** yes, `npm test` (unit, integration, crash, import, backup, Playwright end-to-end) and the `node --check` list in `AGENTS.md`, on 2026-11-24 and again on 2026-12-07. See `BUILT.md` and the final report for counts.
 - **Committed / Pushed:** see git; the branch is pushed to `origin/storage-rebuild`. Not merged to `main`.
 - **Deployed:** no, and not deployable to Vercel as-is: the app needs the local server.
 
