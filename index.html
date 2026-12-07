@@ -8,7 +8,7 @@
   <title>SelfChat</title>
   <link rel="icon" href="icon.svg?v=3" type="image/svg+xml">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="stylesheet" href="styles.css?v=42">
+  <link rel="stylesheet" href="styles.css?v=43">
 </head>
 <body>
   <div class="app" id="app" inert>
@@ -42,12 +42,15 @@
       </div>
       <div class="sidebar-foot">
         <span class="local-status"><span class="status-dot" aria-hidden="true"></span>Saved on this PC</span>
-        <span class="app-version" title="SelfChat version">v3.0.0</span>
+        <span class="app-version" title="SelfChat version">v3.1.0</span>
       </div>
     </aside>
 
     <main class="conversation">
       <header class="conversation-header">
+        <button class="icon-button back-button" id="backToChatsButton" type="button" aria-label="Back to chat list" title="Back to chats">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>
+        </button>
         <div class="chat-avatar" id="activeChatAvatar">🏀</div>
         <div class="conversation-title">
           <strong id="activeChatName">NBA</strong>
@@ -484,6 +487,6 @@
   <script src="storage-core.js?v=11"></script>
   <script src="store-core.js?v=1"></script>
   <script src="app-core.js?v=15"></script>
-  <script src="app.js?v=51"></script>
+  <script src="app.js?v=52"></script>
 </body>
 </html>

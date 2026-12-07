@@ -3,6 +3,10 @@
 Shipped work only, newest first. Planned work is in `FEATURE_BACKLOG.md`, never here; unplanned ideas are in `IDEAS.md`.
 Entries before 2026-11-24 were backfilled from the old status table in `FEATURE_BACKLOG.md`.
 
+## 2026-12-07
+- SC-24 — Layout adapts to any window size (v3.1.0, branch `storage-rebuild`)
+  No 860px floor. Wide: two panes with a fluid sidebar (280–390px). Under 700px: one pane at a time, chat list full width, back arrow in the conversation header. Split view shows from 1000px and collapses to the one conversation below that (the choice is kept). Search bar and selection bar wrap; code blocks, file cards, inline edit, dialogs and the image viewer shrink. Tested at 360, 500, 700, 900, 1100, 1400 and 1920px.
+
 ## 2026-11-24
 - SC-23 — Disk-backed storage rebuild (v3.0.0, branch `storage-rebuild`, not yet the live version)
   The local server is the only writer: every change is a checksum-chained line appended to `Documents\SelfChat Data\log.jsonl` and flushed before it is acknowledged; attachments are hash-named verified files; deletes are explicit; a broken or unreadable data folder shows a blocking error screen, never empty chats; any number of tabs with live updates; dated, verified, never-overwritten backups; import of the existing backup format with matching counts. Cross-device sync (SC-20 foundations) removed.

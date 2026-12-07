@@ -606,6 +606,18 @@ function activeChat() {
   return state.chats.find(chat => chat.id === state.activeChatId) || state.chats[0];
 }
 
+// Narrow windows show one pane at a time (styles.css, max-width: 699px). The conversation is the default pane;
+// this class shows the chat list instead. In a wide window both panes are visible and the class has no effect.
+function showConversationPane() {
+  elements.app.classList.remove("chat-list-open");
+}
+
+function showChatListPane() {
+  closeContextMenu();
+  closeStickerPanel();
+  elements.app.classList.add("chat-list-open");
+}
+
 function splitChat() {
   return state.chats.find(chat => chat.id === splitChatId) || null;
 }
@@ -1016,6 +1028,7 @@ function openGlobalView() {
   focusedMessageId = null;
   closeContextMenu();
   closeStickerPanel();
+  showConversationPane();
   render();
   elements.messageStage.focus({ preventScroll: true });
 }
@@ -2101,6 +2114,7 @@ function stageStickerImage(file) {
 
 async function selectChat(id, messageId = null) {
   if (!state.chats.some(chat => chat.id === id)) return;
+  showConversationPane();
   globalViewOpen = false;
   localStorage.removeItem(GLOBAL_VIEW_KEY);
   clearPendingImages();
@@ -2440,6 +2454,7 @@ elements.chatFilterInput.addEventListener("keydown", event => {
     renderChats();
     renderPinnedMessageBanner();
     updateSavedMessageCount();
+    showConversationPane();
     elements.messageInput.focus();
   }
   if (event.key === "Enter") {
@@ -2616,6 +2631,7 @@ elements.chatForm.addEventListener("submit", async event => {
   globalViewOpen = false;
   localStorage.removeItem(GLOBAL_VIEW_KEY);
   elements.chatDialog.close();
+  showConversationPane();
   render();
   elements.messageInput.focus();
 });
@@ -2720,6 +2736,14 @@ elements.chatNotesForm.addEventListener("submit", event => {
   void saveChatNotes();
 });
 elements.splitViewButton.addEventListener("click", () => splitChatId ? closeSplitView() : openSplitView());
+$("#backToChatsButton").addEventListener("click", () => {
+  showChatListPane();
+  (elements.chatList.querySelector(".chat-row.active .chat-row-main") || elements.chatFilterInput).focus();
+});
+// The split pane is not laid out while the window is too narrow for it; put it back at the newest message when it returns.
+window.matchMedia("(min-width: 1000px)").addEventListener("change", event => {
+  if (event.matches && splitChatId) elements.splitMessageStage.scrollTop = elements.splitMessageStage.scrollHeight;
+});
 $("#closeSplitViewButton").addEventListener("click", closeSplitView);
 $("#openSplitAsPrimaryButton").addEventListener("click", () => openSplitAsPrimary());
 $("#splitPrimaryAction").addEventListener("click", () => openSplitAsPrimary());
@@ -3511,6 +3535,7 @@ document.addEventListener("keydown", event => {
   }
   if ((event.ctrlKey || event.metaKey) && event.key.toLocaleLowerCase() === "k" && !document.querySelector("dialog[open]")) {
     event.preventDefault();
+    showChatListPane();
     elements.chatFilterInput.focus();
     elements.chatFilterInput.select();
     return;
@@ -3518,6 +3543,7 @@ document.addEventListener("keydown", event => {
   if ((event.ctrlKey || event.metaKey) && event.key.toLocaleLowerCase() === "f" && !document.querySelector("dialog[open]")) {
     if (globalViewOpen) return;
     event.preventDefault();
+    showConversationPane();
     $("#messageSearchButton").click();
     return;
   }

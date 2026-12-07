@@ -348,3 +348,9 @@ Replaces the browser-storage decisions above (IndexedDB as source of truth, sing
 - **Hosted site.** `selfchat-home.vercel.app` is left on v2.10.0, untouched. Its data is separate. Decide later whether to retire it.
 - **Import** of the existing backup format merges by stable ID, never deletes, and prints matching counts; it is the gate for switching.
 - **Interface** was ported, not rewritten: rendering and interaction code is unchanged; only the storage layer and storage-related text changed.
+
+## 2026-12-07 — Layout adapts to the window (v3.1.0, SC-24)
+
+The layout has no minimum width. From 700px it is two panes with a fluid sidebar; below 700px it shows one pane at a time (chat list, or conversation with a back arrow), and the conversation is the default pane. Split view needs 1000px and collapses to the one conversation below that without forgetting the chosen chat. This is for narrow desktop windows; the product stays desktop-first and this is not the mobile experience (SC-22).
+
+Reason: the owner keeps SelfChat in a Chrome tab beside other windows, and the 860px floor cut off the composer in narrow windows.
