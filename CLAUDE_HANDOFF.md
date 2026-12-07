@@ -4,7 +4,7 @@ Implementation-continuity record. Keep the states **Implemented**, **Tested**, *
 
 ## Current state (2026-12-07)
 
-- Branch `storage-rebuild` holds **v3.1.0**: the disk-backed storage rebuild from `REBUILD_SPEC.md` (SC-23, v3.0.0) plus the responsive layout (SC-24, v3.1.0). `main` and `https://selfchat-home.vercel.app` remain **v2.10.0**, untouched.
+- `main` holds **v3.1.0**: the disk-backed storage rebuild from `REBUILD_SPEC.md` (SC-23, v3.0.0) plus the responsive layout (SC-24, v3.1.0). `storage-rebuild` was merged into `main` on 2026-12-07 and `main` is the only line. `https://selfchat-home.vercel.app` is untouched and not updated by pushes; on 2026-12-07 it showed v2.9.0.
 - Owner decisions (2026-11-24): leave the hosted site as-is for now; drop sync; data folder `Documents\SelfChat Data`; backup folder `Documents\SelfChat Backups`; Delete permanently = hide only (text stays in the log); backups at start + hourly if changed; retention newest per day for 30 days + newest 5 today; version 3.0.0.
 - The interface was ported, not rewritten. Storage-related text changed: data status panel (data folder, integrity, message count, last backup), "Saved on this PC", Settings copy, backup-folder dialog (path entry replaces the browser folder picker), Delete-permanently wording, recovery-preview wording, error/loading screen replacing the single-tab screen. The pairing dialog and sync section were removed.
 - Sending: the text stays in the composer until the server acknowledges the save, then the message appears (previously optimistic).
@@ -21,15 +21,15 @@ Implementation-continuity record. Keep the states **Implemented**, **Tested**, *
 
 ## Delivery state
 
-- **Implemented:** yes, on `storage-rebuild`.
+- **Implemented:** yes, on `main` (`storage-rebuild` was merged into it on 2026-12-07; `main` is the only line).
 - **Tested:** yes, `npm test` (unit, integration, crash, import, backup, Playwright end-to-end) and the `node --check` list in `AGENTS.md`, on 2026-11-24 and again on 2026-12-07. See `BUILT.md` and the final report for counts.
-- **Committed / Pushed:** see git; the branch is pushed to `origin/storage-rebuild`. Not merged to `main`.
+- **Committed / Pushed:** see git; `main` is pushed to `origin/main`.
 - **Deployed:** no, and not deployable to Vercel as-is: the app needs the local server.
 
 ## Not yet done / next steps
 
 1. Done 2026-11-30: trial import, then real import of `selfchat-backup-2026-11-30.json` into `Documents\SelfChat Data`, both `RESULT: MATCH` (13 chats, 1203 messages, 158 attachments, 1 Trash item). 19 image messages (Nov 5–8) reference pictures that were already absent from the backup; the messages are kept and show "Image unavailable". The server then opened the folder (integrity passed, 159 records), served every chat with no browser errors, and wrote the first verified backup to `Documents\SelfChat Backups`.
-2. Owner switches: merge `storage-rebuild` into `main`. Decide then whether to retire the hosted site (needs explicit approval; changing Vercel settings is not covered by standing authorization).
+2. Done 2026-12-07: `storage-rebuild` merged into `main`. Still open: whether to retire the hosted site (needs explicit approval; changing Vercel settings is not covered by standing authorization).
 3. Done 2026-11-30 (owner approved): the server starts at Windows sign-in from a hidden Startup shortcut, `%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup\SelfChat server.lnk` (powershell → `node server.js` in this folder, hidden). Tested by restarting the server through it: integrity passed, 1204 messages. The owner uses `http://127.0.0.1:47832` in a normal Chrome tab alongside their other tabs, not as a standalone app window (changed 2026-12-01: the separate window was inconvenient). If Chrome has it installed as an app, turn off "Open as window" in `chrome://apps` or uninstall it. To undo, delete the shortcut or disable it in Task Manager → Startup apps.
 4. The old browser data in IndexedDB at `http://127.0.0.1:47832` is not read or changed by v3.0.0; it stays as a fallback until the owner decides otherwise.
 
