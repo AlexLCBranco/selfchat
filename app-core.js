@@ -255,6 +255,78 @@
       .join("\n\n");
   }
 
+  // Named timeline sections (SC-18). A section is a divider stored on its chat as { id, name, at }.
+  // It sits before every message created after `at`, so deleting or moving messages never disturbs it.
+  function chatSections(chat) {
+    return (Array.isArray(chat?.sections) ? chat.sections : [])
+      .filter(section => section && typeof section.id === "string" && Number.isFinite(Date.parse(section.at)))
+      .slice()
+      .sort((a, b) => Date.parse(a.at) - Date.parse(b.at) || a.id.localeCompare(b.id));
+  }
+
+  function normalizeSectionName(value) {
+    return String(value || "").replace(/\s+/g, " ").trim().slice(0, 60);
+  }
+
+  function addSection(chat, section, updatedAt) {
+    if (!chat || !section?.id || !Number.isFinite(Date.parse(section.at)) || !updatedAt) return null;
+    const added = { id: section.id, name: normalizeSectionName(section.name), at: new Date(Date.parse(section.at)).toISOString() };
+    chat.sections = [...chatSections(chat).filter(item => item.id !== added.id), added];
+    chat.updatedAt = updatedAt;
+    return added;
+  }
+
+  function renameSection(chat, sectionId, name, updatedAt) {
+    const section = chatSections(chat).find(item => item.id === sectionId);
+    if (!section || !updatedAt) return null;
+    chat.sections = chatSections(chat).map(item => item.id === sectionId ? { ...item, name: normalizeSectionName(name) } : item);
+    chat.updatedAt = updatedAt;
+    return chat.sections.find(item => item.id === sectionId);
+  }
+
+  function removeSection(chat, sectionId, updatedAt) {
+    const section = chatSections(chat).find(item => item.id === sectionId);
+    if (!section || !updatedAt) return null;
+    const rest = chatSections(chat).filter(item => item.id !== sectionId);
+    if (rest.length) chat.sections = rest; else delete chat.sections;
+    chat.updatedAt = updatedAt;
+    return section;
+  }
+
+  // The moment just before a message, so a section created there lands directly above it.
+  function sectionTimeBefore(message) {
+    const time = Date.parse(message?.createdAt);
+    return Number.isFinite(time) ? new Date(time - 1).toISOString() : null;
+  }
+
+  // Messages (already in timeline order) with the chat's sections placed between them.
+  function buildTimeline(messages, sections) {
+    const dividers = chatSections({ sections });
+    const items = [];
+    let next = 0;
+    (messages || []).forEach(message => {
+      const time = Date.parse(message.createdAt);
+      while (next < dividers.length && Date.parse(dividers[next].at) < time) items.push({ type: "section", section: dividers[next++] });
+      items.push({ type: "message", message });
+    });
+    while (next < dividers.length) items.push({ type: "section", section: dividers[next++] });
+    return items;
+  }
+
+  // Everything under one divider: up to the next divider or the end of the chat.
+  function messagesBelowSection(messages, sections, sectionId) {
+    const items = buildTimeline(messages, sections);
+    const start = items.findIndex(item => item.type === "section" && item.section.id === sectionId);
+    if (start < 0) return [];
+    const below = [];
+    for (let index = start + 1; index < items.length && items[index].type === "message"; index += 1) below.push(items[index].message);
+    return below;
+  }
+
+  function sectionCopyText(messages, sections, sectionId, labelForMessage = messagePlainText) {
+    return messagesBelowSection(messages, sections, sectionId).map(message => labelForMessage(message)).filter(Boolean).join("\n\n");
+  }
+
   function resolveReply(state, message, labelForMessage = messagePlainText) {
     if (!message?.replyToId) return null;
     const live = state.messages?.find(item => item.id === message.replyToId);
@@ -299,5 +371,5 @@
     return { attachments, messages };
   }
 
-  return { createTextSendController, sortChatsByPinAndActivity, groupGlobalMessages, reorderChat, moveChatByOffset, setChatPinned, setMessageFlag, messageMatchesFilters, normalizeMessageTags, setChatNote, resolveSplitChatId, duplicateMessage, parseFencedCode, moveMessages, moveMessagesToTrash, undoMessagesToTrash, messagePlainText, copySelectedText, resolveReply, createAttachmentBatch };
+  return { createTextSendController, sortChatsByPinAndActivity, groupGlobalMessages, reorderChat, moveChatByOffset, setChatPinned, setMessageFlag, messageMatchesFilters, normalizeMessageTags, setChatNote, resolveSplitChatId, duplicateMessage, parseFencedCode, moveMessages, moveMessagesToTrash, undoMessagesToTrash, messagePlainText, copySelectedText, chatSections, normalizeSectionName, addSection, renameSection, removeSection, sectionTimeBefore, buildTimeline, messagesBelowSection, sectionCopyText, resolveReply, createAttachmentBatch };
 });

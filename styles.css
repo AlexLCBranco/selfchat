@@ -207,6 +207,17 @@ body.marquee-selecting { user-select: none; cursor: crosshair; }
 .global-visibility-row span:nth-child(2) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
 .global-visibility-row input { width: 17px; height: 17px; margin: 0; accent-color: var(--accent); cursor: pointer; }
 .day-divider { align-self: center; margin: 14px 0; padding: 6px 11px; border-radius: 7px; color: #d4dde2; background: #182229; box-shadow: 0 1px 2px var(--shadow); font-size: 10px; text-transform: uppercase; letter-spacing: .06em; }
+.section-divider { align-self: stretch; display: flex; align-items: center; gap: 8px; min-width: 0; margin: 12px 0 8px; color: var(--muted); font-size: 11px; }
+.section-divider::before, .section-divider::after { content: ""; flex: 1 1 16px; height: 1px; background: rgba(134,150,160,.42); }
+.section-divider button { flex: 0 1 auto; min-width: 0; padding: 4px 9px; border: 1px solid transparent; border-radius: 999px; color: inherit; background: transparent; cursor: pointer; font-size: 11px; }
+.section-divider .section-name { overflow: hidden; color: #dce7ea; background: #182229; box-shadow: 0 1px 2px var(--shadow); font-weight: 650; letter-spacing: .02em; text-overflow: ellipsis; white-space: nowrap; }
+.section-divider span.section-name { padding: 4px 9px; border-radius: 999px; }
+.section-divider .section-copy { flex: 0 0 auto; color: var(--accent); border-color: rgba(0,168,132,.35); }
+.section-divider .section-delete { flex: 0 0 auto; padding: 2px 7px; font-size: 15px; line-height: 1; }
+.section-divider button:hover, .section-divider button:focus-visible { border-color: var(--accent); color: white; outline: 0; }
+.section-divider.unnamed .section-name, .section-divider .section-delete { opacity: 0; }
+.section-divider.unnamed .section-name { color: var(--muted); background: transparent; box-shadow: none; font-weight: 400; }
+.section-divider:hover .section-name, .section-divider:hover .section-delete, .section-divider:focus-within .section-name, .section-divider:focus-within .section-delete { opacity: 1; }
 .message { --bubble-max: 78%; position: relative; align-self: flex-end; width: fit-content; max-width: min(760px, var(--bubble-max)); margin: 2px 0; padding: 7px 9px 5px; border-radius: 8px 0 8px 8px; background: var(--bubble); box-shadow: 0 1px 1px var(--shadow); }
 .message:hover { background: var(--bubble-hover); }
 .message::after { content: ""; position: absolute; right: -8px; top: 0; border-top: 8px solid var(--bubble); border-right: 8px solid transparent; }
@@ -517,6 +528,11 @@ body.message-dragging, body.message-dragging * { cursor: grabbing !important; us
 .authorized-device-row strong, .authorized-device-row small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .authorized-device-row small { color: var(--muted); font-family: Consolas, monospace; font-size: 9px; }
 .authorized-device-row button { flex: 0 0 auto; padding: 5px 8px; border: 1px solid #6c3440; border-radius: 6px; color: var(--danger); background: transparent; cursor: pointer; font-size: 10px; }
+.shortcut-list { display: grid; gap: 2px; margin: 0 0 8px; }
+.shortcut-list > div { display: grid; grid-template-columns: minmax(0, 11fr) minmax(0, 10fr); gap: 12px; align-items: center; padding: 7px 2px; border-bottom: 1px solid rgba(134,150,160,.14); }
+.shortcut-list dt { color: var(--muted); font-size: 11px; }
+.shortcut-list dd { margin: 0; font-size: 12px; }
+.shortcut-list kbd { display: inline-block; min-width: 22px; padding: 2px 6px; border: 1px solid #40525b; border-bottom-width: 2px; border-radius: 5px; color: var(--text); background: #111b21; font: 11px/1.4 Consolas, "Cascadia Code", monospace; text-align: center; }
 .dialog-warning { margin: 0; padding: 10px 11px; border-left: 3px solid #f3c969; color: #d9e0e3; background: rgba(243,201,105,.08); font-size: 11px; line-height: 1.5; }
 dialog:has(.chat-notes-card) { width: min(650px, calc(100% - 40px)); }
 .chat-notes-card textarea { min-height: 260px; resize: vertical; line-height: 1.5; }

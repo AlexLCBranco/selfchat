@@ -8,7 +8,7 @@
   <title>SelfChat</title>
   <link rel="icon" href="icon.svg?v=3" type="image/svg+xml">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="stylesheet" href="styles.css?v=43">
+  <link rel="stylesheet" href="styles.css?v=44">
 </head>
 <body>
   <div class="app" id="app" inert>
@@ -42,7 +42,7 @@
       </div>
       <div class="sidebar-foot">
         <span class="local-status"><span class="status-dot" aria-hidden="true"></span>Saved on this PC</span>
-        <span class="app-version" title="SelfChat version">v3.1.1</span>
+        <span class="app-version" title="SelfChat version">v3.2.0</span>
       </div>
     </aside>
 
@@ -157,7 +157,7 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 11 17-8-8 17-1-7-8-2Z"/><path d="m11 13 9-10"/></svg>
         </button>
       </form>
-      <div class="keyboard-hint" id="keyboardHint">Ctrl+K find chat · Ctrl+[ / ] switch · Ctrl+1–9 open · Ctrl+F find · Enter send</div>
+      <div class="keyboard-hint" id="keyboardHint">Ctrl+K find chat · Ctrl+[ / ] switch · Alt+1–9 open · Ctrl+F find · Enter send · all shortcuts in Settings</div>
     </main>
 
     <aside class="split-conversation" id="splitConversation" aria-label="Split chat view" hidden>
@@ -230,6 +230,7 @@
       <div class="dialog-label">CHAT OPTIONS</div>
       <h2 id="optionsChatName">NBA</h2>
       <button class="option-row" id="pinChatButton" type="button"><span>Pin chat</span><b>⌖</b></button>
+      <button class="option-row" id="addSectionButton" type="button"><span>Add section divider at end</span><b>＋</b></button>
       <button class="option-row" id="chatNotesOptionsButton" type="button"><span>Chat notes</span><b id="chatNotesStatus">Empty</b></button>
       <button class="option-row" id="starredMessagesButton" type="button"><span>Starred messages</span><b id="starredMessageCount">0</b></button>
       <button class="option-row" id="mediaGalleryButton" type="button"><span>Media, links and files</span><b id="mediaGalleryCount">0</b></button>
@@ -320,6 +321,38 @@
     </form>
   </dialog>
 
+  <dialog id="sectionDialog">
+    <form class="dialog-card compact" id="sectionForm">
+      <div class="dialog-label">SECTION</div>
+      <h2>Name this section</h2>
+      <label for="sectionNameInput">Optional name</label>
+      <input id="sectionNameInput" maxlength="60" placeholder="Sent to work, ideas, week 50…" autocomplete="off">
+      <p class="dialog-copy">Leave it empty for a plain divider. Messages are never changed.</p>
+      <div class="dialog-actions"><button class="button secondary" id="cancelSectionButton" type="button">Cancel</button><button class="button primary" type="submit">Save name</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="shortcutsDialog">
+    <div class="dialog-card compact">
+      <div class="dialog-label">KEYBOARD</div>
+      <h2>Shortcuts</h2>
+      <dl class="shortcut-list" id="shortcutList">
+        <div><dt><kbd>Enter</kbd></dt><dd>Send the message</dd></div>
+        <div><dt><kbd>Shift</kbd> + <kbd>Enter</kbd></dt><dd>New line</dd></div>
+        <div><dt><kbd>↑</kbd> in an empty message box</dt><dd>Edit your last message</dd></div>
+        <div><dt><kbd>Ctrl</kbd> + <kbd>Enter</kbd></dt><dd>Save an edit</dd></div>
+        <div><dt><kbd>Ctrl</kbd> + <kbd>K</kbd></dt><dd>Find a chat or message</dd></div>
+        <div><dt><kbd>Ctrl</kbd> + <kbd>F</kbd></dt><dd>Search this chat</dd></div>
+        <div><dt><kbd>Ctrl</kbd> + <kbd>[</kbd> or <kbd>]</kbd></dt><dd>Previous or next chat</dd></div>
+        <div><dt><kbd>Alt</kbd> + <kbd>1</kbd>–<kbd>9</kbd></dt><dd>Open chat 1–9 in the list</dd></div>
+        <div><dt><kbd>Alt</kbd> + <kbd>P</kbd></dt><dd>Pin or unpin this chat</dd></div>
+        <div><dt><kbd>Esc</kbd></dt><dd>Close search, or cancel a reply, edit or selection</dd></div>
+        <div><dt><kbd>?</kbd></dt><dd>Show this list (when you are not typing)</dd></div>
+      </dl>
+      <button class="button secondary full" id="closeShortcutsButton" type="button">Done</button>
+    </div>
+  </dialog>
+
   <dialog id="settingsDialog">
     <div class="dialog-card compact">
       <div class="dialog-label">YOUR DATA</div>
@@ -330,6 +363,7 @@
       <label class="option-row file-row" for="importInput"><span>Import backup</span><b>↑</b></label>
       <input id="importInput" type="file" accept="application/json" hidden>
       <button class="option-row" id="openTrashButton" type="button"><span>Trash</span><b id="trashCount">0</b></button>
+      <button class="option-row" id="shortcutsButton" type="button"><span>Keyboard shortcuts</span><b>?</b></button>
       <div class="install-section">
         <div class="dialog-label">APP &amp; OFFLINE</div>
         <p id="offlineAppStatus" aria-live="polite">Checking offline availability…</p>
@@ -474,6 +508,7 @@
     <button type="button" data-action="tags">Edit tags</button>
     <button type="button" data-action="duplicate">Duplicate message</button>
     <button type="button" data-action="edit">Edit</button>
+    <button type="button" data-action="section">Add section above</button>
     <button type="button" data-action="select">Select</button>
     <button type="button" data-action="move">Move</button>
     <button class="danger" type="button" data-action="delete">Delete</button>
@@ -486,7 +521,7 @@
   <div class="toast" id="toast" role="status"></div>
   <script src="storage-core.js?v=11"></script>
   <script src="store-core.js?v=1"></script>
-  <script src="app-core.js?v=15"></script>
-  <script src="app.js?v=52"></script>
+  <script src="app-core.js?v=16"></script>
+  <script src="app.js?v=53"></script>
 </body>
 </html>

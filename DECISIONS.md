@@ -349,6 +349,18 @@ Replaces the browser-storage decisions above (IndexedDB as source of truth, sing
 - **Import** of the existing backup format merges by stable ID, never deletes, and prints matching counts; it is the gate for switching.
 - **Interface** was ported, not rewritten: rendering and interaction code is unchanged; only the storage layer and storage-related text changed.
 
+## 2026-12-07 — Sections are stored on the chat, not as messages (v3.2.0, SC-18)
+
+A section divider is `{ id, name, at }` in the chat record's `sections` list. It is shown before every message created after `at`; "above a message" means one millisecond before that message. Dividers are not messages: they never appear in message counts, previews, search, copy, All Messages, or Trash, and changing them writes only the chat record.
+
+Reason: deleting, moving, editing or restoring messages can never disturb a divider, and backups, import, recovery points and chat Trash carry dividers with the chat without any new storage or format.
+
+## 2026-12-07 — Shortcut bindings (v3.2.0, SC-25)
+
+Alt+1–9 opens a chat and Alt+P pins or unpins the open chat. Ctrl+1–9 still works where the browser lets it reach the page (an installed app window) but is not listed, and Ctrl+Alt+Shift+P is removed. The shortcut list (Settings, or `?` when not typing) names only bindings covered by an automated test.
+
+Reason: the owner uses SelfChat in a normal Chrome tab, where Chrome keeps Ctrl+1–9 for switching its own tabs.
+
 ## 2026-12-07 — Layout adapts to the window (v3.1.0, SC-24)
 
 The layout has no minimum width. From 700px it is two panes with a fluid sidebar; below 700px it shows one pane at a time (chat list, or conversation with a back arrow), and the conversation is the default pane. Split view needs 1000px and collapses to the one conversation below that without forgetting the chosen chat. This is for narrow desktop windows; the product stays desktop-first and this is not the mobile experience (SC-22).

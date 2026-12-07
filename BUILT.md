@@ -4,6 +4,10 @@ Shipped work only, newest first. Planned work is in `FEATURE_BACKLOG.md`, never 
 Entries before 2026-11-24 were backfilled from the old status table in `FEATURE_BACKLOG.md`.
 
 ## 2026-12-07
+- SC-18 — Named timeline sections (v3.2.0)
+  Dividers inside a chat, named or unnamed. Add one at the end (Chat options) or above a message (message menu); click it to name or rename; × deletes it with Undo. "Copy everything below" copies every message under the divider, up to the next divider or the end, as plain text in order. Dividers are stored on the chat (`sections`), so messages are never changed. Not shown in All Messages; read-only in the split pane.
+- SC-25 — Keyboard shortcut list and saner bindings (v3.2.0)
+  Settings → Keyboard shortcuts, or `?` when not typing, lists every shortcut. Alt+P pins or unpins the open chat (replaces Ctrl+Alt+Shift+P). Alt+1–9 opens a chat; Ctrl+1–9 is no longer advertised because Chrome keeps it for its own tabs.
 - Fix — an edit left open while something else was saved is no longer lost (v3.1.1)
   With the inline edit box open, any other save (another tab, a draft) made the box edit a discarded copy: the screen showed the edit, the disk kept the old text. The edit now applies to the live record. Present since v3.0.0.
 - SC-24 — Layout adapts to any window size (v3.1.0)

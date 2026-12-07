@@ -122,6 +122,7 @@ let pinnedMessageIndex = 0;
 let galleryTab = "image";
 const expandedMessageIds = new Set();
 let metadataMessageId = null;
+let sectionDialogId = null;
 let notesChatId = null;
 let splitChatId = null;
 let globalViewOpen = localStorage.getItem(GLOBAL_VIEW_KEY) === "true";
@@ -682,11 +683,14 @@ function renderSplitConversation() {
   elements.splitEmptyState.hidden = messages.length > 0;
   elements.splitMessageList.hidden = messages.length === 0;
   let previousDate = "";
-  elements.splitMessageList.innerHTML = messages.map(message => {
-    const date = formatDay(message.createdAt);
+  const sections = SelfChatAppCore.chatSections(chat);
+  elements.splitEmptyState.hidden = messages.length > 0 || sections.length > 0;
+  elements.splitMessageList.hidden = messages.length === 0 && sections.length === 0;
+  elements.splitMessageList.innerHTML = SelfChatAppCore.buildTimeline(messages, sections).map(item => {
+    const date = formatDay(item.type === "section" ? item.section.at : item.message.createdAt);
     const divider = date !== previousDate ? `<div class="day-divider">${escapeHtml(date)}</div>` : "";
     previousDate = date;
-    return `${divider}${messageArticleHtml(message)}`;
+    return `${divider}${item.type === "section" ? sectionDividerHtml(item.section, true) : messageArticleHtml(item.message)}`;
   }).join("");
   hydrateImages(imageRenderToken, null, elements.splitMessageList, false);
   hydrateFileAttachments(imageRenderToken, elements.splitMessageList);
@@ -719,7 +723,7 @@ function updatePinChatButton(chat = activeChat()) {
   const label = chat?.pinnedAt ? "Unpin chat" : "Pin chat";
   const button = $("#pinChatButton");
   button.querySelector("span").textContent = label;
-  button.title = `${label} (Ctrl+Alt+Shift+P)`;
+  button.title = `${label} (Alt+P)`;
 }
 
 async function saveChatOrder(change, successMessage = "Chat order updated") {
@@ -1301,21 +1305,17 @@ function renderMessages({ scroll = "bottom" } = {}) {
   const matchIds = searchActive ? allMessages.filter(messageMatchesCurrentSearch).map(message => message.id) : [];
   if (messageSearchIndex >= matchIds.length) messageSearchIndex = Math.max(0, matchIds.length - 1);
   const activeMatchId = matchIds[messageSearchIndex];
-  elements.emptyState.hidden = allMessages.length > 0;
-  elements.messageList.hidden = allMessages.length === 0;
+  const hasTimeline = allMessages.length > 0 || activeSections().length > 0;
+  elements.emptyState.hidden = hasTimeline;
+  elements.messageList.hidden = !hasTimeline;
   elements.searchResultCount.textContent = searchActive ? (matchIds.length ? `${messageSearchIndex + 1} of ${matchIds.length}` : "0 found") : "";
   elements.previousSearchResult.disabled = matchIds.length < 2;
   elements.nextSearchResult.disabled = matchIds.length < 2;
   elements.selectionBar.hidden = !hasSelection();
   elements.selectionCount.textContent = `${selectionCount()} selected`;
-  let previousDate = "";
 
-  elements.messageList.innerHTML = visibleMessages.map(message => {
-    const date = formatDay(message.createdAt);
-    const divider = date !== previousDate ? `<div class="day-divider">${date}</div>` : "";
-    previousDate = date;
-    return `${divider}${messageArticleHtml(message, query, activeMatchId)}`;
-  }).join("");
+  elements.messageList.innerHTML = visibleMessages.map(message => messageArticleHtml(message, query, activeMatchId)).join("");
+  refreshDayDividers();
 
   const stickToBottom = scroll === "bottom" && !query && !activeMatchId && !focusedMessageId;
   hydrateImages(renderToken, activeMatchId || focusedMessageId, elements.messageList, stickToBottom);
@@ -1398,21 +1398,122 @@ async function hydrateFileAttachments(renderToken, root = elements.messageList) 
 }
 
 function updateMessageListVisibility() {
-  const hasMessages = messagesFor().length > 0;
-  elements.emptyState.hidden = hasMessages;
-  elements.messageList.hidden = !hasMessages;
+  const hasTimeline = messagesFor().length > 0 || activeSections().length > 0;
+  elements.emptyState.hidden = hasTimeline;
+  elements.messageList.hidden = !hasTimeline;
 }
 
+// Section dividers of the open chat (SC-18). All Messages is a derived view and shows none.
+function activeSections() {
+  return globalViewOpen ? [] : SelfChatAppCore.chatSections(activeChat());
+}
+
+function sectionDividerHtml(section, readOnly = false) {
+  const id = escapeHtml(section.id);
+  const name = escapeHtml(section.name || "");
+  if (readOnly) return `<div class="section-divider" data-section-id="${id}">${name ? `<span class="section-name">${name}</span>` : ""}</div>`;
+  return `<div class="section-divider${name ? "" : " unnamed"}" data-section-id="${id}">
+    <button class="section-name" type="button" data-section-action="rename" title="${name ? "Rename section" : "Name this section"}">${name || "Name this section"}</button>
+    <button class="section-copy" type="button" data-section-action="copy" title="Copy every message below this divider, up to the next divider">Copy everything below</button>
+    <button class="section-delete" type="button" data-section-action="delete" aria-label="Delete section divider" title="Delete divider (messages stay)">×</button>
+  </div>`;
+}
+
+// Places the date separators and the section dividers between the message elements already in the list.
 function refreshDayDividers() {
-  elements.messageList.querySelectorAll(".day-divider").forEach(divider => divider.remove());
+  elements.messageList.querySelectorAll(".day-divider, .section-divider").forEach(divider => divider.remove());
+  const sections = activeSections();
+  let nextSection = 0;
   let previousDate = "";
+  const dayHtml = value => {
+    const date = formatDay(value);
+    if (date === previousDate) return "";
+    previousDate = date;
+    return `<div class="day-divider">${escapeHtml(date)}</div>`;
+  };
   [...elements.messageList.querySelectorAll("[data-message-id]")].forEach(article => {
     const message = state.messages.find(item => item.id === article.dataset.messageId);
     if (!message) return;
-    const date = formatDay(message.createdAt);
-    if (date !== previousDate) article.insertAdjacentHTML("beforebegin", `<div class="day-divider">${escapeHtml(date)}</div>`);
-    previousDate = date;
+    const time = Date.parse(message.createdAt);
+    let html = "";
+    while (nextSection < sections.length && Date.parse(sections[nextSection].at) < time) {
+      html += dayHtml(sections[nextSection].at) + sectionDividerHtml(sections[nextSection]);
+      nextSection += 1;
+    }
+    article.insertAdjacentHTML("beforebegin", html + dayHtml(message.createdAt));
   });
+  let tail = "";
+  while (nextSection < sections.length) {
+    tail += dayHtml(sections[nextSection].at) + sectionDividerHtml(sections[nextSection]);
+    nextSection += 1;
+  }
+  if (tail) elements.messageList.insertAdjacentHTML("beforeend", tail);
+}
+
+// Applies one change to the open chat's dividers and saves it. Messages are never touched.
+async function changeSections(change, failureText) {
+  const chat = activeChat();
+  if (!chat || globalViewOpen) return null;
+  const result = change(chat, new Date().toISOString());
+  if (!result) return null;
+  try {
+    await saveState();
+  } catch (_) {
+    showToast(failureText, 5000);
+    return null;
+  }
+  const anchor = captureScrollAnchor();
+  refreshDayDividers();
+  updateMessageListVisibility();
+  restoreScrollAnchor(anchor);
+  return result;
+}
+
+async function addSectionAtEnd() {
+  const last = messagesFor().at(-1);
+  const at = new Date(Math.max(Date.now(), last ? Date.parse(last.createdAt) + 1 : 0)).toISOString();
+  const added = await changeSections((chat, now) => SelfChatAppCore.addSection(chat, { id: uid(), name: "", at }, now), "Section divider could not be saved");
+  if (!added) return;
+  requestAnimationFrame(scrollToBottom);
+  showToast("Section divider added");
+}
+
+async function addSectionAbove(messageId) {
+  const message = state.messages.find(item => item.id === messageId);
+  const at = SelfChatAppCore.sectionTimeBefore(message);
+  if (!at) return;
+  if (await changeSections((chat, now) => SelfChatAppCore.addSection(chat, { id: uid(), name: "", at }, now), "Section divider could not be saved")) showToast("Section divider added");
+}
+
+async function deleteSection(sectionId) {
+  const removed = await changeSections((chat, now) => SelfChatAppCore.removeSection(chat, sectionId, now), "Section divider could not be deleted");
+  if (!removed) return;
+  const chatId = state.activeChatId;
+  showToast("Section divider deleted", 6000, {
+    label: "Undo",
+    run: async () => {
+      if (state.activeChatId !== chatId) return showToast("Open the chat again to undo", 4000);
+      await changeSections((chat, now) => SelfChatAppCore.addSection(chat, removed, now), "Section divider could not be restored");
+    }
+  });
+}
+
+async function copySectionBelow(sectionId) {
+  const messages = SelfChatAppCore.messagesBelowSection(messagesFor(), activeSections(), sectionId);
+  if (!messages.length) return showToast("Nothing below this divider yet");
+  try {
+    await navigator.clipboard.writeText(SelfChatAppCore.sectionCopyText(messagesFor(), activeSections(), sectionId, messagePlainText));
+    showToast(`${messages.length} message${messages.length === 1 ? "" : "s"} copied`);
+  } catch (_) { showToast("Messages could not be copied", 5000); }
+}
+
+function openSectionDialog(sectionId) {
+  const section = activeSections().find(item => item.id === sectionId);
+  if (!section) return;
+  sectionDialogId = section.id;
+  $("#sectionNameInput").value = section.name || "";
+  $("#sectionDialog").showModal();
+  setTimeout(() => { $("#sectionNameInput").focus(); $("#sectionNameInput").select(); }, 30);
 }
 
 function insertMessageElement(message, { scroll = false } = {}) {
@@ -1642,7 +1743,7 @@ function finishMarqueeSelection(pointerId, cancelled = false) {
 
 elements.messageStage.addEventListener("pointerdown", event => {
   if (event.button !== 0 || event.pointerType === "touch" || document.querySelector("dialog[open]") || appBlocked) return;
-  if (event.target.closest("[data-message-id], .day-divider, button, a, input, textarea, select")) return;
+  if (event.target.closest("[data-message-id], .day-divider, .section-divider, button, a, input, textarea, select")) return;
   const rect = elements.messageStage.getBoundingClientRect();
   const scrollbarWidth = elements.messageStage.offsetWidth - elements.messageStage.clientWidth;
   if (scrollbarWidth > 0 && event.clientX >= rect.right - scrollbarWidth) return;
@@ -2727,6 +2828,27 @@ $("#closeOptionsButton").addEventListener("click", () => elements.optionsDialog.
 $("#pinChatButton").addEventListener("click", () => toggleChatPinned(state.activeChatId));
 elements.chatNotesButton.addEventListener("click", () => openChatNotesDialog());
 $("#chatNotesOptionsButton").addEventListener("click", () => openChatNotesDialog());
+$("#addSectionButton").addEventListener("click", () => {
+  elements.optionsDialog.close();
+  void addSectionAtEnd();
+});
+$("#cancelSectionButton").addEventListener("click", () => $("#sectionDialog").close());
+$("#sectionDialog").addEventListener("close", () => { sectionDialogId = null; });
+$("#sectionForm").addEventListener("submit", async event => {
+  event.preventDefault();
+  const id = sectionDialogId;
+  const name = $("#sectionNameInput").value;
+  if (await changeSections((chat, now) => SelfChatAppCore.renameSection(chat, id, name, now), "Section name could not be saved")) $("#sectionDialog").close();
+});
+function openShortcutsDialog() {
+  if ($("#shortcutsDialog").open) return;
+  $("#shortcutsDialog").showModal();
+}
+$("#shortcutsButton").addEventListener("click", () => {
+  elements.settingsDialog.close();
+  openShortcutsDialog();
+});
+$("#closeShortcutsButton").addEventListener("click", () => $("#shortcutsDialog").close());
 $("#cancelChatNotesButton").addEventListener("click", () => elements.chatNotesDialog.close());
 elements.chatNotesInput.addEventListener("input", updateChatNotesCharacterCount);
 elements.chatNotesInput.addEventListener("keydown", event => {
@@ -3278,7 +3400,8 @@ function openMessageContextMenu(messageElement, x, y) {
   const selectedActions = selectedActionMessageIds();
   elements.contextMenu.querySelector('[data-action="move"]').textContent = selectedActions.length > 1 ? `Move ${selectedActions.length} messages` : "Move";
   elements.contextMenu.style.left = `${Math.min(x, window.innerWidth - 160)}px`;
-  elements.contextMenu.style.top = `${Math.max(6, Math.min(y, window.innerHeight - 430))}px`;
+  elements.contextMenu.querySelector('[data-action="section"]').hidden = globalViewOpen;
+  elements.contextMenu.style.top = `${Math.max(6, Math.min(y, window.innerHeight - 465))}px`;
   elements.contextMenu.hidden = false;
   elements.contextMenu.querySelector("button:not([hidden])")?.focus();
 }
@@ -3335,6 +3458,16 @@ elements.messageList.addEventListener("click", async event => {
   if (suppressMessageClick) {
     event.preventDefault();
     event.stopPropagation();
+    return;
+  }
+  const sectionButton = event.target.closest("[data-section-action]");
+  if (sectionButton) {
+    event.preventDefault();
+    event.stopPropagation();
+    const sectionId = sectionButton.closest("[data-section-id]").dataset.sectionId;
+    if (sectionButton.dataset.sectionAction === "copy") await copySectionBelow(sectionId);
+    if (sectionButton.dataset.sectionAction === "rename") openSectionDialog(sectionId);
+    if (sectionButton.dataset.sectionAction === "delete") await deleteSection(sectionId);
     return;
   }
   const hideGlobalChatButton = event.target.closest("[data-hide-global-chat-id]");
@@ -3493,6 +3626,10 @@ elements.contextMenu.addEventListener("click", async event => {
   if (action === "pin") await toggleMessageFlag(message.id, "pinnedAt");
   if (action === "title") openMessageTitleDialog(message);
   if (action === "tags") openMessageTagsDialog(message);
+  if (action === "section") {
+    closeContextMenu();
+    await addSectionAbove(message.id);
+  }
   if (action === "duplicate") await duplicateMessage(message.id);
   if (action === "edit") {
     if (message.type === "sticker") return;
@@ -3522,7 +3659,14 @@ elements.storageScreen.addEventListener("keydown", event => {
   if (event.key === "Escape") event.preventDefault();
 });
 document.addEventListener("keydown", event => {
-  if (!globalViewOpen && !event.repeat && event.ctrlKey && event.altKey && event.shiftKey && event.key.toLocaleLowerCase() === "p" && !document.querySelector("dialog[open]")) {
+  const typing = event.target instanceof Element && Boolean(event.target.closest("input, textarea, select, [contenteditable='true']"));
+  if (event.key === "?" && !event.ctrlKey && !event.altKey && !event.metaKey && !typing && !appBlocked && !document.querySelector("dialog[open]")) {
+    event.preventDefault();
+    openShortcutsDialog();
+    return;
+  }
+  // Alt+P pins the open chat (it replaced Ctrl+Alt+Shift+P).
+  if (!globalViewOpen && !event.repeat && event.altKey && !event.ctrlKey && !event.shiftKey && !event.metaKey && event.key.toLocaleLowerCase() === "p" && !document.querySelector("dialog[open]")) {
     event.preventDefault();
     toggleChatPinned(state.activeChatId);
     return;
@@ -3532,7 +3676,9 @@ document.addEventListener("keydown", event => {
     switchChatByOffset(event.key === "]" ? 1 : -1);
     return;
   }
-  if (!event.repeat && event.ctrlKey && !event.altKey && !event.shiftKey && /^[1-9]$/.test(event.key) && !document.querySelector("dialog[open]")) {
+  // Alt+1–9 opens a chat. Chrome keeps Ctrl+1–9 for its own tabs, so in a normal tab that combination never
+  // reaches the page; it still works here where the browser lets it through (an installed app window).
+  if (!event.repeat && (event.altKey !== event.ctrlKey) && !event.shiftKey && !event.metaKey && /^[1-9]$/.test(event.key) && !document.querySelector("dialog[open]")) {
     const chat = SelfChatAppCore.sortChatsByPinAndActivity(state.chats, state.messages)[Number(event.key) - 1];
     if (chat) { event.preventDefault(); selectChat(chat.id); }
     return;

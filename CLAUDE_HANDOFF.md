@@ -4,7 +4,7 @@ Implementation-continuity record. Keep the states **Implemented**, **Tested**, *
 
 ## Current state (2026-12-07)
 
-- `main` holds **v3.1.0**: the disk-backed storage rebuild from `REBUILD_SPEC.md` (SC-23, v3.0.0) plus the responsive layout (SC-24, v3.1.0). `storage-rebuild` was merged into `main` on 2026-12-07 and `main` is the only line. `https://selfchat-home.vercel.app` is untouched and not updated by pushes; on 2026-12-07 it showed v2.9.0.
+- `main` holds **v3.2.0** (SC-18 sections and SC-25 shortcuts on top of v3.1.1): the disk-backed storage rebuild from `REBUILD_SPEC.md` (SC-23, v3.0.0) plus the responsive layout (SC-24, v3.1.0). `storage-rebuild` was merged into `main` on 2026-12-07 and `main` is the only line. `https://selfchat-home.vercel.app` is untouched and not updated by pushes; on 2026-12-07 it showed v2.9.0.
 - Owner decisions (2026-11-24): leave the hosted site as-is for now; drop sync; data folder `Documents\SelfChat Data`; backup folder `Documents\SelfChat Backups`; Delete permanently = hide only (text stays in the log); backups at start + hourly if changed; retention newest per day for 30 days + newest 5 today; version 3.0.0.
 - The interface was ported, not rewritten. Storage-related text changed: data status panel (data folder, integrity, message count, last backup), "Saved on this PC", Settings copy, backup-folder dialog (path entry replaces the browser folder picker), Delete-permanently wording, recovery-preview wording, error/loading screen replacing the single-tab screen. The pairing dialog and sync section were removed.
 - Sending: the text stays in the composer until the server acknowledges the save, then the message appears (previously optimistic).
@@ -18,6 +18,15 @@ Implementation-continuity record. Keep the states **Implemented**, **Tested**, *
 - **Tested:** `npm test` 96/96 (5 new in `tests/layout.test.js`, which fail on v3.0.0), the `node --check` list, and screenshots at 360–1400px from a throwaway data folder.
 - **Not automated:** how it feels while dragging the window edge. Dragging a selection onto a sidebar chat is not possible in one-pane mode; Move from the menu still works.
 - **Deployed:** not applicable (local app). The server on this PC serves this folder, so a page reload shows v3.1.0.
+
+## SC-18 sections and SC-25 shortcuts (v3.2.0, 2026-12-07)
+
+- **SC-18 implemented:** `app-core.js` (`chatSections`, `addSection`, `renameSection`, `removeSection`, `sectionTimeBefore`, `buildTimeline`, `messagesBelowSection`, `sectionCopyText`); `app.js` (`refreshDayDividers` now places date separators and section dividers after the message elements are rendered; `changeSections` saves; entry points: Chat options → "Add section divider at end", message menu → "Add section above", the divider's own buttons); `index.html` (`#sectionDialog`); `styles.css` (`.section-divider`).
+- A new divider is unnamed and needs no dialog, so it costs one click. Copy uses the same plain text as copying selected messages.
+- **SC-25 implemented:** `#shortcutsDialog`, Settings → Keyboard shortcuts, `?` when not typing; Alt+P and Alt+1–9 in the document `keydown` handler in `app.js`; the hint line under the composer.
+- **Tested:** `tests/sections-shortcuts.test.js` (4 end-to-end tests, including every listed shortcut) and 2 unit tests in `tests/app-core.test.js`.
+- **Not automated, and why:** whether Chrome passes Ctrl+1–9 to a page in a normal tab. Playwright and browser-extension key presses go straight to the page and skip the browser's own shortcuts. One owner check is listed in `FEATURE_BACKLOG.md`.
+- **Next approved items:** SC-21 (Windows install) and SC-22 (mobile) both need a decision or a design from the owner before work starts; see `FEATURE_BACKLOG.md`.
 
 ## Fix: inline edit lost when another change arrives (v3.1.1, 2026-12-07)
 

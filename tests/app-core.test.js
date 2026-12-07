@@ -314,6 +314,56 @@ test("message copy text preserves newlines and links without changing attachment
   assert.equal(core.messagePlainText({ type: "sticker" }, "Thumbs up"), "Thumbs up");
 });
 
+test("sections sit between messages by time and survive message changes", () => {
+  const at = minute => `2026-12-07T10:${String(minute).padStart(2, "0")}:00.000Z`;
+  const messages = [1, 2, 3, 4].map(n => ({ id: `m${n}`, chatId: "c", text: `text ${n}`, createdAt: at(n) }));
+  const chat = { id: "c", name: "Chat" };
+
+  // At the end: after every existing message.
+  assert.deepEqual(core.addSection(chat, { id: "end", name: "  Sent   to  work ", at: at(9) }, at(9)), { id: "end", name: "Sent to work", at: at(9) });
+  // Before an existing message: directly above it.
+  core.addSection(chat, { id: "mid", name: "", at: core.sectionTimeBefore(messages[2]) }, at(10));
+  assert.equal(chat.updatedAt, at(10));
+  const order = () => core.buildTimeline(messages, chat.sections).map(item => item.type === "section" ? `[${item.section.id}]` : item.message.id);
+  assert.deepEqual(order(), ["m1", "m2", "[mid]", "m3", "m4", "[end]"]);
+
+  // Everything below a divider stops at the next divider.
+  assert.deepEqual(core.messagesBelowSection(messages, chat.sections, "mid").map(message => message.id), ["m3", "m4"]);
+  assert.equal(core.sectionCopyText(messages, chat.sections, "mid"), "text 3\n\ntext 4");
+  assert.equal(core.sectionCopyText(messages, chat.sections, "end"), "", "nothing below the last divider yet");
+  // A later message lands below the last divider.
+  messages.push({ id: "m5", chatId: "c", text: "text 5", createdAt: at(12) });
+  assert.equal(core.sectionCopyText(messages, chat.sections, "end"), "text 5");
+  assert.equal(core.sectionCopyText(messages, chat.sections, "missing"), "");
+
+  // Deleting the message a divider was created above leaves the divider and the other messages alone.
+  const without = messages.filter(message => message.id !== "m3");
+  assert.deepEqual(core.buildTimeline(without, chat.sections).map(item => item.type === "section" ? `[${item.section.id}]` : item.message.id), ["m1", "m2", "[mid]", "m4", "[end]", "m5"]);
+
+  // Rename and delete change only the chat's section list.
+  const snapshot = JSON.stringify(messages);
+  assert.equal(core.renameSection(chat, "mid", "Ideas", at(13)).name, "Ideas");
+  assert.equal(core.renameSection(chat, "missing", "x", at(13)), null);
+  assert.deepEqual(core.removeSection(chat, "mid", at(14)), { id: "mid", name: "Ideas", at: core.sectionTimeBefore(messages[2]) });
+  assert.deepEqual(chat.sections.map(section => section.id), ["end"]);
+  core.removeSection(chat, "end", at(15));
+  assert.equal("sections" in chat, false, "a chat without dividers carries no section list");
+  assert.equal(JSON.stringify(messages), snapshot, "messages are untouched");
+  assert.deepEqual(core.buildTimeline(messages, undefined).map(item => item.type), ["message", "message", "message", "message", "message"]);
+});
+
+test("section copy uses the same plain text as copying selected messages", () => {
+  const messages = [
+    { id: "a", chatId: "c", text: "note", createdAt: "2026-12-07T10:01:00.000Z" },
+    { id: "b", chatId: "c", type: "image", imageName: "shot.png", caption: "", createdAt: "2026-12-07T10:02:00.000Z" },
+    { id: "c", chatId: "c", type: "file", fileName: "plan.pdf", caption: "the plan", createdAt: "2026-12-07T10:03:00.000Z" }
+  ];
+  const sections = [{ id: "s", name: "", at: "2026-12-07T10:00:00.000Z" }, { id: "broken" }, null];
+  assert.deepEqual(core.chatSections({ sections }).map(section => section.id), ["s"], "malformed dividers are ignored");
+  assert.equal(core.sectionCopyText(messages, sections, "s"), core.copySelectedText(messages, ["a", "b", "c"]));
+  assert.equal(core.sectionCopyText(messages, sections, "s"), "note\n\nshot.png\n\nthe plan");
+});
+
 test("attachment batch creates image and file messages with one reply binding", () => {
   let nextId = 0;
   const image = { name: "shot.png", type: "image/png", size: 12 };
