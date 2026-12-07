@@ -76,7 +76,7 @@ Before writing code, read `app.js` (4,018 lines, global mutable state) and tell 
 Ask these before starting. Do not assume.
 
 1. **The hosted site.** With storage on disk, the app runs only from his PC. The Vercel address (`selfchat-home.vercel.app`) cannot hold his chats any more. Retire it, or leave the old version there read-only?
-2. **The cross-device sync code** (`sync-crypto.js`, `sync-backend.js`, pairing, device revocation, the SC-20 milestones). He uses one desktop. Drop it, or keep it?
+2. **The cross-device sync code** (`sync-crypto.js`, `sync-backend.js`, pairing, device revocation, the SC-20 milestones). **Decided 2026-12-07: drop it.** He uses one desktop. Remove the sync code, the pairing dialog and its Settings entry in the rebuild. Do not ask this one again.
 3. **Where the data folder and the backup folder live.**
 
 ## 10. Testing
