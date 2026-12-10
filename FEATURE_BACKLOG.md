@@ -15,14 +15,14 @@ IDs are SC-1, SC-2, ... (never reused or renumbered). Status: Candidate → Appr
 | ID | Feature | Notes |
 |---|---|---|
 | SC-22 | SelfChat on the phone: cloud source of truth, offline send | Redesigned and approved 2026-12-09. Full spec below ("SC-22 spec"). Built in four batches, SC-22a to SC-22d. |
+| SC-26 | Share to SelfChat from the phone's share menu | Suggested by Claude, approved by the owner 2026-12-09. Share a link, text, photo or screenshot from any phone app straight into a chosen chat. Likely Android-only (web share target); verify before building. Built in batch SC-22d. |
+| SC-27 | Safety ticks on each message | Suggested by Claude, approved by the owner 2026-12-09. Clock = only on this device; one tick = stored in the cloud; two ticks = also in a backup outside the cloud (PC copy or second backup). Built in batch SC-22d. |
+| SC-28 | Phone opens ready to type | Suggested by Claude, approved by the owner 2026-12-09. Opening from the home screen lands in the last chat with the keyboard up, so capture is open, type, send. Built in batch SC-22d. |
 
 ## Candidate
 
 | ID | Feature | Notes |
 |---|---|---|
-| SC-26 | Share to SelfChat from the phone's share menu | Suggested by Claude 2026-12-09, not approved. Share a link, text, photo or screenshot from any phone app straight into a chosen chat. Likely Android-only (web share target); verify before building. Depends on SC-22. |
-| SC-27 | Safety ticks on each message | Suggested by Claude 2026-12-09, not approved. Clock = only on this device; one tick = stored in the cloud; two ticks = also in a backup outside the cloud (PC copy or second backup). Depends on SC-22. |
-| SC-28 | Phone opens ready to type | Suggested by Claude 2026-12-09, not approved. Opening from the home screen lands in the last chat with the keyboard up, so capture is open, type, send. Depends on SC-22. |
 
 ## SC-22 spec — SelfChat on the phone (approved 2026-12-09)
 
@@ -55,7 +55,7 @@ IDs are SC-1, SC-2, ... (never reused or renumbered). Status: Candidate → Appr
 
 **Batch:** SC-22c — Migration, PC copy, second backup, switch-over. Copy the owner's data up; compare every message and every attachment by count and checksum; list every message that points to an attachment and confirm the file exists (report any that are missing today, before switching). The current `Documents\SelfChat Data` folder is left untouched as the way back. **Needs the owner's explicit approval at the moment of switching.**
 
-**Batch:** SC-22d — Phone: offline send, offline reading, install, phone-width polish (layout already works to 360px since SC-24).
+**Batch:** SC-22d — Phone: offline send, offline reading, install, phone-width polish (layout already works to 360px since SC-24). Also SC-26 (share to SelfChat; check which phones support it first and report if the owner's does not), SC-27 (safety ticks: clock, one tick, two ticks; two ticks need the backup status from SC-22c) and SC-28 (opens ready to type).
 
 ### Tests (automated; manual only where automation is impossible)
 
