@@ -2,7 +2,8 @@ name: SelfChat backup
 
 on:
   schedule:
-    - cron: "23 * * * *" # hourly, off the hour (GitHub may delay or skip scheduled runs under load)
+    - cron: "23 */3 * * *" # every 3 hours, off the hour (owner, 2026-12-10: the first run took 63 s, over 1 minute)
+    # (GitHub may delay or skip scheduled runs under load)
   workflow_dispatch:
 
 permissions:

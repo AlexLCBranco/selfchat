@@ -31,7 +31,7 @@ For a fresh chat. Everything here is already decided by the owner; do not ask ag
 - **The PC copy lives in `Documents\SelfChat Cloud Copy`**, its backups in `Documents\SelfChat Cloud Copy Backups`. It only grows: a shorter or different cloud log changes nothing and shows a warning.
 - **Trash never deletes.** No Empty Trash, no Delete permanently; deleting a message never removes its file.
 - Migration replays every PC record in order (history kept). Change IDs `migrate:pc:<seq>` make a re-run safe; origin is `pc#<seq> <time>`. The 329 KB import record (PC #159) goes as staged parts. Cloud head after migration = 3,688 if the PC log is still 3,670 records (more if the owner kept using the PC; that is fine, the script reads the log as it is).
-- Second backup: private GitHub repo, hourly, read-only token, never deletes or rewrites history (no force-push).
+- Second backup: private GitHub repo, every 3 hours (changed from hourly 2026-12-10: first run 63 s), read-only token, never deletes or rewrites history (no force-push).
 - D1 location: `enam` (no South American location exists).
 
 ## Secrets and tokens (no values in any file in the repo)
