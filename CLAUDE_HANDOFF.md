@@ -37,7 +37,8 @@ Implementation-continuity record. Keep the states **Implemented**, **Tested**, *
 - **Checks asked by the owner (2026-12-10):** login lockout is 10 wrong passwords per 15 minutes for the account (`cloud/src/limits.js`, `auth.beginAttempt`, 429 `LOCKED_OUT`; tested in `cloud/test/server.test.mjs`). No token or password value is in any branch's history (searched all refs and the backup repo for the PC token; only scratchpad paths ever held the temp password and GitHub token). The 19 missing pictures: 15 nba, 3 ai, 1 soccer.
 - `AGENTS.md`: production is the Worker; standing permission covers code deploys only (not migrations, data-changing scripts or secrets).
 - Worktree `SelfChat-sc22c` removed (its `node_modules` junctions unlinked first); branch `sc22c` kept at `631a6fa`. Scratchpad temp files deleted.
-- **Next:** owner decides about the 4 pictures only on the Vercel site, then retiring it; SC-22d (phone).
+- **Vercel site retired (2026-12-10, owner's yes, without those 4 pictures):** project `swift-oxygen-23pz0zc` deleted with `vercel project rm`; local `.vercel/` removed.
+- **Next:** SC-22d (phone).
 
 ## SC-22c migration, PC copy, second backup (2026-12-10, branch `sc22c`, v3.3.0)
 

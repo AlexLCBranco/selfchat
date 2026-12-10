@@ -67,4 +67,4 @@ Runs the unit, integration, crash (server killed mid-write), import, backup and 
 
 ## The hosted site
 
-<https://selfchat-home.vercel.app> still runs the old browser-storage version (v2.10.0). Its data is separate. Retiring it needs the owner's yes.
+`selfchat-home.vercel.app` (the old browser-storage version, v2.10.0) was retired on 2026-12-10 after its data was compared with the cloud; see `DECISIONS.md`.

@@ -442,3 +442,9 @@ Reason: the owner's approval after a message-by-message and file-by-file match.
 - **Vercel site kept for now:** it holds 4 pictures of messages deleted there on 2026-11-24 that are not in the cloud (details in `CLAUDE_HANDOFF.md`). The owner said retire only if nothing is only there.
 
 Reason: the cloud is the source of truth since the switch-over; changes to stored data or secrets cannot be undone by redeploying code.
+
+## 2026-12-10 — Old Vercel site retired (owner's yes)
+
+The owner chose to retire `selfchat-home.vercel.app` without the 4 pictures of messages deleted there on 2026-11-24 (the only data not in the cloud). The Vercel project `swift-oxygen-23pz0zc` (all its deployments) was deleted with the Vercel CLI, and the repo's local `.vercel/` link removed. The old site's data still sits in Chrome's IndexedDB for that origin until the browser clears it, but no page serves it any more.
+
+Reason: everything else on it was already in the cloud, matched message by message.
