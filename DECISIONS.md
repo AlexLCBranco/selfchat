@@ -385,10 +385,10 @@ Reason: a phone away from a switched-off PC cannot reach data that exists only o
 
 SC-22a found that two things do not fit 10 ms CPU per request on the Cloudflare free plan: one record over ~300 KB (the owner's 1.7 MB import record) and attachments stored as D1 BLOBs. The owner accepted both changes with conditions:
 
-- **No record over 256 KB.** A message refused for size stays in the composer with a clear error; it is never dropped.
-- **Imports and restores over 256 KB go in parts, all or nothing:** staged, invisible until one final commit record, resumable after a cut connection, and tested with the connection cut in the middle.
+- **No record over 100 KB** (owner, 2026-12-10, replacing the 256 KB first accepted: on the real free plan a 200 KB record took up to 12 ms CPU, so 256 KB would miss the 5 ms aim; 100 KB is about 50 pages of text). A message refused for size stays in the composer with a clear error and an offer to send the text as a file attachment instead; it is never dropped.
+- **Imports and restores over 100 KB go in parts of at most 100 KB, all or nothing:** staged, invisible until one final commit record, resumable after a cut connection, and tested with the connection cut in the middle.
 - **Migration is verified message by message and attachment by attachment,** because the cloud log will not be byte-identical to the PC log.
 - **Attachments are stored in D1 as base64 text** in 1 MB chunks, behind one storage interface so moving between D1 and R2 later is a copy job. The app warns when storage is half full.
-- **Headroom:** aim for 5 ms CPU per request on the real free plan; if a log page is above that, the page size goes down.
+- **Headroom:** aim for 5 ms CPU per request on the real free plan; if a log page is above that, the page size goes down. Measured 2026-12-10: log pages bounded to 256 KB of data and attachment chunks of 256 KB, one per request, stay at 3 ms or less.
 
 Reason: these keep the owner's requirements (free, no loss) on the free plan's CPU limit without giving up all-or-nothing changes or verified migration.
