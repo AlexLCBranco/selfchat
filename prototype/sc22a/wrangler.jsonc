@@ -1,0 +1,19 @@
+{
+  // SC-22a feasibility prototype. Test data only.
+  "name": "selfchat-sc22a-prototype",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "d1_databases": [
+    { "binding": "DB", "database_name": "selfchat-sc22a", "database_id": "00000000-0000-0000-0000-000000000000" }
+  ],
+  "r2_buckets": [
+    { "binding": "FILES", "bucket_name": "selfchat-sc22a" }
+  ],
+  "durable_objects": {
+    "bindings": [{ "name": "LIVE", "class_name": "LiveHub" }]
+  },
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["LiveHub"] }
+  ]
+}

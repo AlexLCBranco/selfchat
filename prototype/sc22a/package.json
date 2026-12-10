@@ -1,0 +1,17 @@
+{
+  "name": "selfchat-sc22a-prototype",
+  "private": true,
+  "type": "module",
+  "description": "SC-22a feasibility prototype for SelfChat in the cloud (Cloudflare free plan). Test data only.",
+  "scripts": {
+    "measure": "node measure-cpu.mjs",
+    "test": "node --test --test-timeout=300000 test/*.test.mjs"
+  },
+  "devDependencies": {
+    "wrangler": "^4.172.1"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true,
+    "workerd@1.20261207.1": true
+  }
+}

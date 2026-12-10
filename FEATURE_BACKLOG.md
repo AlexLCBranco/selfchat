@@ -8,13 +8,15 @@ IDs are SC-1, SC-2, ... (never reused or renumbered). Status: Candidate → Appr
 - **SC-23 switch-over:** done 2026-12-07. `storage-rebuild` was merged into `main`; `main` is the only branch (v3.2.0 since SC-18 and SC-25). Open question for the owner: retire the hosted site (`selfchat-home.vercel.app`) or leave it.
 - **Owner check (SC-25):** in a normal Chrome tab, press Ctrl+2 with SelfChat open. Chrome is expected to switch tabs instead of opening chat 2 (which is why Alt+1–9 was added and is the listed binding). This cannot be automated: test tools send keys straight to the page and skip the browser's own shortcuts.
 
+- **SC-22a built, stopped at its gate (2026-12-09).** Prototype in `prototype/sc22a/` (results in its `README.md`), never deployed. Estimated on this PC, everything fits 10 ms CPU once two changes are made: no record over 256 KB (the owner's 1.7 MB import goes up as 9 records), and D1 attachments stored as base64 text, not BLOBs. Live updates work instantly through a Durable Object WebSocket. Not proven: the numbers on Cloudflare's own machines (needs the owner's Cloudflare account, then `real-plan-check.mjs`), and whether R2 needs a card (docs silent; third-party sources say yes; D1 works without it). Owner to decide: accept these changes and create the account for the real-plan check, or choose another host. SC-22b does not start before that.
+
 - **SC-21 dropped** by the owner on 2026-12-07 (see `DECISIONS.md`). The ID is not reused.
 
 ## Approved
 
 | ID | Feature | Notes |
 |---|---|---|
-| SC-22 | SelfChat on the phone: cloud source of truth, offline send | Redesigned and approved 2026-12-09. Full spec below ("SC-22 spec"). Built in four batches, SC-22a to SC-22d. |
+| SC-22 | SelfChat on the phone: cloud source of truth, offline send | Redesigned and approved 2026-12-09. Full spec below ("SC-22 spec"). Built in four batches, SC-22a to SC-22d. SC-22a done locally 2026-12-09, waiting at its stop gate (see Next). |
 | SC-26 | Share to SelfChat from the phone's share menu | Suggested by Claude, approved by the owner 2026-12-09. Share a link, text, photo or screenshot from any phone app straight into a chosen chat. Likely Android-only (web share target); verify before building. Built in batch SC-22d. |
 | SC-27 | Safety ticks on each message | Suggested by Claude, approved by the owner 2026-12-09. Clock = only on this device; one tick = stored in the cloud; two ticks = also in a backup outside the cloud (PC copy or second backup). Built in batch SC-22d. |
 | SC-28 | Phone opens ready to type | Suggested by Claude, approved by the owner 2026-12-09. Opening from the home screen lands in the last chat with the keyboard up, so capture is open, type, send. Built in batch SC-22d. |

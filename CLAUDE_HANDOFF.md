@@ -9,6 +9,15 @@ Implementation-continuity record. Keep the states **Implemented**, **Tested**, *
 - The interface was ported, not rewritten. Storage-related text changed: data status panel (data folder, integrity, message count, last backup), "Saved on this PC", Settings copy, backup-folder dialog (path entry replaces the browser folder picker), Delete-permanently wording, recovery-preview wording, error/loading screen replacing the single-tab screen. The pairing dialog and sync section were removed.
 - Sending: the text stays in the composer until the server acknowledges the save, then the message appears (previously optimistic).
 
+## SC-22a feasibility prototype (2026-12-09, app unchanged at v3.2.0)
+
+- **Implemented:** `prototype/sc22a/` with its own `package.json` (wrangler 4.172.1). `src/core.js` builds records with the same hash as `store.js`; `src/worker.js` has append (device ID dedupe, seq primary key against races, 256 KB cap), paged log load, D1 attachment chunks as base64 text, an R2 variant, and a `LiveHub` Durable Object for WebSocket live updates. Not part of the app; no login; never deployed.
+- **No real data used.** The owner's data folder was measured by file size only (log 1.67 MB; 270 attachments, 10.4 MB, largest 366 KB).
+- **Tested:** `npm test` in `prototype/sc22a` 10/10 (local workerd via `wrangler dev`, throwaway temp folder, deleted after); `npm run measure` (CPU estimates on this PC). Results and the list of what is not proven are in `prototype/sc22a/README.md`.
+- **Findings that change the SC-22 design** (owner to accept): records capped at 256 KB, so migration splits the import record and large restores are no longer one step; D1 attachments as base64 text. R2 card requirement unconfirmed.
+- **Blocker:** the real free-plan check needs the owner's Cloudflare account; then run `real-plan-check.mjs` (written, not yet run).
+- Test-harness notes: local D1 enforces the 100 KB SQL statement limit; on Windows, killing `wrangler dev` leaves `workerd` running unless the process tree is killed (`taskkill /T`).
+
 ## SC-24 responsive layout (v3.1.0, 2026-12-07)
 
 - **Implemented:** `styles.css` (fluid columns, breakpoints at 999px for split view, 699px for one pane, 479px for small extras), `index.html` (`#backToChatsButton`), `app.js` (`showConversationPane` / `showChatListPane`; the `chat-list-open` class on `.app` only matters under 700px).
