@@ -1,6 +1,6 @@
-# SelfChat cloud server (SC-22b)
+# SelfChat cloud server (SC-22b, SC-22c)
 
-The cloud server from the SC-22 spec (`FEATURE_BACKLOG.md`): a Cloudflare Worker that is the only writer of SelfChat's checksum-chained log (D1), stores attachments (D1, base64 text in 256 KB chunks), sends live updates (one Durable Object), and serves nothing without a login. **Not deployed, and the app does not use it yet.** Tested only with throwaway data, on this PC. Switch-over is SC-22c.
+The cloud server from the SC-22 spec (`FEATURE_BACKLOG.md`): a Cloudflare Worker that is the only writer of SelfChat's checksum-chained log (D1), stores attachments (D1, base64 text in 256 KB chunks), sends live updates (one Durable Object), and serves nothing without a login. It also serves the app (SC-22c). Switch-over needs the owner's yes.
 
 ## Run the tests
 
@@ -32,15 +32,23 @@ Listed at the top of `src/app.js`. Every route needs a session except `/api/logi
 - **Attachments**: `PUT /api/att/:hash/:idx` (with `x-chunk-sha256`), then `POST /api/att/:hash/commit`; the file exists only once every chunk is stored and matches. A one-chunk file is checked whole on the server; a bigger one is checked whole by the device that downloads it. A record may name an attachment only once its file exists, and a message may point only at an attachment record that is in effect. All access goes through `src/storage.js` (one interface; D1 is the only implementation, so moving to R2 later is a copy job).
 - **Errors** from D1 (including a daily free-plan cap) come back as 503 with "Nothing was saved": every write is one D1 transaction.
 
-## Set up for real (SC-22c, needs the owner's approval; not done)
+## SC-22c additions
 
-1. `npx wrangler d1 create selfchat`, and put the ID in `wrangler.jsonc`.
+- **Read-only tokens** (`Authorization: Bearer <64 hex>`, secret `READER_TOKENS` = JSON `{ "pc-copy": "<sha256>", "github-backup": "<sha256>" }`): `GET /api/head`, `/api/log`, `/api/att...` and `POST /api/reader/synced {seq, hash}` only. `GET /api/backups` (owner) shows how far each has synced; the app warns when one is old.
+- **The app** is served from `public/` (made by `npm run copy-app` from the repository root, marked `data-backend="cloud"`) to signed-in devices only; everyone else gets the sign-in page.
+- **Staged parts are at most 20 KB** (`STAGE_PART_BYTES`; SC-22c gate on the real free plan). A staged import may keep references to pictures already missing from its backup (`att_missing`).
+- **Stop gate:** `scripts/gate-check.mjs` + `scripts/analyze-tail.mjs` against a throwaway deployment (results in `DECISIONS.md`).
+- **Migration:** `scripts/migrate.mjs upload|verify <data folder> <url>` (password in `SELFCHAT_PASSWORD`); reads the PC folder only.
+
+## Set up for real
+
+1. `npx wrangler d1 create selfchat --location enam`, and put the ID in `wrangler.jsonc`.
 2. `npx wrangler d1 migrations apply selfchat --remote`
-3. `npm run hash-password` (the owner types the password; it is never written down), then `npx wrangler secret put OWNER_PASSWORD_HASH` and paste the result.
-4. `npx wrangler deploy`
+3. `npm run hash-password` (the owner types the password; it is never written down), then `npx wrangler secret put OWNER_PASSWORD_HASH` and paste the result. A new password signs every device out.
+4. `npx wrangler secret put READER_TOKENS` with the JSON of token hashes.
+5. `npm run copy-app`, then `npx wrangler deploy`.
 
 ## Not covered here
 
-- CPU on Cloudflare's own machines for the new parts (login, reference checks, staged commits): not deployed, so not measured. SC-22a measured the same kinds of requests at 3 ms or less.
-- The app (SC-22c): serving it from here, clock-then-tick sends, the close-tab warning, the PC copy, store-core.js learning the staged operations, removing Empty Trash.
-- The phone (SC-22d): offline queue, offline reading, install.
+- The phone (SC-22d): offline queue, offline reading, install. On the desktop, pictures and stickers are still sent only after the cloud stores them (no clock).
+- The composer caps a message at 20,000 characters, so the 100 KB refusal is reached only by other paths (tested by setting the value directly).

@@ -55,6 +55,21 @@ async function passwordTag(env) {
   return (await sha256Hex(String(env.OWNER_PASSWORD_HASH || "").trim())).slice(0, 32);
 }
 
+// Read-only tokens (SC-22c) for the PC copy and the second backup. The Worker secret
+// READER_TOKENS is JSON { "<name>": "<SHA-256 of the token>" }; the tokens themselves are kept only
+// by the readers. Returns the reader's name, null when no token was sent, false for a wrong one.
+export async function readerName(env, request) {
+  const header = request.headers.get("authorization");
+  if (!header) return null;
+  const match = /^Bearer ([0-9a-f]{64})$/.exec(header.trim());
+  if (!match) return false;
+  let tokens = {};
+  try { tokens = JSON.parse(env.READER_TOKENS || "{}") || {}; } catch (_) {}
+  const tokenHash = await sha256Hex(match[1]);
+  for (const [name, hash] of Object.entries(tokens)) if (typeof hash === "string" && sameText(tokenHash, hash)) return name;
+  return false;
+}
+
 export function readCookie(request, name = COOKIE) {
   const header = request.headers.get("cookie") || "";
   for (const part of header.split(";")) {

@@ -270,7 +270,7 @@ test("feature parity: attachments, edit, star, pin, move, Trash, chats, notes an
   assert.deepEqual(h.errors, []);
 });
 
-test("feature parity: titles, tags, duplicate, chat pin, stickers, avatar, visibility, drafts, search, split view, purge", async t => {
+test("feature parity: titles, tags, duplicate, chat pin, stickers, avatar, visibility, drafts, search, split view, no erase", async t => {
   const h = await app(t);
   const page = await h.newPage();
   await ready(page);
@@ -340,21 +340,18 @@ test("feature parity: titles, tags, duplicate, chat pin, stickers, avatar, visib
   await page.waitForSelector("#splitConversation:not([hidden])");
   await page.click("#closeSplitViewButton");
 
-  // Delete one message permanently from Trash, then empty Trash
+  // SC-22 spec item 10: Trash has no permanent delete and no Empty Trash; items stay until restored
   await page.click('#messageList article:has(.message-text:text-is("goal")) >> nth=0', { button: "right" });
   await page.click('#messageContextMenu [data-action="delete"]');
   await page.locator('#messageList article.sticker-message').click({ button: "right" });
   await page.click('#messageContextMenu [data-action="delete"]');
   await page.click("#settingsButton");
   await page.click("#openTrashButton");
-  await page.locator('[data-trash-action="purge"]').first().click();
-  await page.click("#confirmActionButton");
-  await page.waitForSelector('#toast:has-text("Deleted from Trash")');
-  await page.click("#emptyTrashButton");
-  await page.click("#confirmActionButton");
-  await page.waitForSelector('#toast:has-text("Trash emptied")');
+  await page.waitForSelector('[data-trash-action="restore"]');
+  assert.equal(await page.locator('[data-trash-action="purge"]').count(), 0);
+  assert.equal(await page.locator("#emptyTrashButton").count(), 0);
   state = await h.state();
-  assert.equal(state.trash.length, 0);
+  assert.equal(state.trash.length, 2);
   assert.equal(state.messages.filter(message => message.text === "goal").length, 1);
   assert.deepEqual(h.errors, []);
 });

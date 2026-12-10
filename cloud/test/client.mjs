@@ -1,6 +1,6 @@
 // Test client: what a device does, over any fetch-like function (real HTTP or in-process).
 import { sha256Hex, verifyLines } from "../src/chain.js";
-import { CHUNK_BYTES, MAX_RECORD_BYTES } from "../src/limits.js";
+import { CHUNK_BYTES, STAGE_PART_BYTES } from "../src/limits.js";
 
 export const PASSWORD = "throwaway-test-password-1";
 
@@ -76,8 +76,8 @@ export function makeClient(fetchLike, base) {
       return out;
     },
     // Sends ops in staged parts of at most 100 KB. `stopAfter` simulates a cut connection.
-    async stage(stageId, ops, { stopAfter = Infinity, label = "import" } = {}) {
-      const parts = splitOps(ops);
+    async stage(stageId, ops, { stopAfter = Infinity, label = "import", partBytes } = {}) {
+      const parts = splitOps(ops, partBytes);
       const status = await (await client.request(`/api/stage/${stageId}`)).json();
       const stored = new Set(status.parts.map(item => item.part));
       let sent = 0;
@@ -96,8 +96,8 @@ export function makeClient(fetchLike, base) {
   return client;
 }
 
-// Splits operations into groups whose request body stays under the 100 KB cap.
-export function splitOps(ops, limit = MAX_RECORD_BYTES - 2048) {
+// Splits operations into staged parts of at most STAGE_PART_BYTES (well under the 100 KB cap).
+export function splitOps(ops, limit = STAGE_PART_BYTES - 1024) {
   const parts = [];
   let current = [];
   let size = 0;

@@ -69,6 +69,48 @@
     return ops;
   }
 
+  // Records from the cloud log (SC-22c) can also be staged parts of a big change (imports and
+  // restores over 100 KB): { op: "staged", stage, part, ops } has no effect on its own, and one
+  // { op: "stageCommit", stage, parts, partSeqs } makes parts 0..parts-1 take effect at once.
+  function validStageId(value) {
+    return validId(value) && /^[A-Za-z0-9_.:-]+$/.test(value);
+  }
+
+  function validateRecordOps(ops) {
+    if (Array.isArray(ops) && ops.length === 1 && ops[0]?.op === "staged") {
+      const { stage, part, ops: inner } = ops[0];
+      if (!validStageId(stage) || !Number.isSafeInteger(part) || part < 0) throw new Error("Invalid staged part");
+      return validateOps(inner);
+    }
+    if (Array.isArray(ops) && ops.length === 1 && ops[0]?.op === "stageCommit") {
+      const { stage, parts, partSeqs } = ops[0];
+      if (!validStageId(stage) || !Number.isSafeInteger(parts) || parts < 1 || !Array.isArray(partSeqs) || partSeqs.length !== parts || !partSeqs.every(Number.isSafeInteger)) throw new Error("Invalid stage commit");
+      return ops;
+    }
+    return validateOps(ops);
+  }
+
+  // The operations a record makes take effect now. `staged` (a Map kept for one replay) holds
+  // parts until their commit; a commit naming a missing part is an integrity error.
+  function recordEffect(record, staged) {
+    const first = record.ops[0];
+    if (record.ops.length === 1 && first?.op === "staged") {
+      staged.set(record.seq, first);
+      return [];
+    }
+    if (record.ops.length === 1 && first?.op === "stageCommit") {
+      const ops = [];
+      first.partSeqs.forEach((seq, i) => {
+        const part = staged.get(seq);
+        if (!part || part.stage !== first.stage || part.part !== i) throw new Error(`Stage ${first.stage} commit at record ${record.seq} names a missing part ${i}`);
+        ops.push(...part.ops);
+      });
+      first.partSeqs.forEach(seq => staged.delete(seq));
+      return ops;
+    }
+    return record.ops;
+  }
+
   // Map-based state for fast replay on the server.
   function createIndex() {
     return {
@@ -196,7 +238,7 @@
   }
 
   return {
-    RECORD_STORES, META_KEYS, clone, validateOp, validateOps, createIndex, applyOpToIndex, indexToState,
+    RECORD_STORES, META_KEYS, clone, validateOp, validateOps, validateRecordOps, recordEffect, createIndex, applyOpToIndex, indexToState,
     applyOpsToState, operationsForChange, attachmentRefs
   };
 });

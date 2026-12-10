@@ -1,0 +1,54 @@
+name: SelfChat backup
+
+on:
+  schedule:
+    - cron: "23 * * * *" # hourly, off the hour (GitHub may delay or skip scheduled runs under load)
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: selfchat-backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      # Refuses (non-zero exit) if the cloud log is shorter than or different from this copy,
+      # or if any file fails its checksum. A failed step stops the job: nothing is committed.
+      - name: Copy new records and files
+        env:
+          SELFCHAT_URL: ${{ secrets.SELFCHAT_URL }}
+          SELFCHAT_BACKUP_TOKEN: ${{ secrets.SELFCHAT_BACKUP_TOKEN }}
+        run: node backup.mjs
+
+      # A plain fast-forward push: never --force, never a rewrite of history.
+      - name: Commit and push
+        run: |
+          if [ -z "$(git status --porcelain)" ]; then
+            echo "Nothing new to commit."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          seq=$(node -p "require('./status.json').seq")
+          git commit -m "SelfChat backup ${seq} $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
+
+      - name: Tell SelfChat how far this copy has synced
+        env:
+          SELFCHAT_URL: ${{ secrets.SELFCHAT_URL }}
+          SELFCHAT_BACKUP_TOKEN: ${{ secrets.SELFCHAT_BACKUP_TOKEN }}
+        run: node backup.mjs --confirm

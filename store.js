@@ -14,6 +14,9 @@ const MANIFEST = "selfchat-data.json";
 const LOG = "log.jsonl";
 const ATTACHMENTS = "attachments";
 const LOCK = ".lock";
+// A PC copy of the cloud log (SC-22c) keeps its cloud address and read-only token here.
+const COPY_CONFIG = "cloud-copy.json";
+const RECORD_KEYS = new Set(["seq", "at", "ops", "origin", "label", "prev", "hash"]);
 const GENESIS_HASH = "0".repeat(64);
 const HELD_LOCKS = new Set();
 const UNSORTED = { id: "unsorted", name: "Unsorted", emoji: "📥", createdAt: "2026-01-01T00:00:03.000Z", permanent: true };
@@ -88,13 +91,17 @@ function localDay(iso) {
 }
 
 class DataStore {
-  constructor({ dataDir, createDefaults = true, now = () => new Date() } = {}) {
+  constructor({ dataDir, createDefaults = true, readOnly = false, now = () => new Date() } = {}) {
     if (!dataDir) throw new Error("dataDir is required");
     this.dataDir = path.resolve(dataDir);
     this.createDefaults = createDefaults;
+    // A read-only store (the PC copy) refuses every local change; it only grows by
+    // appendVerbatim, with records the cloud already chained.
+    this.readOnly = readOnly;
     this.now = now;
     this.records = [];
     this.index = core.createIndex();
+    this.staged = new Map();
     this.lastHash = GENESIS_HASH;
     this.fd = null;
     this.lockHeld = false;
@@ -144,7 +151,7 @@ class DataStore {
     }
     const hasManifest = entries.includes(MANIFEST);
     if (!hasManifest) {
-      const foreign = entries.filter(name => name !== LOCK);
+      const foreign = entries.filter(name => name !== LOCK && name !== COPY_CONFIG);
       if (foreign.length) throw new StoreError("NOT_SELFCHAT", `The data folder is not empty and is not a SelfChat data folder (found ${foreign.slice(0, 3).join(", ")}).`, { dataDir: this.dataDir });
       firstRun = true;
     }
@@ -156,7 +163,7 @@ class DataStore {
       const repair = this.loadLog();
       fs.mkdirSync(files.attachments, { recursive: true });
       this.fd = fs.openSync(files.log, "a");
-      if (this.pendingGenesis) {
+      if (this.pendingGenesis && !this.readOnly) {
         this.pendingGenesis = false;
         this.append([UNSORTED, ...DEFAULT_CHATS].map(chat => ({ op: "put", store: "chats", value: chat })), { label: "first-run defaults" });
       }
@@ -274,11 +281,11 @@ class DataStore {
       if (record.prev !== prev) throw new StoreError("INTEGRITY", `Log line ${lineNumber} does not follow the previous record (checksum chain broken).`, { dataDir: this.dataDir, line: lineNumber });
       if (record.hash !== recordHash(prev, record)) throw new StoreError("INTEGRITY", `Log line ${lineNumber} fails its checksum.`, { dataDir: this.dataDir, line: lineNumber });
       try {
-        core.validateOps(record.ops);
+        core.validateRecordOps(record.ops);
+        core.recordEffect(record, this.staged).forEach(op => core.applyOpToIndex(this.index, op));
       } catch (error) {
         throw new StoreError("INTEGRITY", `Log line ${lineNumber} contains an invalid change: ${error.message}`, { dataDir: this.dataDir, line: lineNumber });
       }
-      record.ops.forEach(op => core.applyOpToIndex(this.index, op));
       this.records.push(record);
       prev = record.hash;
     });
@@ -293,6 +300,7 @@ class DataStore {
   // The single write path. Validates, appends one line, flushes it, then applies it.
   append(ops, { origin = null, label = null, skipReferenceCheck = false } = {}) {
     this.ensureOpen();
+    this.refuseIfReadOnly();
     try {
       core.validateOps(ops);
     } catch (error) {
@@ -309,11 +317,100 @@ class DataStore {
     let written = 0;
     while (written < bytes.length) written += fs.writeSync(this.fd, bytes, written, bytes.length - written);
     fs.fsyncSync(this.fd);
-    record.ops.forEach(op => core.applyOpToIndex(this.index, op));
+    core.recordEffect(record, this.staged).forEach(op => core.applyOpToIndex(this.index, op));
     this.records.push(record);
     this.lastHash = record.hash;
     this.listeners.forEach(listener => { try { listener(record); } catch (_) {} });
     return record;
+  }
+
+  refuseIfReadOnly() {
+    if (this.readOnly) throw new StoreError("READ_ONLY", "This is a read-only copy; changes are made in the cloud.");
+  }
+
+  // Appends log lines another writer (the cloud) already chained, byte for byte. Every line
+  // must continue the chain (seq, prev, checksum) and hold valid operations; if any line does
+  // not, nothing is written. The lines are written and flushed, then applied. Never shortens
+  // or rewrites the log.
+  appendVerbatim(lines) {
+    this.ensureOpen();
+    if (!Array.isArray(lines)) throw new StoreError("INVALID", "appendVerbatim needs a list of lines.");
+    const staged = new Map(this.staged);
+    const checked = [];
+    let seq = this.records.length;
+    let prev = this.lastHash;
+    for (const line of lines) {
+      const fail = message => new StoreError("CHAIN", `Record ${seq + 1}: ${message}`, { seq: seq + 1 });
+      if (typeof line !== "string" || !line || /[\r\n]/.test(line)) throw fail("is not one log line.");
+      let record;
+      try { record = JSON.parse(line); } catch (_) { throw fail("is not valid JSON."); }
+      if (!record || typeof record !== "object" || Array.isArray(record) || Object.keys(record).some(key => !RECORD_KEYS.has(key))) throw fail("has an unexpected shape.");
+      if (record.seq !== seq + 1) throw fail(`has sequence ${record.seq}.`);
+      if (record.prev !== prev) throw fail("does not follow the previous record (checksum chain broken).");
+      if (typeof record.at !== "string" || !Number.isFinite(Date.parse(record.at))) throw fail("has no valid time.");
+      if (record.hash !== recordHash(prev, record)) throw fail("fails its checksum.");
+      try {
+        core.validateRecordOps(record.ops);
+        core.recordEffect(record, staged);
+      } catch (error) {
+        throw fail(`contains an invalid change: ${error.message}`);
+      }
+      checked.push({ record, line });
+      seq = record.seq;
+      prev = record.hash;
+    }
+    if (!checked.length) return [];
+    const bytes = Buffer.from(checked.map(item => `${item.line}\n`).join(""), "utf8");
+    let written = 0;
+    while (written < bytes.length) written += fs.writeSync(this.fd, bytes, written, bytes.length - written);
+    fs.fsyncSync(this.fd);
+    checked.forEach(({ record }) => {
+      core.recordEffect(record, this.staged).forEach(op => core.applyOpToIndex(this.index, op));
+      this.records.push(record);
+      this.lastHash = record.hash;
+    });
+    checked.forEach(({ record }) => this.listeners.forEach(listener => { try { listener(record); } catch (_) {} }));
+    return checked.map(item => item.record);
+  }
+
+  // Writes an attachment file under its SHA-256 name: temporary file, flush, rename, flush the
+  // folder, then re-read and verify. An existing file that verifies is kept as it is.
+  writeAttachmentFile(hash, buffer) {
+    if (!/^[0-9a-f]{64}$/.test(hash || "")) throw new StoreError("INVALID", "An attachment file is named by its SHA-256.");
+    if (!Buffer.isBuffer(buffer)) throw new StoreError("INVALID", "Attachment data is missing.");
+    if (sha256(buffer) !== hash) throw new StoreError("CHECKSUM", `Attachment file ${hash} does not match its SHA-256; it was not written.`);
+    const dir = this.paths().attachments;
+    const target = path.join(dir, hash);
+    let written = false;
+    if (!fs.existsSync(target) || sha256(fs.readFileSync(target)) !== hash) {
+      const temporary = path.join(dir, `${hash}.${process.pid}.${crypto.randomUUID()}.tmp`);
+      writeFileDurably(temporary, buffer, "wx");
+      fs.renameSync(temporary, target);
+      fsyncPath(dir);
+      written = true;
+    }
+    if (sha256(fs.readFileSync(target)) !== hash) throw new StoreError("IO", `Attachment file ${hash} failed verification after writing.`);
+    return { hash, file: target, written };
+  }
+
+  // Stores a file the cloud holds (by hash) after verifying it. No log record is written.
+  storeAttachmentFile(hash, buffer) {
+    this.ensureOpen();
+    return this.writeAttachmentFile(hash, buffer);
+  }
+
+  hasAttachmentFile(hash, size = null) {
+    try {
+      const stat = fs.statSync(path.join(this.paths().attachments, hash));
+      return stat.isFile() && (size === null || stat.size === size);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  // Attachment records in effect whose file is not in the attachments folder.
+  missingAttachmentFiles() {
+    return [...this.index.attachments.values()].filter(value => !this.hasAttachmentFile(value.hash, value.size)).map(value => ({ id: value.id, hash: value.hash, size: value.size }));
   }
 
   checkReferences(ops) {
@@ -335,6 +432,7 @@ class DataStore {
   // Writes the bytes, flushes them, re-reads and verifies the hash, then logs the record.
   addAttachment({ id, name = "", type = "", buffer, origin = null }) {
     this.ensureOpen();
+    this.refuseIfReadOnly();
     if (typeof id !== "string" || !id || id.length > 200) throw new StoreError("INVALID", "Attachment id is invalid.");
     if (!Buffer.isBuffer(buffer)) throw new StoreError("INVALID", "Attachment data is missing.");
     const hash = sha256(buffer);
@@ -343,16 +441,7 @@ class DataStore {
       if (existing.hash !== hash) throw new StoreError("CONFLICT", `Attachment ${id} already exists with different content.`);
       return { record: null, attachment: existing, existing: true };
     }
-    const dir = this.paths().attachments;
-    const target = path.join(dir, hash);
-    if (!fs.existsSync(target) || sha256(fs.readFileSync(target)) !== hash) {
-      const temporary = path.join(dir, `${hash}.${process.pid}.${crypto.randomUUID()}.tmp`);
-      writeFileDurably(temporary, buffer, "wx");
-      fs.renameSync(temporary, target);
-      fsyncPath(dir);
-    }
-    const verify = sha256(fs.readFileSync(target));
-    if (verify !== hash) throw new StoreError("IO", `Attachment ${id} failed verification after writing.`);
+    this.writeAttachmentFile(hash, buffer);
     const attachment = { id, hash, name: String(name || "").slice(0, 300), type: String(type || "application/octet-stream").slice(0, 200), size: buffer.length, addedAt: this.now().toISOString() };
     const record = this.append([{ op: "attachment", value: attachment }], { origin });
     return { record, attachment, existing: false };
@@ -376,7 +465,8 @@ class DataStore {
 
   stateAt(seq) {
     const index = core.createIndex();
-    this.records.slice(0, Math.max(0, Math.min(seq, this.records.length))).forEach(record => record.ops.forEach(op => core.applyOpToIndex(index, op)));
+    const staged = new Map();
+    this.records.slice(0, Math.max(0, Math.min(seq, this.records.length))).forEach(record => core.recordEffect(record, staged).forEach(op => core.applyOpToIndex(index, op)));
     return core.indexToState(index);
   }
 
@@ -408,11 +498,12 @@ class DataStore {
     });
     const wanted = new Map(selected.map(point => [point.seq, point]));
     const index = core.createIndex();
+    const staged = new Map();
     const result = [];
     const capture = point => result.push({ id: String(point.seq), seq: point.seq, createdAt: point.createdAt, label: point.label, messageCount: index.messages.size, chatCount: index.chats.size });
     if (wanted.has(0)) capture(wanted.get(0));
     this.records.forEach(record => {
-      record.ops.forEach(op => core.applyOpToIndex(index, op));
+      core.recordEffect(record, staged).forEach(op => core.applyOpToIndex(index, op));
       if (wanted.has(record.seq)) capture(wanted.get(record.seq));
     });
     return result.sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.seq - a.seq);
@@ -436,4 +527,4 @@ class DataStore {
   }
 }
 
-module.exports = { DataStore, StoreError, sha256, recordHash, GENESIS_HASH, FORMAT, MANIFEST, LOG, ATTACHMENTS, UNSORTED, DEFAULT_CHATS, localDay };
+module.exports = { DataStore, StoreError, sha256, recordHash, GENESIS_HASH, FORMAT, MANIFEST, LOG, ATTACHMENTS, COPY_CONFIG, UNSORTED, DEFAULT_CHATS, localDay };

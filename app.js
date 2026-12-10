@@ -62,7 +62,7 @@ const elements = {
   settingsDialog: $("#settingsDialog"), contextMenu: $("#messageContextMenu"), chatContextMenu: $("#chatContextMenu"), toast: $("#toast"), importInput: $("#importInput"),
   recoveryList: $("#recoveryList"), recoveryStatus: $("#recoveryStatus"),
   storageDiagnostics: $("#storageDiagnostics"), recoveryPreviewDialog: $("#recoveryPreviewDialog"), recoveryPreviewSummary: $("#recoveryPreviewSummary"),
-  trashDialog: $("#trashDialog"), trashList: $("#trashList"), trashCount: $("#trashCount"), emptyTrashButton: $("#emptyTrashButton"),
+  trashDialog: $("#trashDialog"), trashList: $("#trashList"), trashCount: $("#trashCount"),
   moveDialog: $("#moveMessagesDialog"), moveForm: $("#moveMessagesForm"), moveTitle: $("#moveMessagesTitle"), moveDestination: $("#moveDestinationSelect"), confirmMoveButton: $("#confirmMoveButton"),
   imageViewerDialog: $("#imageViewerDialog"), imageViewerImage: $("#imageViewerImage"), imageViewerTitle: $("#imageViewerTitle"),
   imageViewerTime: $("#imageViewerTime"), imageViewerCaption: $("#imageViewerCaption"),
@@ -85,6 +85,16 @@ let eventsWereLost = false;
 let appBlocked = true;
 let commitQueue = Promise.resolve();
 let seqWaiters = [];
+// SC-22c: the same app runs on the PC server (data folder) or on the cloud server. In cloud mode it
+// reads the checksum-chained log itself, rebuilds the state, and sends explicit operations.
+const CLOUD_MODE = document.documentElement.dataset.backend === "cloud";
+const CLOUD_HEAD_KEY = "selfchat-cloud-head";
+let serverHash = null;
+let cloudRecords = [];
+let liveConnection = null;
+let cloudBackups = null;
+// Messages shown with a clock until the cloud confirms it stored them (spec item 4).
+const pendingSends = new Map();
 const pendingRecords = new Map();
 const pendingDeletes = { chats: new Set(), messages: new Set(), customStickers: new Set(), trash: new Set() };
 let draftSaveTimer = null;
@@ -191,15 +201,55 @@ async function api(path, { method = "GET", body, headers = {}, keepalive = false
   return data;
 }
 
+// Every cloud call goes through here: a lost connection marks the cloud unreachable, a
+// signed-out device goes back to the sign-in page.
+async function cloudCall(run) {
+  try {
+    const result = await run(SelfChatCloud);
+    setServerReachable(true);
+    return result;
+  } catch (error) {
+    if (error.code === "UNREACHABLE") setServerReachable(false);
+    if (error.code === "LOGIN_REQUIRED") location.reload();
+    throw error;
+  }
+}
+
+// Sends one change as explicit operations and applies the stored record. A big change (a restore)
+// goes to the cloud as staged parts; its records then arrive through the log.
+async function sendOps(ops, { label = null, keepalive = false, clientId = null } = {}) {
+  if (!CLOUD_MODE) {
+    const { record } = await api("/api/commit", { method: "POST", body: { ops, origin: tabId, ...(label ? { label } : {}) }, keepalive });
+    acceptRecord(record);
+    return record;
+  }
+  const result = await cloudCall(cloud => cloud.commit(ops, { origin: tabId, label, keepalive, ...(clientId ? { clientId } : {}) }));
+  if (result.record) {
+    acceptRecord(result.record);
+    return result.record;
+  }
+  await waitForSeq(result.seq);
+  return { seq: result.seq };
+}
+
 function setServerReachable(reachable) {
   if (serverReachable === reachable) return;
   serverReachable = reachable;
   renderDataStatus();
-  if (!reachable) showToast("SelfChat server is not reachable — changes are not being saved", 6000);
+  if (!reachable) showToast(CLOUD_MODE ? "No connection to the SelfChat cloud — changes are not being saved" : "SelfChat server is not reachable — changes are not being saved", 6000);
 }
 
-function applyRecordToState(target, record) {
-  SelfChatStoreCore.applyOpsToState(target, record.ops);
+// Staged parts of a big change (cloud log, SC-22c) take effect only with their commit record.
+// A commit whose parts arrived before this page loaded cannot be applied here: reload instead.
+const stagedParts = new Map();
+let copyStatusTimer = null;
+function recordOps(record) {
+  try {
+    return SelfChatStoreCore.recordEffect(record, stagedParts);
+  } catch (_) {
+    location.reload();
+    return [];
+  }
 }
 
 function acceptRecord(record) {
@@ -209,12 +259,18 @@ function acceptRecord(record) {
   while (pendingRecords.has(serverSeq + 1)) {
     const next = pendingRecords.get(serverSeq + 1);
     pendingRecords.delete(next.seq);
-    applyRecordToState(persistedState, next);
-    if (next.origin !== tabId) {
-      applyRecordToState(state, next);
+    const ops = recordOps(next);
+    SelfChatStoreCore.applyOpsToState(persistedState, ops);
+    if (next.origin !== tabId && ops.length) {
+      SelfChatStoreCore.applyOpsToState(state, ops);
       remoteChange = true;
     }
     serverSeq = next.seq;
+    serverHash = next.hash;
+    if (CLOUD_MODE) {
+      cloudRecords.push(next);
+      localStorage.setItem(CLOUD_HEAD_KEY, JSON.stringify({ seq: next.seq, hash: next.hash }));
+    }
     if (serverStatus) {
       serverStatus.seq = serverSeq;
       serverStatus.integrity.records = serverSeq;
@@ -242,9 +298,13 @@ function scheduleGapFill() {
   gapFillTimer = setTimeout(async () => {
     gapFillTimer = null;
     try {
-      const { records } = await api(`/api/records?after=${serverSeq}`);
+      const { records } = CLOUD_MODE
+        ? await cloudCall(cloud => cloud.readLog({ seq: serverSeq, hash: serverHash }))
+        : await api(`/api/records?after=${serverSeq}`);
       records.forEach(acceptRecord);
-    } catch (_) {}
+    } catch (error) {
+      if (error.code === "INTEGRITY") showStorageScreen({ title: "The cloud log does not continue this one", message: `${error.message} Nothing has been changed. Reload to read it again; if this stays, your PC copy and second backup still hold everything up to now.`, retry: true });
+    }
   }, 400);
 }
 
@@ -271,7 +331,19 @@ function scheduleRemoteRender() {
   });
 }
 
+function connectCloudLive() {
+  liveConnection?.close();
+  liveConnection = SelfChatCloud.connectLive({
+    onSeq: seq => { if (seq > serverSeq) scheduleGapFill(); },
+    onState: open => {
+      setServerReachable(open);
+      if (open) scheduleGapFill();
+    }
+  });
+}
+
 function connectEvents() {
+  if (CLOUD_MODE) return connectCloudLive();
   eventSource?.close();
   eventSource = new EventSource(`/api/events?after=${serverSeq}`);
   eventSource.onmessage = event => {
@@ -295,6 +367,8 @@ function rollbackToPersisted() {
   const activeChatId = state.activeChatId;
   state = normalizeState(structuredClone(persistedState));
   if (state.chats.some(chat => chat.id === activeChatId)) state.activeChatId = activeChatId;
+  // A message still showing its clock stays on screen while its own send is in flight.
+  pendingSends.forEach(message => { if (!state.messages.some(item => item.id === message.id)) state.messages.push(structuredClone(message)); });
   Object.values(pendingDeletes).forEach(ids => ids.clear());
   requestAnimationFrame(() => {
     renderStickerGrid();
@@ -324,8 +398,7 @@ async function commitChanges(label) {
   }
   if (!ops.length) return null;
   try {
-    const { record } = await api("/api/commit", { method: "POST", body: { ops, origin: tabId, ...(label ? { label } : {}) } });
-    acceptRecord(record);
+    const record = await sendOps(ops, { label });
     ops.filter(op => op.op === "delete").forEach(op => pendingDeletes[op.store]?.delete(op.id));
     return record;
   } catch (error) {
@@ -338,8 +411,7 @@ async function persistGlobalVisibility() {
   hiddenGlobalChatIds = normalizeGlobalHiddenChatIds(hiddenGlobalChatIds);
   const value = [...hiddenGlobalChatIds];
   if (JSON.stringify(value) === JSON.stringify(persistedState.meta?.globalHiddenChatIds || [])) return;
-  const { record } = await api("/api/commit", { method: "POST", body: { ops: [{ op: "meta", key: "globalHiddenChatIds", value }], origin: tabId } });
-  acceptRecord(record);
+  await sendOps([{ op: "meta", key: "globalHiddenChatIds", value }]);
 }
 
 function flushDraftsOnExit() {
@@ -348,12 +420,20 @@ function flushDraftsOnExit() {
   let ops = [];
   try { ops = SelfChatStoreCore.operationsForChange(persistedState, normalizeState(state), pendingDeletes).filter(op => op.op === "draft"); } catch (_) {}
   if (!ops.length) return;
-  void api("/api/commit", { method: "POST", body: { ops, origin: tabId }, keepalive: true }).catch(() => {});
+  void sendOps(ops, { keepalive: true }).catch(() => {});
 }
 
 // Attachments are written and verified on disk before any message refers to them.
 async function uploadAttachment(record) {
   const blob = record.blob;
+  if (CLOUD_MODE) {
+    const existing = attachmentIndex()[record.id];
+    if (existing) return existing;
+    const file = await cloudCall(cloud => cloud.uploadFile(blob));
+    const attachment = { id: record.id, hash: file.hash, name: String(record.name || "").slice(0, 300), type: String(blob?.type || "application/octet-stream").slice(0, 200), size: file.size, addedAt: new Date().toISOString() };
+    await sendOps([{ op: "attachment", value: attachment }], { clientId: `attachment:${record.id}` });
+    return attachment;
+  }
   const params = new URLSearchParams({ id: record.id, name: record.name || "", type: blob?.type || "", origin: tabId });
   const result = await api(`/api/attachments?${params}`, { method: "POST", body: blob, headers: { "Content-Type": blob?.type || "application/octet-stream" } });
   if (result.record) acceptRecord(result.record);
@@ -361,12 +441,22 @@ async function uploadAttachment(record) {
 }
 
 async function getImage(id) {
+  if (CLOUD_MODE) {
+    const attachment = attachmentIndex()[id];
+    if (!attachment) return null;
+    try {
+      return { id, name: attachment.name || "Attachment", blob: await cloudCall(cloud => cloud.downloadFile(attachment.hash, attachment.type)) };
+    } catch (_) {
+      return null;
+    }
+  }
   const response = await fetch(`/api/attachments/${encodeURIComponent(id)}`);
   if (!response.ok) return null;
   return { id, name: attachmentIndex()[id]?.name || "Attachment", blob: await response.blob() };
 }
 
 function getRecoverySnapshots() {
+  if (CLOUD_MODE) return Promise.resolve(SelfChatCloud.recoveryPoints(cloudRecords));
   return api("/api/recovery-points").then(result => result.points);
 }
 
@@ -398,7 +488,82 @@ function closeOpenUi() {
 
 // Loads everything from the server. Never substitutes an empty or default state:
 // if the data cannot be read, a blocking screen explains why.
+// Cloud mode: reads and verifies the whole log, then rebuilds the state on this device. Never
+// shows an empty or shorter state: a log that does not continue what this device saw before is a
+// blocking error (spec item 11).
+async function loadFromCloud() {
+  let result;
+  try {
+    result = await SelfChatCloud.readLog();
+  } catch (error) {
+    if (error.code === "LOGIN_REQUIRED") { location.reload(); return false; }
+    showStorageScreen(error.code === "UNREACHABLE"
+      ? { title: "No connection to SelfChat", message: "The SelfChat cloud cannot be reached, so your chats cannot be shown. Check the connection, then try again.", retry: true }
+      : { title: "Your SelfChat data could not be opened", message: `${error.message} Nothing has been changed. SelfChat will not show an empty chat list while the log has a problem.`, retry: true });
+    return false;
+  }
+  const seen = (() => { try { return JSON.parse(localStorage.getItem(CLOUD_HEAD_KEY) || "null"); } catch (_) { return null; } })();
+  if (seen && (result.seq < seen.seq || result.records[seen.seq - 1]?.hash !== seen.hash)) {
+    showStorageScreen({ title: "The cloud returned less than this device saw", message: `This device last saw ${seen.seq} log records; the cloud now has ${result.seq}${result.seq >= seen.seq ? " and they differ" : ""}. Nothing has been changed and nothing will be shown until this is understood. The PC copy and the second backup keep everything they already have.`, retry: true });
+    return false;
+  }
+  if (result.seq === 0) {
+    // A new, empty cloud: same first run as the PC (store.js), only the permanent Unsorted chat.
+    try {
+      await SelfChatCloud.commit([{ op: "put", store: "chats", value: { ...SelfChatStorageCore.UNSORTED_CHAT } }], { label: "first-run defaults", clientId: "first-run-defaults" });
+      return loadFromCloud();
+    } catch (error) {
+      showStorageScreen({ title: "SelfChat could not be set up", message: error.message, retry: true });
+      return false;
+    }
+  }
+  cloudRecords = result.records;
+  stagedParts.clear();
+  const index = SelfChatStoreCore.createIndex();
+  cloudRecords.forEach(record => SelfChatStoreCore.recordEffect(record, stagedParts).forEach(op => SelfChatStoreCore.applyOpToIndex(index, op)));
+  const loaded = SelfChatStoreCore.indexToState(index);
+  localStorage.setItem(CLOUD_HEAD_KEY, JSON.stringify({ seq: result.seq, hash: result.hash }));
+  persistedState = normalizeState(loaded);
+  persistedState.meta = loaded.meta || {};
+  persistedState.attachments = loaded.attachments || {};
+  state = normalizeState(structuredClone(loaded));
+  delete state.meta;
+  delete state.attachments;
+  const rememberedChatId = localStorage.getItem(ACTIVE_CHAT_KEY);
+  if (state.chats.some(chat => chat.id === rememberedChatId)) state.activeChatId = rememberedChatId;
+  persistedState.activeChatId = state.activeChatId;
+  serverSeq = result.seq;
+  serverHash = result.hash;
+  serverStatus = { cloud: true, ok: true, integrity: { ok: true, records: result.seq }, dataDir: location.host };
+  hiddenGlobalChatIds = normalizeGlobalHiddenChatIds(persistedState.meta.globalHiddenChatIds || []);
+  connectEvents();
+  hideStorageScreen();
+  renderDataStatus();
+  void refreshServerStatus().then(() => {
+    const warnings = backupAgeWarnings();
+    if (warnings.length) showToast(warnings.join(" "), 10000);
+  });
+  return true;
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const BACKUP_NAMES = { "pc-copy": "PC copy", "github-backup": "Second backup" };
+const BACKUP_MAX_AGE = { "pc-copy": 7 * DAY_MS, "github-backup": DAY_MS };
+
+// Spec item 8: when the copies outside the cloud last synced, and a warning when one is old.
+function backupAgeWarnings() {
+  if (!cloudBackups) return [];
+  const readers = new Map((cloudBackups.readers || []).map(reader => [reader.name, reader]));
+  return Object.keys(BACKUP_NAMES).flatMap(name => {
+    const reader = readers.get(name);
+    if (!reader) return [`${BACKUP_NAMES[name]} has never synced.`];
+    const age = Date.now() - Date.parse(reader.at);
+    return age > BACKUP_MAX_AGE[name] ? [`${BACKUP_NAMES[name]} last synced ${Math.floor(age / DAY_MS)} day${Math.floor(age / DAY_MS) === 1 ? "" : "s"} ago.`] : [];
+  });
+}
+
 async function loadFromServer() {
+  if (CLOUD_MODE) return loadFromCloud();
   let response;
   try {
     response = await fetch("/api/state", { cache: "no-store" });
@@ -433,10 +598,17 @@ async function loadFromServer() {
   hideStorageScreen();
   renderDataStatus();
   if (serverStatus.firstRun) showToast(`New data folder created: ${serverStatus.dataDir}`, 8000);
+  // The PC copy syncs every minute; keep its "last synced" line and warnings current.
+  if (serverStatus.readOnly && !copyStatusTimer) copyStatusTimer = setInterval(refreshServerStatus, 30000);
   return true;
 }
 
 async function refreshServerStatus() {
+  if (CLOUD_MODE) {
+    try { cloudBackups = await cloudCall(cloud => cloud.request("/api/backups")); } catch (_) {}
+    renderDataStatus();
+    return;
+  }
   try {
     serverStatus = await api("/api/status");
   } catch (_) {}
@@ -566,6 +738,20 @@ function renderDataStatus() {
   const status = serverStatus;
   if (!status) return;
   const messageCount = (persistedState.messages || []).length;
+  if (status.cloud) {
+    const readers = new Map((cloudBackups?.readers || []).map(reader => [reader.name, reader]));
+    const synced = name => readers.get(name) ? `${formatStatusTime(readers.get(name).at)} (${readers.get(name).seq}/${serverSeq})` : "never";
+    elements.dataFolderStatus.textContent = `Stored in the SelfChat cloud`;
+    elements.dataFolderStatus.title = status.dataDir;
+    elements.integrityStatus.textContent = `Integrity check: passed · ${serverSeq} log record${serverSeq === 1 ? "" : "s"}`;
+    elements.messageCountStatus.textContent = `Messages: ${messageCount.toLocaleString()}`;
+    elements.backupStatus.textContent = `PC copy: ${synced("pc-copy")} · Second backup: ${synced("github-backup")}`;
+    const cloudWarnings = [...(serverReachable ? [] : ["No connection to the SelfChat cloud. New changes are not being saved."]), ...backupAgeWarnings()];
+    elements.dataStatusWarning.textContent = cloudWarnings.join(" ");
+    elements.dataStatusWarning.hidden = !cloudWarnings.length;
+    document.querySelector(".local-status").lastChild.textContent = "Saved in the cloud";
+    return;
+  }
   elements.dataFolderStatus.textContent = `Data folder: ${status.dataDir}`;
   elements.dataFolderStatus.title = status.dataDir;
   elements.integrityStatus.textContent = `Integrity check: ${status.integrity?.ok ? "passed" : "failed"} · ${serverSeq} log record${serverSeq === 1 ? "" : "s"}`;
@@ -578,6 +764,13 @@ function renderDataStatus() {
   if (status.firstRun) warnings.push(`A new empty data folder was created at ${status.dataDir}.`);
   if (status.integrity?.repair) warnings.push(`An interrupted write was set aside on startup (${status.integrity.repair.savedAs}). No acknowledged change was affected.`);
   if (backup?.error) warnings.push(backup.error);
+  if (status.readOnly) {
+    const copy = status.copy || {};
+    warnings.push(`This is the read-only PC copy of your cloud SelfChat${copy.url ? ` (to make changes, open ${copy.url})` : ""}. Last synced: ${copy.lastSuccessAt ? formatStatusTime(copy.lastSuccessAt) : "never"}.`);
+    if (copy.warning) warnings.push(copy.warning);
+    if (copy.error) warnings.push(`Last sync failed: ${copy.error}`);
+    if (copy.missingFiles) warnings.push(`${copy.missingFiles} attachment file(s) are not in the copy yet.`);
+  }
   elements.dataStatusWarning.textContent = warnings.join(" ");
   elements.dataStatusWarning.hidden = !warnings.length;
 }
@@ -1042,7 +1235,10 @@ function messageFlagIconsHtml(message) {
 }
 
 function messageMetaHtml(message) {
-  return `${messageFlagIconsHtml(message)}${message.editedAt ? "edited · " : ""}${formatTime(message.createdAt)}<svg class="delivery-status" viewBox="0 0 24 24" aria-hidden="true"><path d="m2 13 4 4L16 7"/><path d="m9 16 2 2L22 7"/></svg>`;
+  const status = pendingSends.has(message.id)
+    ? `<svg class="delivery-status pending" viewBox="0 0 24 24" role="img" aria-label="Sending"><title>Not stored yet</title><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg>`
+    : `<svg class="delivery-status" viewBox="0 0 24 24" aria-hidden="true"><path d="m2 13 4 4L16 7"/><path d="m9 16 2 2L22 7"/></svg>`;
+  return `${messageFlagIconsHtml(message)}${message.editedAt ? "edited · " : ""}${formatTime(message.createdAt)}${status}`;
 }
 
 function pinnedMessagesForActiveChat() {
@@ -2067,9 +2263,74 @@ const sendTextMessage = SelfChatAppCore.createTextSendController({
   }
 });
 
+// Cloud mode (spec item 4): the message shows at once with a clock and gets its ticks when the
+// cloud confirms it stored that exact message. If the cloud refuses it, it leaves the screen and
+// its text goes back to the composer with the reason. Every send has its own ID, so a retry can
+// never store it twice.
+async function sendTextWithClock() {
+  const raw = elements.messageInput.value;
+  const text = raw.trim();
+  if (!text) return false;
+  const chatId = state.activeChatId;
+  const message = { id: uid(), chatId, text, createdAt: new Date().toISOString(), editedAt: null, ...(replyFields() || {}) };
+  clearTimeout(draftSaveTimer);
+  elements.messageInput.value = "";
+  state.drafts[chatId] = "";
+  resizeComposer();
+  updateComposerState();
+  pendingSends.set(message.id, message);
+  state.messages.push(message);
+  if (message.replyToId && message.replyToId === pendingReplyId) cancelReply();
+  insertMessageElement(message, { scroll: true });
+  renderChats();
+  elements.messageInput.focus();
+  const run = commitQueue.then(() => sendOps([{ op: "put", store: "messages", value: message }], { clientId: `send:${message.id}` }));
+  commitQueue = run.catch(() => {});
+  try {
+    await run;
+    pendingSends.delete(message.id);
+    const meta = elements.messageList.querySelector(`[data-message-id="${CSS.escape(message.id)}"] .message-meta`);
+    if (meta) meta.innerHTML = messageMetaHtml(state.messages.find(item => item.id === message.id) || message);
+    draftSaveTimer = setTimeout(() => saveState().catch(() => {}), 400);
+    return true;
+  } catch (error) {
+    pendingSends.delete(message.id);
+    state.messages = state.messages.filter(item => item.id !== message.id);
+    removeMessageElements([message.id]);
+    renderChats();
+    if (state.activeChatId === chatId) {
+      const current = elements.messageInput.value;
+      elements.messageInput.value = current ? `${text}\n${current}` : text;
+      state.drafts[chatId] = elements.messageInput.value;
+      resizeComposer();
+      updateComposerState();
+    } else state.drafts[chatId] = state.drafts[chatId] ? `${text}\n${state.drafts[chatId]}` : text;
+    if (error.code === "RECORD_TOO_LARGE") void offerTooLongAsFile(text, chatId);
+    else showToast(error.code === "UNREACHABLE" ? "No connection — message not sent; its text is back in the box" : `Message not sent: ${error.message} Its text is back in the box.`, 8000);
+    return false;
+  }
+}
+
+async function offerTooLongAsFile(text, chatId) {
+  const kb = Math.ceil(new Blob([text]).size / 1024);
+  if (!await requestConfirmation({
+    title: "Message too long to send",
+    message: `This message is ${kb} KB; one message can be at most 100 KB. Its text is back in the box. Send it as a text file attachment instead?`,
+    confirmLabel: "Send as file"
+  })) return;
+  if (state.activeChatId !== chatId) return showToast("Open the chat again to send it as a file", 5000);
+  await sendAttachments([new File([text], `message-${new Date().toISOString().slice(0, 10)}.txt`, { type: "text/plain" })]);
+  if (elements.messageInput.value.startsWith(text)) {
+    elements.messageInput.value = elements.messageInput.value.slice(text.length).replace(/^\n+/, "");
+    state.drafts[chatId] = elements.messageInput.value;
+    resizeComposer();
+    updateComposerState();
+  }
+}
+
 function sendMessage() {
   if (globalViewOpen) return false;
-  return sendTextMessage();
+  return CLOUD_MODE ? sendTextWithClock() : sendTextMessage();
 }
 
 async function sendSticker(stickerId) {
@@ -2367,7 +2628,6 @@ function trashLabel(item) {
 function renderTrash() {
   const items = [...(state.trash || [])].sort((a, b) => (b.deletedAt || "").localeCompare(a.deletedAt || ""));
   elements.trashCount.textContent = String(items.length);
-  elements.emptyTrashButton.disabled = items.length === 0;
   elements.trashList.innerHTML = items.length ? items.map(item => {
     const payload = item.payload || {};
     const originalChatId = payload.originalChatId || payload.message?.chatId;
@@ -2377,7 +2637,7 @@ function renderTrash() {
       : `${originalChat ? `From ${originalChat.name}` : "Original chat unavailable · restore to Unsorted"} · deleted ${formatDay(item.deletedAt)}`;
     return `<div class="trash-row" data-trash-id="${escapeHtml(item.id)}">
       <span class="trash-row-copy"><strong>${escapeHtml(trashLabel(item))}</strong><span>${escapeHtml(detail)}</span></span>
-      <span class="trash-actions"><button type="button" data-trash-action="restore">${item.entityType === "message" && !originalChat ? "Restore to Unsorted" : "Restore"}</button><button class="danger" type="button" data-trash-action="purge">Delete permanently</button></span>
+      <span class="trash-actions"><button type="button" data-trash-action="restore">${item.entityType === "message" && !originalChat ? "Restore to Unsorted" : "Restore"}</button></span>
     </div>`;
   }).join("") : '<p class="trash-empty">Trash is empty.</p>';
 }
@@ -3196,6 +3456,18 @@ elements.backupFolderForm.addEventListener("submit", async event => {
   }
 });
 $("#closeSettingsButton").addEventListener("click", () => elements.settingsDialog.close());
+// Cloud mode: backups are made by the PC copy and the second backup, not chosen here.
+if (CLOUD_MODE) {
+  elements.backupFolderButton.hidden = true;
+  $("#settingsDialog h2").textContent = "Stored in your SelfChat cloud.";
+  $("#settingsDialog .dialog-copy").textContent = "Every message is saved in the SelfChat cloud behind your password. The PC copy and the second backup keep full copies outside it. Export a backup any time.";
+  $("#signOutButton").hidden = false;
+  $("#signOutButton").addEventListener("click", async () => {
+    if (!await requestConfirmation({ title: "Sign out of this device?", message: "Your messages stay in the cloud. You will need the password to open SelfChat here again.", confirmLabel: "Sign out" })) return;
+    await SelfChatCloud.request("/api/logout", { method: "POST", json: {} }).catch(() => {});
+    location.reload();
+  });
+}
 $("#openTrashButton").addEventListener("click", () => {
   elements.settingsDialog.close();
   renderTrash();
@@ -3237,40 +3509,9 @@ elements.trashList.addEventListener("click", async event => {
       updateSavedMessageCount();
       showToast(item.entityType === "chat" ? "Chat restored" : "Message restored");
     } catch (_) { showToast("Item could not be restored", 5000); }
-    return;
   }
-  if (!await requestConfirmation({
-    title: "Delete permanently?",
-    message: `Remove “${trashLabel(item).slice(0, 80)}” from Trash? It disappears from SelfChat and from future backups. Its text stays in the data log on this PC and in earlier backup files.`,
-    confirmLabel: "Delete permanently"
-  })) return;
-  try {
-    state.trash = state.trash.filter(candidate => candidate.id !== item.id);
-    await saveState({ deletes: { trash: [item.id] } });
-    updateReplyPreviews(item.entityId);
-    renderTrash();
-    await renderRecoveryPoints();
-    await renderStorageDiagnostics();
-    showToast("Deleted from Trash");
-  } catch (_) { showToast("Item could not be permanently deleted", 5000); }
 });
-elements.emptyTrashButton.addEventListener("click", async () => {
-  if (!state.trash.length || !await requestConfirmation({
-    title: "Empty Trash permanently?",
-    message: "Remove every Trash item? They disappear from SelfChat and from future backups. Their text stays in the data log on this PC and in earlier backup files.",
-    confirmLabel: "Empty Trash"
-  })) return;
-  const items = structuredClone(state.trash);
-  try {
-    state.trash = [];
-    await saveState({ deletes: { trash: items.map(item => item.id) } });
-    items.forEach(item => updateReplyPreviews(item.entityId));
-    renderTrash();
-    await renderRecoveryPoints();
-    await renderStorageDiagnostics();
-    showToast("Trash emptied");
-  } catch (_) { showToast("Trash could not be emptied", 5000); }
-});
+// SC-22 spec item 10: there is no permanent delete; Trash keeps every item until it is restored.
 elements.recoveryList.addEventListener("click", async event => {
   const button = event.target.closest("[data-restore-snapshot]");
   if (!button) return;
@@ -3279,7 +3520,7 @@ elements.recoveryList.addEventListener("click", async event => {
     const points = await getRecoverySnapshots();
     const listed = points.find(item => item.id === button.dataset.restoreSnapshot);
     if (!listed) return;
-    const { state: pointState } = await api(`/api/recovery-points/${encodeURIComponent(listed.id)}`);
+    const { state: pointState } = CLOUD_MODE ? { state: SelfChatCloud.project(cloudRecords, listed.seq) } : await api(`/api/recovery-points/${encodeURIComponent(listed.id)}`);
     point = { ...listed, state: pointState };
   } catch (_) {
     return showToast("Recovery point could not be loaded", 5000);
@@ -3321,7 +3562,16 @@ $("#confirmRecoveryButton").addEventListener("click", async () => {
 });
 $("#exportButton").addEventListener("click", async () => {
   const link = document.createElement("a");
-  link.href = "/api/export";
+  if (CLOUD_MODE) {
+    showToast("Preparing the backup…", 3000);
+    try {
+      const payload = await cloudCall(cloud => cloud.exportPayload(cloud.project(cloudRecords), { seq: serverSeq, hash: serverHash }));
+      link.href = URL.createObjectURL(new Blob([JSON.stringify(payload)], { type: "application/json" }));
+      setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+    } catch (error) {
+      return showToast(`Backup could not be exported: ${error.message}`, 6000);
+    }
+  } else link.href = "/api/export";
   link.download = `selfchat-backup-${new Date().toISOString().slice(0, 10)}.json`;
   document.body.append(link);
   link.click();
@@ -3335,6 +3585,7 @@ elements.importInput.addEventListener("change", async () => {
   if (!file) return;
   try {
     const text = await file.text();
+    if (CLOUD_MODE) return await importIntoCloud(text);
     const { report: plan } = await api("/api/import?dryRun=1", { method: "POST", body: text, headers: { "Content-Type": "application/json" } });
     if (!await requestConfirmation({
       title: "Import this backup?",
@@ -3356,6 +3607,34 @@ elements.importInput.addEventListener("change", async () => {
     elements.importInput.value = "";
   }
 });
+
+// Cloud import: the same merge rules as the PC; files first, then everything takes effect at once.
+async function importIntoCloud(text) {
+  let raw;
+  try { raw = JSON.parse(text); } catch (_) { return showToast("That is not a valid SelfChat backup", 6000); }
+  let planned;
+  try { planned = await SelfChatCloud.planImport(raw, SelfChatCloud.project(cloudRecords)); } catch (error) { return showToast(error.status === 400 ? "That is not a valid SelfChat backup" : `Import failed: ${error.message}`, 6000); }
+  const plan = planned.report;
+  if (!await requestConfirmation({
+    title: "Import this backup?",
+    message: `Merge ${plan.backup.chats} chats, ${plan.backup.messages} messages, and ${plan.backup.attachments} attachments? Existing records will be kept; matching stable IDs use the newer version.`,
+    confirmLabel: "Import backup"
+  })) return;
+  try {
+    const result = await cloudCall(cloud => cloud.runImport(planned));
+    if (result) await waitForSeq(result.seq);
+  } catch (error) {
+    return showToast(`Import failed: ${error.message}. Nothing from it took effect.`, 8000);
+  }
+  renderStickerGrid();
+  render();
+  elements.settingsDialog.close();
+  const verification = SelfChatCloud.verifyImport(SelfChatCloud.project(cloudRecords), planned.parsed);
+  const found = verification.found;
+  showToast(verification.ok
+    ? `Backup merged · all ${found.messages} messages, ${found.chats} chats, ${found.attachments} attachments and ${found.trash} Trash items are here`
+    : `Backup merged, but some items are missing: ${found.messages}/${plan.backup.messages} messages, ${found.attachments}/${plan.backup.attachments} attachments`, 8000);
+}
 
 async function openImageViewer(messageId) {
   const loadToken = ++viewerLoadToken;
@@ -3726,7 +4005,15 @@ window.addEventListener("hashchange", () => openLinkedMessageFromLocation());
 window.addEventListener("pagehide", () => {
   flushDraftsOnExit();
   eventSource?.close();
+  liveConnection?.close();
 });
+// Spec item 4: closing the tab while a message still shows its clock asks first.
+window.addEventListener("beforeunload", event => {
+  if (!pendingSends.size) return;
+  event.preventDefault();
+  event.returnValue = "";
+});
+window.addEventListener("online", () => { if (CLOUD_MODE && !appBlocked) scheduleGapFill(); });
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState !== "hidden" || appBlocked) return;
   clearTimeout(draftSaveTimer);

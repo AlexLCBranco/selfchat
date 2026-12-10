@@ -225,6 +225,7 @@ body.marquee-selecting { user-select: none; cursor: crosshair; }
 .message-text { display: block; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; line-height: 1.4; }
 .message-meta { display: inline-flex; align-items: center; gap: 3px; margin: 0 0 0 10px; color: rgba(230,245,241,.65); font-size: 9px; transform: translateY(2px); }
 .message-meta svg { width: 15px; height: 15px; color: #ffd54f; stroke-width: 2; }
+.message-meta .delivery-status.pending { color: rgba(230,245,241,.65); fill: none; stroke: currentColor; }
 .message-meta .message-flag { width: 12px; height: 12px; }
 .message-meta .message-flag.pin { color: #aebac1; transform: rotate(35deg); }
 .text-message .message-text::after { content: ""; display: inline-block; width: 63px; height: 1px; }

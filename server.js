@@ -6,13 +6,14 @@ const http = require("http");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
-const { DataStore, StoreError } = require("./store");
+const { DataStore, StoreError, COPY_CONFIG } = require("./store");
+const { pullOnce, validConfig } = require("./pc-copy");
 const { BackupScheduler } = require("./backup");
 const { backupPayload, importBackup } = require("./transfer");
 
 const root = __dirname;
 const types = { ".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".svg": "image/svg+xml", ".webmanifest": "application/manifest+json", ".json": "application/json; charset=utf-8" };
-const STATIC_FILES = new Set(["index.html", "styles.css", "app.js", "app-core.js", "storage-core.js", "store-core.js", "service-worker.js", "service-worker-core.js", "icon.svg", "manifest.webmanifest"]);
+const STATIC_FILES = new Set(["index.html", "styles.css", "app.js", "app-core.js", "storage-core.js", "store-core.js", "service-worker.js", "service-worker-core.js", "icon.svg", "manifest.webmanifest", "cloud-client.js"]);
 const MAX_BODY = 1024 * 1024 * 1024;
 
 function defaultDataDir() {
@@ -21,6 +22,45 @@ function defaultDataDir() {
 
 function defaultBackupDir() {
   return path.join(os.homedir(), "Documents", "SelfChat Backups");
+}
+
+// The PC copy of the cloud log (SC-22c) has its own folders, so Documents\SelfChat Data stays
+// untouched as the way back.
+function defaultCopyDir() {
+  return path.join(os.homedir(), "Documents", "SelfChat Cloud Copy");
+}
+
+function defaultCopyBackupDir() {
+  return path.join(os.homedir(), "Documents", "SelfChat Cloud Copy Backups");
+}
+
+// Copy mode is on when asked for (option copy, flag --copy, or SELFCHAT_COPY=1), or when the
+// data folder holds cloud-copy.json. The cloud address and read-only token come from that file,
+// else from SELFCHAT_CLOUD_URL and SELFCHAT_CLOUD_TOKEN.
+function copyRequested(options) {
+  if (options.copy !== undefined) return Boolean(options.copy);
+  return process.env.SELFCHAT_COPY === "1" || process.argv.includes("--copy");
+}
+
+function readCopyConfig(dataDir, options) {
+  const file = path.join(dataDir, COPY_CONFIG);
+  let raw = null;
+  try {
+    raw = fs.readFileSync(file, "utf8");
+  } catch (error) {
+    if (error.code !== "ENOENT") return { present: true, config: null, error: `${COPY_CONFIG} cannot be read: ${error.message}` };
+  }
+  try {
+    if (raw !== null) {
+      const config = validConfig(JSON.parse(raw));
+      return { present: true, config, error: config ? null : `${COPY_CONFIG} needs "url" and "token"` };
+    }
+    const given = options.cloud || { url: process.env.SELFCHAT_CLOUD_URL, token: process.env.SELFCHAT_CLOUD_TOKEN };
+    const config = validConfig(given);
+    return { present: false, config, error: config ? null : `No cloud address: put ${COPY_CONFIG} ({ "url", "token" }) in ${dataDir}` };
+  } catch (error) {
+    return { present: raw !== null, config: null, error: `The cloud copy settings are invalid: ${error.message}` };
+  }
 }
 
 function sendJson(response, status, value) {
@@ -58,8 +98,13 @@ async function readJson(request) {
 
 function createSelfChatServer(options = {}) {
   const port = options.port ?? (Number(process.env.SELFCHAT_PORT) || 47832);
-  const dataDir = options.dataDir || process.env.SELFCHAT_DATA_DIR || defaultDataDir();
-  const fallbackBackupDir = options.backupDir || process.env.SELFCHAT_BACKUP_DIR || defaultBackupDir();
+  const askedForCopy = copyRequested(options);
+  const dataDir = options.dataDir || process.env.SELFCHAT_DATA_DIR || (askedForCopy ? defaultCopyDir() : defaultDataDir());
+  const copySettings = readCopyConfig(path.resolve(dataDir), options);
+  const copyMode = askedForCopy || copySettings.present;
+  const fallbackBackupDir = options.backupDir || process.env.SELFCHAT_BACKUP_DIR || (copyMode ? defaultCopyBackupDir() : defaultBackupDir());
+  const copyPullMs = options.copyPullMs ?? (Number(process.env.SELFCHAT_COPY_PULL_MS) || 60 * 1000);
+  const fetchImpl = options.fetchImpl || globalThis.fetch;
   const backupIntervalMs = options.backupIntervalMs ?? (Number(process.env.SELFCHAT_BACKUP_INTERVAL_MS) || 60 * 60 * 1000);
   const backupCheckMs = options.backupCheckMs ?? (Number(process.env.SELFCHAT_BACKUP_CHECK_MS) || 60 * 1000);
   const log = options.log || (message => console.log(message));
@@ -69,13 +114,56 @@ function createSelfChatServer(options = {}) {
   let storeError = null;
   let scheduler = null;
   const clients = new Set();
+  const copy = copyMode ? {
+    url: copySettings.config?.url || null, lastPullAt: null, lastSuccessAt: null, seq: null, ok: null,
+    error: copySettings.error, warning: null, newRecords: 0, newFiles: 0, missingFiles: [], fileErrors: []
+  } : null;
+  let pullTimer = null;
+  let pulling = null;
 
+  // The copy ignores the backup folder recorded in the cloud log: that is the main app's
+  // folder, and the copy's backups (and their pruning) must stay in the copy's own folder.
   function backupDir() {
+    if (copyMode) return fallbackBackupDir;
     return store?.index.meta.get("backupDir") || fallbackBackupDir;
   }
 
+  function readOnlyError() {
+    const where = copy?.url ? `open ${copy.url}` : "open the cloud SelfChat";
+    return Object.assign(new Error(`This is the read-only PC copy of your SelfChat. Nothing was saved. To make changes, ${where}.`), { status: 409, code: "READ_ONLY" });
+  }
+
+  function pull() {
+    if (!copy || !store || !copySettings.config) return Promise.resolve(null);
+    if (pulling) return pulling;
+    pulling = (async () => {
+      const result = await pullOnce({ ...copySettings.config, store, fetchImpl });
+      Object.assign(copy, {
+        lastPullAt: result.at, seq: store.seq, ok: result.ok, error: result.error, warning: result.warning,
+        newRecords: result.newRecords, newFiles: result.newFiles, missingFiles: result.missingFiles, fileErrors: result.fileErrors
+      });
+      if (result.ok) copy.lastSuccessAt = result.at;
+      if (result.newRecords || result.newFiles || !result.ok) log(`SelfChat copy pull: ${result.ok ? "OK" : "NOT OK"} · record ${store.seq} · ${result.newRecords} new records · ${result.newFiles} new files${result.warning ? ` · ${result.warning}` : ""}${result.error ? ` · ${result.error}` : ""}`);
+      return result;
+    })().finally(() => { pulling = null; });
+    return pulling;
+  }
+
+  function startCopy() {
+    if (!copy) return;
+    copy.seq = store?.seq ?? null;
+    pull().catch(error => log(`SelfChat copy pull failed: ${error.message}`)).finally(() => {
+      if (!scheduler || pullTimer === "closed") return;
+      scheduler.start();
+      if (pullTimer === null) {
+        pullTimer = setInterval(() => pull().catch(() => {}), copyPullMs);
+        pullTimer.unref?.();
+      }
+    });
+  }
+
   function openStore() {
-    const candidate = new DataStore({ dataDir });
+    const candidate = new DataStore({ dataDir, createDefaults: !copyMode, readOnly: copyMode });
     try {
       candidate.open();
       store = candidate;
@@ -83,18 +171,25 @@ function createSelfChatServer(options = {}) {
         const payload = `id: ${record.seq}\ndata: ${JSON.stringify(record)}\n\n`;
         clients.forEach(client => client.write(payload));
       });
-      scheduler = new BackupScheduler({ store, getDir: backupDir, intervalMs: backupIntervalMs, checkMs: backupCheckMs, log }).start();
-      log(`SelfChat data folder: ${store.dataDir} (${store.seq} records, integrity OK)`);
+      scheduler = new BackupScheduler({ store, getDir: backupDir, intervalMs: backupIntervalMs, checkMs: backupCheckMs, log });
+      // A copy starts its backups after the first pull, so it does not back up a stale copy.
+      if (!copyMode) scheduler.start();
+      log(`SelfChat data folder: ${store.dataDir} (${store.seq} records, integrity OK${copyMode ? ", read-only PC copy" : ""})`);
     } catch (error) {
       storeError = { code: error.code || "UNREADABLE", message: error.message, dataDir: error.dataDir || path.resolve(dataDir) };
       log(`SelfChat data folder error: ${storeError.message}`);
     }
   }
 
+  function copyStatus() {
+    return { ...copy, missingFiles: copy.missingFiles.length, missingFileIds: copy.missingFiles.slice(0, 20).map(item => item.id) };
+  }
+
   function status() {
-    if (!store) return { ok: false, error: storeError, dataDir: storeError?.dataDir || path.resolve(dataDir) };
+    if (!store) return { ok: false, error: storeError, dataDir: storeError?.dataDir || path.resolve(dataDir), ...(copy ? { readOnly: true, copy: copyStatus() } : {}) };
     const last = scheduler?.last || null;
     return {
+      ...(copy ? { readOnly: true, copy: copyStatus() } : {}),
       ok: true,
       dataDir: store.dataDir,
       backupDir: backupDir(),
@@ -123,6 +218,8 @@ function createSelfChatServer(options = {}) {
       const origin = request.headers.origin;
       if (origin && !allowedHosts.has(origin.replace(/^https?:\/\//, ""))) return sendJson(response, 403, { error: { message: "Unexpected origin" } });
     }
+
+    if (copy && method === "POST" && ["/api/commit", "/api/attachments", "/api/import", "/api/settings/backup-dir"].includes(route)) throw readOnlyError();
 
     if (method === "GET" && route === "/api/status") return sendJson(response, store ? 200 : 503, status());
     if (method === "GET" && route === "/api/state") {
@@ -227,8 +324,13 @@ function createSelfChatServer(options = {}) {
       return;
     }
     const filename = path.join(root, relative);
+    if (!fs.existsSync(filename)) {
+      response.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
+      response.end("Not found");
+      return;
+    }
     response.writeHead(200, { "Content-Type": types[path.extname(filename)] || "application/octet-stream", "Cache-Control": "no-cache" });
-    fs.createReadStream(filename).pipe(response);
+    fs.createReadStream(filename).on("error", () => response.destroy()).pipe(response);
   }
 
   const server = http.createServer(async (request, response) => {
@@ -256,23 +358,28 @@ function createSelfChatServer(options = {}) {
       server.listen(port, "127.0.0.1", () => {
         server.off("error", reject);
         openStore();
+        startCopy();
         resolve(server.address().port);
       });
     });
   }
 
   function close() {
+    clearInterval(pullTimer);
+    pullTimer = "closed";
     scheduler?.stop();
     clients.forEach(client => client.end());
     clients.clear();
-    store?.close();
-    return new Promise(resolve => server.close(() => resolve()));
+    return Promise.resolve(pulling).catch(() => {}).then(() => {
+      store?.close();
+      return new Promise(resolve => server.close(() => resolve()));
+    });
   }
 
-  return { server, listen, close, get store() { return store; }, get scheduler() { return scheduler; }, get storeError() { return storeError; } };
+  return { server, listen, close, pull, get copy() { return copy; }, get store() { return store; }, get scheduler() { return scheduler; }, get storeError() { return storeError; } };
 }
 
-module.exports = { createSelfChatServer, defaultDataDir, defaultBackupDir };
+module.exports = { createSelfChatServer, defaultDataDir, defaultBackupDir, defaultCopyDir, defaultCopyBackupDir };
 
 if (require.main === module) {
   const app = createSelfChatServer();

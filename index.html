@@ -8,7 +8,7 @@
   <title>SelfChat</title>
   <link rel="icon" href="icon.svg?v=3" type="image/svg+xml">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="stylesheet" href="styles.css?v=44">
+  <link rel="stylesheet" href="styles.css?v=45">
 </head>
 <body>
   <div class="app" id="app" inert>
@@ -42,7 +42,7 @@
       </div>
       <div class="sidebar-foot">
         <span class="local-status"><span class="status-dot" aria-hidden="true"></span>Saved on this PC</span>
-        <span class="app-version" title="SelfChat version">v3.2.0</span>
+        <span class="app-version" title="SelfChat version">v3.3.0</span>
       </div>
     </aside>
 
@@ -364,6 +364,7 @@
       <input id="importInput" type="file" accept="application/json" hidden>
       <button class="option-row" id="openTrashButton" type="button"><span>Trash</span><b id="trashCount">0</b></button>
       <button class="option-row" id="shortcutsButton" type="button"><span>Keyboard shortcuts</span><b>?</b></button>
+      <button class="option-row" id="signOutButton" type="button" hidden><span>Sign out of this device</span><b>→</b></button>
       <div class="install-section">
         <div class="dialog-label">APP &amp; OFFLINE</div>
         <p id="offlineAppStatus" aria-live="polite">Checking offline availability…</p>
@@ -420,10 +421,9 @@
     <div class="dialog-card compact">
       <div class="dialog-label">YOUR DATA</div>
       <h2>Trash</h2>
-      <p class="dialog-copy">Deleted chats and messages stay here until you restore or permanently delete them.</p>
+      <p class="dialog-copy">Deleted chats and messages stay here until you restore them. Nothing is ever erased.</p>
       <div class="trash-list" id="trashList"></div>
       <div class="dialog-actions split-actions">
-        <button class="button danger-button" id="emptyTrashButton" type="button">Empty Trash</button>
         <button class="button secondary" id="closeTrashButton" type="button">Done</button>
       </div>
     </div>
@@ -520,8 +520,9 @@
   </div>
   <div class="toast" id="toast" role="status"></div>
   <script src="storage-core.js?v=11"></script>
-  <script src="store-core.js?v=1"></script>
+  <script src="store-core.js?v=2"></script>
+  <script src="cloud-client.js?v=1"></script>
   <script src="app-core.js?v=16"></script>
-  <script src="app.js?v=53"></script>
+  <script src="app.js?v=54"></script>
 </body>
 </html>

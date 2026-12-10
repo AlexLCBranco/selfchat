@@ -17,6 +17,11 @@
 //   GET  /api/att?after=&limit=          stored files (for the PC copy)
 //   GET  /api/usage                      storage use, and whether it is half full
 //   GET  /api/live (WebSocket)           { seq } after every append
+//   GET  /api/backups                    the copies outside the cloud and how far they have synced
+// Read-only tokens (Authorization: Bearer, for the PC copy and the second backup) may only use
+// GET /api/head, /api/log and /api/att..., and POST /api/reader/synced {seq, hash} to say how far
+// they have stored the log (checked against the chain). They can never change a record.
+// Every other path serves the app to a signed-in device and the sign-in page to anyone else.
 // There is no route that changes or removes a stored record.
 import { buildRecord, sha256Hex, GENESIS_HASH } from "./chain.js";
 import { core, validateChange, validateStageId } from "./ops.js";
@@ -115,7 +120,11 @@ function cleanClientId(value) {
 }
 
 // "Sent means stored" for attachments too: a record may point only at files that exist.
-async function checkReferences(env, ops, { stageId = null } = {}) {
+// A staged import may keep references to pictures that were already missing from the backup it
+// came from (the PC's import does the same; no message is dropped). Those IDs are remembered in
+// att_missing when the import takes effect, so the messages can still be edited and moved.
+// Every other new reference needs its file stored first. Returns the missing IDs.
+async function checkReferences(env, ops, { stageId = null, allowMissing = false } = {}) {
   const storage = new D1AttachmentStore(env.DB);
   const attachmentOps = ops.filter(op => op.op === "attachment").map(op => op.value);
   if (attachmentOps.length) {
@@ -138,13 +147,14 @@ async function checkReferences(env, ops, { stageId = null } = {}) {
     if (op.op !== "put" || op.store === "trash") return;
     core.attachmentRefs(op.value).forEach(id => { if (!pending.has(id)) wanted.add(id); });
   });
-  if (!wanted.size) return storage;
+  if (!wanted.size) return [];
   const list = JSON.stringify([...wanted]);
   const found = new Set((await env.DB.prepare("SELECT id FROM att_ref WHERE id IN (SELECT value FROM json_each(?))").bind(list).all()).results.map(row => row.id));
+  (await env.DB.prepare("SELECT id FROM att_missing WHERE id IN (SELECT value FROM json_each(?))").bind(list).all()).results.forEach(row => found.add(row.id));
   if (stageId) (await env.DB.prepare("SELECT id FROM stage_att WHERE stage_id = ? AND id IN (SELECT value FROM json_each(?))").bind(stageId, list).all()).results.forEach(row => found.add(row.id));
   const missing = [...wanted].filter(id => !found.has(id));
-  if (missing.length) throw new ApiError(400, "MISSING_ATTACHMENT", `Attachment ${missing[0]} must be saved before the record that uses it. Nothing was saved.`);
-  return storage;
+  if (missing.length && !allowMissing) throw new ApiError(400, "MISSING_ATTACHMENT", `Attachment ${missing[0]} must be saved before the record that uses it. Nothing was saved.`);
+  return missing;
 }
 
 const attachmentRows = ops => JSON.stringify(ops.filter(op => op.op === "attachment").map(op => ({ id: op.value.id, hash: op.value.hash })));
@@ -178,7 +188,7 @@ async function stagePart(env, ctx, request, stageId) {
   try { validateChange(body.ops); } catch (error) { throw invalid(error); }
   const status = await env.DB.prepare("SELECT committed_seq FROM stage WHERE id = ?").bind(stageId).first();
   if (status?.committed_seq) throw new ApiError(409, "STAGE_COMMITTED", "This staged change is already complete; start a new one");
-  await checkReferences(env, body.ops, { stageId });
+  const missingRefs = JSON.stringify(await checkReferences(env, body.ops, { stageId, allowMissing: true }));
   const ops = [{ op: "staged", stage: stageId, part, ops: body.ops }];
   const label = body.label || null;
   const bodyHash = await sha256Hex(JSON.stringify({ ops, origin: null, label }));
@@ -187,6 +197,7 @@ async function stagePart(env, ctx, request, stageId) {
     ops, label, clientId: `stage:${stageId}:part:${part}`, bodyHash, stageId, stagePart: part,
     extra: () => [
       env.DB.prepare("INSERT OR IGNORE INTO stage (id, created_at) VALUES (?, ?)").bind(stageId, new Date().toISOString()),
+      ...(missingRefs === "[]" ? [] : [env.DB.prepare("INSERT OR IGNORE INTO stage_missing (stage_id, id) SELECT ?, value FROM json_each(?)").bind(stageId, missingRefs)]),
       ...(refs === "[]" ? [] : [env.DB.prepare("INSERT OR IGNORE INTO stage_att (stage_id, id, hash) SELECT ?, json_extract(value, '$.id'), json_extract(value, '$.hash') FROM json_each(?)").bind(stageId, refs)])
     ]
   });
@@ -212,7 +223,8 @@ async function stageCommit(env, ctx, request, stageId) {
     ops, label, clientId: `stage:${stageId}:commit`, bodyHash,
     extra: record => [
       env.DB.prepare("UPDATE stage SET committed_seq = ? WHERE id = ?").bind(record.seq, stageId),
-      env.DB.prepare("INSERT OR IGNORE INTO att_ref (id, hash) SELECT id, hash FROM stage_att WHERE stage_id = ?").bind(stageId)
+      env.DB.prepare("INSERT OR IGNORE INTO att_ref (id, hash) SELECT id, hash FROM stage_att WHERE stage_id = ?").bind(stageId),
+      env.DB.prepare("INSERT OR IGNORE INTO att_missing (id) SELECT id FROM stage_missing WHERE stage_id = ?").bind(stageId)
     ]
   });
   return json(result);
@@ -270,6 +282,44 @@ function checkChangeRequest(request, url) {
   if (origin && origin !== url.origin) throw new ApiError(403, "FORBIDDEN", "Unexpected origin");
 }
 
+async function readerSynced(env, request, name) {
+  const body = await readJson(request, 4096, "This request");
+  if (!Number.isSafeInteger(body.seq) || body.seq < 0 || typeof body.hash !== "string") throw new ApiError(400, "INVALID", "Say the last stored record: { seq, hash }");
+  const row = body.seq === 0 ? { hash: GENESIS_HASH } : await env.DB.prepare("SELECT hash FROM log WHERE seq = ?").bind(body.seq).first();
+  if (!row || row.hash !== body.hash) throw new ApiError(409, "CHAIN_MISMATCH", "That record is not in the cloud log; the copy does not match");
+  await env.DB.prepare("INSERT INTO reader_status (name, seq, hash, at) VALUES (?, ?, ?, ?) ON CONFLICT(name) DO UPDATE SET seq = excluded.seq, hash = excluded.hash, at = excluded.at").bind(name, body.seq, body.hash, new Date().toISOString()).run();
+  return json({ ok: true });
+}
+
+async function backups(env) {
+  const readers = (await env.DB.prepare("SELECT name, seq, at FROM reader_status ORDER BY name").all()).results;
+  return { head: await head(env.DB), readers };
+}
+
+// A reader token reads the log and the files, and reports its progress; nothing else.
+async function readerRoute(request, env, url, parts, name) {
+  const method = request.method;
+  if (name === false) return json({ error: { code: "BAD_TOKEN", message: "Unknown token" } }, 401);
+  if (url.pathname === "/api/head" && method === "GET") return json(await head(env.DB));
+  if (url.pathname === "/api/log" && method === "GET") return logPage(env, url);
+  if (url.pathname === "/api/reader/synced" && method === "POST") return readerSynced(env, request, name);
+  if (parts[1] === "att" && method === "GET") {
+    const response = await attachmentRoute(env, request, parts, url);
+    if (response) return response;
+  }
+  return json({ error: { code: "FORBIDDEN", message: "A read-only token cannot do this" } }, 403);
+}
+
+async function serveApp(env, request) {
+  if (!env.ASSETS) return html(signedInPage());
+  const response = await env.ASSETS.fetch(request);
+  const headers = new Headers(response.headers);
+  headers.set("cache-control", "no-cache");
+  headers.set("x-frame-options", "DENY");
+  headers.set("referrer-policy", "no-referrer");
+  return new Response(response.body, { status: response.status, headers });
+}
+
 async function route(request, env, ctx) {
   const url = new URL(request.url);
   const parts = url.pathname.split("/").filter(Boolean);
@@ -278,8 +328,11 @@ async function route(request, env, ctx) {
   if (parts[0] !== "api") {
     if (method !== "GET" && method !== "HEAD") return new Response(null, { status: 405 });
     const session = await auth.currentSession(env, request);
-    return html(session ? signedInPage() : loginPage(), session ? 200 : 401);
+    return session ? serveApp(env, request) : html(loginPage(), 401);
   }
+
+  const reader = await auth.readerName(env, request);
+  if (reader !== null) return readerRoute(request, env, url, parts, reader);
 
   if (method !== "GET" && method !== "HEAD") checkChangeRequest(request, url);
 
@@ -305,6 +358,7 @@ async function route(request, env, ctx) {
   if (url.pathname === "/api/log" && method === "GET") return logPage(env, url);
   if (url.pathname === "/api/commit" && method === "POST") return commitChange(env, ctx, request);
   if (url.pathname === "/api/usage" && method === "GET") return json(await new D1AttachmentStore(env.DB).usage());
+  if (url.pathname === "/api/backups" && method === "GET") return json(await backups(env));
   if (url.pathname === "/api/live" && method === "GET") {
     if (request.headers.get("upgrade") !== "websocket") throw new ApiError(426, "UPGRADE_REQUIRED", "Open this as a WebSocket");
     const origin = request.headers.get("origin");

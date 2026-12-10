@@ -1,0 +1,2 @@
+# Temp files of a cut-off run (backup.mjs writes through these, then renames)
+*.partial

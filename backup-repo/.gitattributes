@@ -1,0 +1,5 @@
+# The backup's data must stay byte for byte as SelfChat wrote it: no line-ending changes, no diffs.
+log.jsonl -text -diff
+attachments/** -text -diff
+status.json -text
+selfchat-data.json -text
