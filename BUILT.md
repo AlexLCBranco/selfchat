@@ -4,6 +4,8 @@ Shipped work only, newest first. Planned work is in `FEATURE_BACKLOG.md`, never 
 Entries before 2026-11-24 were backfilled from the old status table in `FEATURE_BACKLOG.md`.
 
 ## 2026-12-10
+- Fix — SelfChat opens without waiting for the cloud (v3.4.1)
+  Opening waited for three round trips to the cloud before showing anything (about 3 s from Brazil). It now shows the phone's or PC's own copy at once and catches up in the background; app files come from the device cache. Present since v3.3.0.
 - SC-22 — SelfChat on the phone, cloud source of truth (v3.3.0 switch-over, v3.4.0 phone)
   The cloud server on Cloudflare is the only writer behind one password; the PC keeps a read-only copy and a private GitHub repo a second backup. v3.4.0 (SC-22d): new messages, pictures, files and stickers wait on the device with a clock when there is no connection (also across closing the app) and send by themselves when it returns, each stored exactly once; the app opens from the device's copy (offline reading, fast start); installable with PNG icons; phone layout (16px fields, keyboard resizes the page, long-press menus).
 - SC-26 — Share to SelfChat (v3.4.0)
