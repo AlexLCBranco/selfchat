@@ -434,3 +434,11 @@ The owner said yes after seeing the verification. At switch-over the PC server w
 - **The Vercel site stays** until the owner says to retire it.
 
 Reason: the owner's approval after a message-by-message and file-by-file match.
+
+## 2026-12-10 — Production is the Cloudflare Worker; standing deploy permission covers code only (owner)
+
+- **Production target:** the Cloudflare Worker `selfchat` (`https://selfchat.alexlcb.workers.dev`), replacing the Vercel project in `AGENTS.md`.
+- **Standing permission** covers code deploys to the Worker after all tests pass (root and `cloud/`). It does **not** cover D1 migrations, scripts that change stored data, or secret changes: ask the owner first for those.
+- **Vercel site kept for now:** it holds 4 pictures of messages deleted there on 2026-11-24 that are not in the cloud (details in `CLAUDE_HANDOFF.md`). The owner said retire only if nothing is only there.
+
+Reason: the cloud is the source of truth since the switch-over; changes to stored data or secrets cannot be undone by redeploying code.
