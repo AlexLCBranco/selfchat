@@ -422,3 +422,15 @@ The owner set these for batch SC-22c (2026-12-10):
 - **Pictures already missing before migration:** 19 messages from the Nov 30 import point at pictures that were never in that backup. A staged import may keep such references (as the PC's import does); their IDs are then listed (`att_missing`) so those messages can still be edited and moved. Any new reference still needs its file stored first.
 - **No permanent delete now on the PC too:** "Delete permanently" and "Empty Trash" are removed (spec item 10); Trash keeps everything until restored.
 - **Switch-over needs the owner's yes,** after seeing the verification results. Until then the PC keeps running on `Documents\SelfChat Data`, the Vercel site stays, and nothing is switched. The owner sets the login password when asked.
+
+## 2026-12-10 — SC-22 switch-over: the cloud is the source of truth (owner's yes)
+
+The owner said yes after seeing the verification. At switch-over the PC server was stopped (PC log frozen at 3,786 records), a catch-up upload ran, and verification gave RESULT: MATCH (2,088 messages, 14 chats, 1 Trash item, 275/275 files; the same 19 pictures missing since the Nov 30 import). Then:
+
+- **The cloud server is the source of truth and the only writer** (`https://selfchat.alexlcb.workers.dev`, one owner password). This replaces the invariants "messages stay on this PC", "no accounts or cloud" and "desktop-first" in `AGENTS.md`.
+- **The PC runs the read-only copy:** the Startup shortcut now starts `node server.js --copy` (`Documents\SelfChat Cloud Copy`); `Start SelfChat.cmd` does the same and opens the cloud address.
+- **`Documents\SelfChat Data` is frozen** as the way back; nothing writes to it.
+- **The second backup runs every 3 hours,** not hourly: the first run took 63 s, over the owner's 1-minute line.
+- **The Vercel site stays** until the owner says to retire it.
+
+Reason: the owner's approval after a message-by-message and file-by-file match.

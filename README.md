@@ -1,37 +1,34 @@
 # SelfChat
 
-SelfChat v3.2.0 is a private, desktop-first message stream organized into multiple chats containing only you.
+SelfChat v3.3.0 is a private message stream organized into multiple chats containing only you, at <https://selfchat.alexlcb.workers.dev> (signed in with your password).
 
-It supports fast text entry, a derived chronological All Messages view with per-chat visibility controls, chat-specific notes, a two-chat desktop split view, pinned and manually ordered chats, titled/tagged/duplicated messages, direct message links, named section dividers with one-click copy of everything below a divider, starred and permanently pinned messages, collapsible long messages, fenced code blocks with copy controls, media/link/file galleries, type and date-filtered search, keyboard chat switching, custom chat avatars, replies with quoted context, images, stickers, generic file attachments, File Explorer-style message selection and drag-to-move, recoverable Trash, daily recovery points, dated automatic backups, and backup import/export. It has no recipients, accounts, AI replies, analytics, or cloud sync.
+It supports fast text entry, a derived chronological All Messages view with per-chat visibility controls, chat-specific notes, a two-chat desktop split view, pinned and manually ordered chats, titled/tagged/duplicated messages, direct message links, named section dividers with one-click copy of everything below a divider, starred and permanently pinned messages, collapsible long messages, fenced code blocks with copy controls, media/link/file galleries, type and date-filtered search, keyboard chat switching, custom chat avatars, replies with quoted context, images, stickers, generic file attachments, File Explorer-style message selection and drag-to-move, recoverable Trash, daily recovery points, dated automatic backups, and backup import/export. It has no recipients, other users, AI replies or analytics.
 
 Settings → Keyboard shortcuts (or `?` when you are not typing) lists every shortcut.
 
 The layout follows the window: two panes when wide, one pane with a back arrow under 700px, and split view from 1000px.
 
-## Run
+## Use
 
-Double-click `Start SelfChat.cmd`, or run:
+Open <https://selfchat.alexlcb.workers.dev> and sign in. Any number of tabs and devices can be open; they all show the same data and update live.
 
-```powershell
-node server.js
-```
-
-Then open <http://127.0.0.1:47832>. Any number of tabs can be open; they all show the same data and update live.
+On this PC the read-only copy starts at sign-in (Startup shortcut `SelfChat server`, running `node server.js --copy`); `Start SelfChat.cmd` starts it by hand and opens the cloud address. The copy is readable at <http://127.0.0.1:47832> even without internet, but cannot change anything.
 
 ## Where the data lives
 
-- **Data folder:** `Documents\SelfChat Data` (override with the `SELFCHAT_DATA_DIR` environment variable). It holds `log.jsonl` (the message log), `attachments\` (files named by their SHA-256 hash), and `selfchat-data.json`.
-- **Backup folder:** `Documents\SelfChat Backups` by default; change it in Settings → Choose automatic backup folder.
-- The local server (`server.js`) is the only writer and listens on `127.0.0.1` only. The browser keeps no copy of your data.
+- **Cloud (source of truth):** the `cloud/` server on Cloudflare (Worker + D1), the only writer. See `cloud/README.md`.
+- **PC copy:** `Documents\SelfChat Cloud Copy` (`log.jsonl`, `attachments\`, `cloud-copy.json` with its read-only token), backups in `Documents\SelfChat Cloud Copy Backups`. It only grows.
+- **Second backup:** private GitHub repo `AlexLCBranco/selfchat-backup`, every 3 hours, never rewritten.
+- **`Documents\SelfChat Data`:** the pre-cloud folder, frozen at the switch-over (2026-12-10, 3,786 records). Nothing writes to it; it is the way back.
 
 ## How saving works
 
-- Every change (a message, edit, move, delete, chat change, attachment) is one line appended to `log.jsonl` and flushed to disk before the server replies. A message shows in the chat only after that reply. If the server is unreachable, the text stays in the composer and the app says so.
+- Every change (a message, edit, move, delete, chat change, attachment) is one record appended to the cloud log. A new message shows at once with a clock and gets its tick when the server confirms it stored it; closing the tab while a clock shows asks first. A send the server refuses goes back to the composer with the reason.
 - The log is never rewritten. Each line carries a SHA-256 checksum chained to the previous line. On every start the whole chain is checked, and the result, the data folder, the message count and the last backup time are shown in the status panel under the chat list.
 - Deletes are explicit records made only by a user action. Saving never turns "missing from the screen" into a delete.
 - Attachments are written, flushed and re-read for verification before the message that uses them is accepted.
 - If the data folder exists but cannot be read, or the checksum chain is broken, SelfChat shows a blocking error screen with the reason and the folder path. It never shows an empty or default chat list in that case. The built-in NBA / Claude-Codex / Soccer chats appear only when the data folder did not exist, and the status panel then says a new data folder was created and where.
-- "Delete permanently" and "Empty Trash" remove items from SelfChat and from future backups. The text stays in the log on this PC and in earlier backup files.
+- Trash keeps everything until restored: there is no Delete permanently or Empty Trash.
 - Recovery points come from the log: the state at the start of each active day (30 days) and the state just before each restore.
 
 ## Backups
@@ -70,4 +67,4 @@ Runs the unit, integration, crash (server killed mid-write), import, backup and 
 
 ## The hosted site
 
-<https://selfchat-home.vercel.app> still runs the previous browser-storage version (v2.10.0) and was not changed by this rebuild. Its data is separate from the data folder on this PC.
+<https://selfchat-home.vercel.app> still runs the old browser-storage version (v2.10.0). Its data is separate. Retiring it needs the owner's yes.

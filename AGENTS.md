@@ -2,18 +2,18 @@
 
 ## Purpose
 
-SelfChat is a desktop-first, WhatsApp-like app where every chat contains only the user. Chats separate topics such as NBA, AI tools, and soccer without creating any possibility of messaging another person.
+SelfChat is a WhatsApp-like app for the desktop and the phone where every chat contains only the user. Chats separate topics such as NBA, AI tools, and soccer without creating any possibility of messaging another person.
 
 Before changing the project, read `README.md`, `DECISIONS.md`, `FEATURE_BACKLOG.md`, and `CLAUDE_HANDOFF.md`. Treat live source as authoritative for implemented behavior, `DECISIONS.md` as authoritative for durable product and architecture decisions, `FEATURE_BACKLOG.md` as authoritative for milestone status and remaining work, and `CLAUDE_HANDOFF.md` as authoritative for implementation continuity. Do not infer project state from prior chat memory.
 
 ## Product invariants
 
 - SelfChat never has recipients, contacts, shared chats, or social features.
-- User messages stay on this PC: the local SelfChat server writes them to the data folder on disk. Nothing transmits or persists message content anywhere else.
-- Durability comes first: a change is saved only once the server has flushed it to disk; never show a blank or default state when data exists or cannot be read; deletes are explicit user actions, never derived from a difference.
+- Since the SC-22 switch-over (2026-12-10) user messages live in the owner's cloud server (`cloud/`: Cloudflare Worker `selfchat` + D1, `https://selfchat.alexlcb.workers.dev`), behind the owner's one password; it is the only writer. Message content goes nowhere else except the two read-only copies: the PC copy (`Documents\SelfChat Cloud Copy`, `node server.js --copy`) and the private GitHub repo `AlexLCBranco/selfchat-backup` (every 3 hours). `Documents\SelfChat Data` is the frozen pre-cloud folder and the way back: nothing writes to it.
+- Durability comes first: a change is saved only once the cloud server has stored it (only the tick means stored; a refused send goes back to the composer); never show a blank or default state when data exists or cannot be read; deletes are explicit user actions, never derived from a difference.
 - Preserve the fast loop: open a chat, type, press Enter, see the message.
-- Keep the product desktop-first until the user explicitly changes that priority.
-- Do not add AI responses, accounts, cloud sync, analytics, notifications, audio, or video without an explicit request. Images, stickers, and generic file attachments are established features.
+- Desktop and phone are both first-class (owner, SC-22). The phone work is SC-22d.
+- Do not add AI responses, more accounts or users, two-writer sync, analytics, notifications, audio, or video without an explicit request. Images, stickers, and generic file attachments are established features.
 - Prefer small improvements driven by observed use over speculative feature expansion.
 - WhatsApp Desktop is the interaction baseline for familiar chat behaviors. When adding or changing messages, media, composer actions, search, menus, or keyboard flows, implement the ordinary expected interaction—not only a visual resemblance—and proactively check adjacent basic affordances before handoff.
 
@@ -24,13 +24,14 @@ Before changing the project, read `README.md`, `DECISIONS.md`, `FEATURE_BACKLOG.
 - `styles.css` owns the visual system and desktop layout.
 - `app.js` owns browser interaction, chat/message behavior, search, and the client side of saving (explicit operations sent to the server, live updates over server-sent events).
 - `app-core.js` owns testable app behavior such as text sending (saved before shown), reply resolution, attachment-message construction, Trash undo, and selected-message copy formatting.
-- `server.js` is the local server (127.0.0.1 only) and the only writer of the data folder; it serves the app and the `/api/` routes.
+- `cloud/` is the cloud server (see `cloud/README.md`): the only writer of the log, behind the login; it serves the app from `cloud/public/` (`npm run copy-app`). `cloud-client.js` is the app's side of it.
+- `server.js` is the local server (127.0.0.1 only); since the switch-over it runs as the read-only PC copy (`--copy`, `pc-copy.js`), started at sign-in by the Startup shortcut. Without `--copy` it would write to its data folder: do not run it that way on `Documents\SelfChat Data`.
 - `store.js` owns the append-only, checksum-chained log (`log.jsonl`), hash-named attachment files, the integrity check, the single-writer lock, and recovery points derived from the log.
 - `store-core.js` owns the change operations shared by the server and the browser; `operationsForChange` refuses removals that no user action declared.
 - `transfer.js` owns export and import of the JSON backup format; `backup.js` owns dated, verified, never-overwritten backups and retention; `import-backup.js` is the import command.
 - `storage-core.js` owns pure state normalization used by the interface.
 - `service-worker.js` and `manifest.webmanifest` provide the installable app shell; `/api/` requests are never cached.
-- The data folder (default `Documents\SelfChat Data`) is the only source of truth. The browser keeps no authoritative copy. Backups go to the owner's chosen folder (default `Documents\SelfChat Backups`).
+- The cloud server is the only source of truth. The browser keeps no authoritative copy. The PC copy keeps its own dated backups in `Documents\SelfChat Cloud Copy Backups`.
 
 ## Verification
 
@@ -47,7 +48,10 @@ node --check backup.js
 node --check import-backup.js
 node --check storage-core.js
 node --check service-worker.js
+node --check cloud-client.js
+node --check pc-copy.js
 npm test
+cd cloud; npm test
 ```
 
 For behavior changes, run `node server.js`, exercise the changed flow in a browser, check persistence after reload when relevant, and inspect browser errors. Report only checks that actually ran.

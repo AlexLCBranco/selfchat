@@ -27,7 +27,15 @@ Implementation-continuity record. Keep the states **Implemented**, **Tested**, *
 - **Not measured:** CPU of login, reference checks and stage commits on Cloudflare's machines (PBKDF2 at 5,000 iterations ~2 ms on this PC).
 - **Next (SC-22c, owner's go needed):** serve the app from the Worker (gated by the session); teach `store-core.js` the `staged`/`stageCommit` ops; switch the app's client to the cloud API with clock-then-tick and the close-tab warning; PC copy, second backup, migration verified message by message, switch-over with the owner's approval.
 
-## SC-22c migration, PC copy, second backup (2026-12-10, in progress, branch `sc22c`, v3.3.0)
+## SC-22c switch-over (2026-12-10, done, v3.3.0 on `main`)
+
+- **Owner said yes.** PC server (pid from the old Startup shortcut) stopped; PC log frozen at 3,786 records. Catch-up upload run by the owner in a terminal (password typed there, never stored): 3,786 records replayed, 1 new file, cloud head 3,804. Verify: RESULT: MATCH (2,088/2,088 messages, 14 chats, 1 Trash, 275/275 files, 297 messages with attachments, 19 missing on the PC too).
+- `sc22c` merged into `main` (fast-forward). `AGENTS.md`/`README.md` invariants updated (cloud source of truth, one owner login, desktop and phone). `Start SelfChat.cmd` starts `server.js --copy` and opens the cloud address.
+- Startup shortcut `%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup\SelfChat server.lnk` now runs `node server.js --copy` in the main folder (changed from the owner's own PowerShell, outside the desktop app's file virtualization).
+- `Documents\SelfChat Data` is untouched apart from what its own server wrote before it was stopped (its `.lock` from that server remains). Never run `node server.js` without `--copy` on it.
+- **Next:** retire the Vercel site only on the owner's yes; SC-22d (phone).
+
+## SC-22c migration, PC copy, second backup (2026-12-10, branch `sc22c`, v3.3.0)
 
 - **Owner decisions recorded first** in `DECISIONS.md` and the spec (stop gate, address `selfchat.alexlcb.workers.dev`, GitHub second backup, PC copy in a new folder, switch-over only on the owner's yes).
 - **Stop gate (real free plan, throwaway Worker `selfchat-gate` + D1 `selfchat-gate`, both deleted; URL 404, `d1 list` empty):** logins max 6 ms; ~96 KB staged parts up to 20 ms, so parts are now 20 KB (max 7 ms over 3 runs); one 17 ms cold-start on a tiny send. Tools: `cloud/scripts/gate-check.mjs`, `analyze-tail.mjs`.
