@@ -22,11 +22,13 @@ IDs are SC-1, SC-2, ... (never reused or renumbered). Status: Candidate → Appr
 
 | ID | Feature | Notes |
 |---|---|---|
+| SC-29 | Message ticks: only a yellow clock or a yellow "seen" tick | Owner, 2026-12-10: "the fucking tick on selfchat should be either a yellow clock or a the yellow standard tick with seen cause its just me". Two states and no others: a yellow clock while the message is not yet confirmed stored (SC-22 point 4), and, once stored, the standard double "seen" tick in yellow. He is the only reader, so "delivered" and "seen" are the same thing: no grey or single tick anywhere. Same on desktop and phone, on text, images and files. A message that failed to send keeps what SC-22d shows for it today. Tests: a message shows the clock until the server confirms, then the yellow seen tick; no other tick style exists in the stylesheet or the page. |
 
 ## Candidate
 
 | ID | Feature | Notes |
 |---|---|---|
+| SC-30 | The feature-backlog chat gets batch tools | Owner, 2026-12-10: "i think the featire backlog chat on selfchat should have some unique powers like im using this \"----------------------------\" as a message to separate batches and i know theres a more eficcient way of doing that idk yet". Proposal, waits for his approval: (1) a chat can be switched to "backlog mode" in its settings (off for every other chat); (2) in that chat a "Close batch" button next to Send drops a named section line ("Batch · 10 Dec 2026", built on SC-18's named timeline sections) so the dashes are never typed again; (3) a "Copy batch" button on each section copies every message since the section before it as one numbered list, in order, with "(img 1)", "(img 2)" where a message has a picture, ready to paste into Claude chat, and a second click target copies the pictures in that same order; (4) a closed batch folds to one line with its count ("22 items"), click to open; (5) the open batch shows a running count next to the chat's name. |
 
 ## SC-22 spec — SelfChat on the phone (approved 2026-12-09)
 
