@@ -6,7 +6,7 @@
   function isAppShellRequest(request, origin) {
     try {
       const url = new URL(request.url);
-      return url.origin === origin && !url.pathname.startsWith("/api/");
+      return url.origin === origin && !url.pathname.startsWith("/api/") && url.pathname !== "/share-target";
     } catch (_) {
       return false;
     }
@@ -18,8 +18,20 @@
   }
 
   function fallbackRequest(request) {
-    return request?.mode === "navigate" ? "index.html" : request;
+    // "./" and not "index.html": the cloud answers /index.html with a redirect, and a redirected
+    // response cannot answer a page load.
+    return request?.mode === "navigate" ? "./" : request;
   }
 
-  return { isAppShellRequest, shouldCacheResponse, fallbackRequest };
+  // SC-26: the phone's share menu posts here (manifest share_target).
+  function isShareTarget(request, origin) {
+    try {
+      const url = new URL(request.url);
+      return request.method === "POST" && url.origin === origin && url.pathname === "/share-target";
+    } catch (_) {
+      return false;
+    }
+  }
+
+  return { isAppShellRequest, shouldCacheResponse, fallbackRequest, isShareTarget };
 });

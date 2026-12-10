@@ -1,12 +1,21 @@
 # SelfChat
 
-SelfChat v3.3.0 is a private message stream organized into multiple chats containing only you, at <https://selfchat.alexlcb.workers.dev> (signed in with your password).
+SelfChat v3.4.0 is a private message stream organized into multiple chats containing only you, at <https://selfchat.alexlcb.workers.dev> (signed in with your password).
 
 It supports fast text entry, a derived chronological All Messages view with per-chat visibility controls, chat-specific notes, a two-chat desktop split view, pinned and manually ordered chats, titled/tagged/duplicated messages, direct message links, named section dividers with one-click copy of everything below a divider, starred and permanently pinned messages, collapsible long messages, fenced code blocks with copy controls, media/link/file galleries, type and date-filtered search, keyboard chat switching, custom chat avatars, replies with quoted context, images, stickers, generic file attachments, File Explorer-style message selection and drag-to-move, recoverable Trash, daily recovery points, dated automatic backups, and backup import/export. It has no recipients, other users, AI replies or analytics.
 
 Settings → Keyboard shortcuts (or `?` when you are not typing) lists every shortcut.
 
 The layout follows the window: two panes when wide, one pane with a back arrow under 700px, and split view from 1000px.
+
+## On the phone (SC-22d)
+
+- **Install:** open the address in Chrome (Android) or Safari (iPhone), sign in, then "Install app" / "Add to Home Screen". It opens in the last chat with the composer focused.
+- **No connection:** SelfChat opens from the copy kept on the phone (read-only). New messages, pictures, files and stickers still send: they show a clock, wait on the phone (also when the app is closed and reopened) and send by themselves when the connection returns. Edits, moves, deletes and pins need a connection. Each waiting message has its own change ID, so it can never be stored twice.
+- **Ticks:** clock = only on this device; one tick = stored in the cloud; two ticks = also in a backup outside the cloud (the PC copy or the second backup).
+- **Share to SelfChat** (Android, installed app): share a link, text, photo or file from any app, pick a chat, and it lands in the composer ready to send. iPhones do not offer this for web apps.
+- Long-press a message or chat for its menu.
+- Signing out removes the phone's copy of your chats; messages still waiting stay and send after signing in again.
 
 ## Use
 
@@ -62,7 +71,9 @@ Runs the unit, integration, crash (server killed mid-write), import, backup and 
 - `index.html`, `styles.css`, `app.js`, `app-core.js` — interface and application behavior
 - `server.js` — local server and HTTP API; `store.js` — append-only log store; `store-core.js` — shared change operations; `transfer.js` — import/export; `backup.js` — dated backups and retention; `import-backup.js` — import command
 - `storage-core.js` — pure state normalization used by the interface
-- `service-worker.js`, `service-worker-core.js`, `manifest.webmanifest`, `icon.svg` — installable app shell (never caches data)
+- `service-worker.js`, `service-worker-core.js`, `manifest.webmanifest`, `icon.svg`, `icon-*.png` — installable app shell (never caches data), share target and background send
+- `device-store.js` — this device's copy of the log (offline reading), checked files, the send queue (clock) and shared items; `scripts/make-icons.js` draws the PNG icons
+- `cloud-client.js` — the app's side of the cloud server
 - `tests/` — all automated tests
 
 ## The hosted site

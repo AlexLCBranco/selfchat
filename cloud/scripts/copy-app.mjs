@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, "..", "..");
 const out = path.resolve(here, "..", "public");
-const FILES = ["index.html", "styles.css", "app.js", "app-core.js", "storage-core.js", "store-core.js", "cloud-client.js", "service-worker.js", "service-worker-core.js", "icon.svg", "manifest.webmanifest"];
+const FILES = ["index.html", "styles.css", "app.js", "app-core.js", "storage-core.js", "store-core.js", "cloud-client.js", "service-worker.js", "service-worker-core.js", "device-store.js", "icon.svg", "icon-192.png", "icon-512.png", "icon-maskable-512.png", "apple-touch-icon.png", "manifest.webmanifest"];
 
 fs.rmSync(out, { recursive: true, force: true });
 fs.mkdirSync(out, { recursive: true });

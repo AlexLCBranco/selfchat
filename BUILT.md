@@ -3,6 +3,16 @@
 Shipped work only, newest first. Planned work is in `FEATURE_BACKLOG.md`, never here; unplanned ideas are in `IDEAS.md`.
 Entries before 2026-11-24 were backfilled from the old status table in `FEATURE_BACKLOG.md`.
 
+## 2026-12-10
+- SC-22 — SelfChat on the phone, cloud source of truth (v3.3.0 switch-over, v3.4.0 phone)
+  The cloud server on Cloudflare is the only writer behind one password; the PC keeps a read-only copy and a private GitHub repo a second backup. v3.4.0 (SC-22d): new messages, pictures, files and stickers wait on the device with a clock when there is no connection (also across closing the app) and send by themselves when it returns, each stored exactly once; the app opens from the device's copy (offline reading, fast start); installable with PNG icons; phone layout (16px fields, keyboard resizes the page, long-press menus).
+- SC-26 — Share to SelfChat (v3.4.0)
+  From any Android app's share menu: pick a chat, the text lands in the composer and the files in the file tray, ready to send. Android only (installed web app); iPhones do not offer web share targets.
+- SC-27 — Safety ticks (v3.4.0)
+  Clock = only on this device; one tick = stored in the cloud; two ticks = also in the PC copy or the second backup.
+- SC-28 — Opens ready to type (v3.4.0)
+  Opening SelfChat lands in the last chat with the composer focused, also when that chat was made just before closing.
+
 ## 2026-12-07
 - SC-18 — Named timeline sections (v3.2.0)
   Dividers inside a chat, named or unnamed. Add one at the end (Chat options) or above a message (message menu); click it to name or rename; × deletes it with Undo. "Copy everything below" copies every message under the divider, up to the next divider or the end, as plain text in order. Dividers are stored on the chat (`sections`), so messages are never changed. Not shown in All Messages; read-only in the split pane.

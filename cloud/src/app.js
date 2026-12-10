@@ -326,6 +326,9 @@ async function route(request, env, ctx) {
   const method = request.method;
 
   if (parts[0] !== "api") {
+    // SC-26: the phone's share menu posts here; the service worker normally answers it on the
+    // device. If it did not (not installed yet), nothing is kept: go back to the app.
+    if (method === "POST" && url.pathname === "/share-target") return new Response(null, { status: 303, headers: { location: "/?share=failed", ...NO_STORE } });
     if (method !== "GET" && method !== "HEAD") return new Response(null, { status: 405 });
     const session = await auth.currentSession(env, request);
     return session ? serveApp(env, request) : html(loginPage(), 401);

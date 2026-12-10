@@ -1,0 +1,298 @@
+// SC-22d, the phone, end to end: the real app served by the Worker in the local Cloudflare runtime
+// (wrangler dev: workerd, local D1, the Durable Object), driven by Playwright with a phone-sized
+// touch screen. Offline send queue, offline reading, the same message sent twice, share to
+// SelfChat, safety ticks, opening ready to type. Throwaway data in a temp folder, deleted after.
+import { test, before, after } from "node:test";
+import assert from "node:assert/strict";
+import { spawn, execFileSync } from "node:child_process";
+import crypto from "node:crypto";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
+import { hashPassword } from "../src/auth.js";
+import { makeClient, PASSWORD } from "./client.mjs";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const root = path.resolve(here, "..");
+const require = createRequire(path.join(root, "..", "package.json"));
+const { chromium, devices } = require("playwright");
+const PORT = 8890 + Math.floor(Math.random() * 100);
+const BASE = `http://localhost:${PORT}`;
+const wrangler = path.join(root, "node_modules", "wrangler", "bin", "wrangler.js");
+const READER_TOKEN = crypto.randomBytes(32).toString("hex");
+const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+const PHONE = { ...devices["Pixel 7"] };
+let dir, server, browser, api;
+const errors = [];
+
+before(async () => {
+  dir = fs.mkdtempSync(path.join(os.tmpdir(), "selfchat-sc22d-phone-"));
+  execFileSync(process.execPath, [path.join(root, "scripts", "copy-app.mjs")], { stdio: "pipe" });
+  const passwordHash = await hashPassword(PASSWORD);
+  const readerTokens = JSON.stringify({ "pc-copy": crypto.createHash("sha256").update(READER_TOKEN).digest("hex") });
+  execFileSync(process.execPath, [wrangler, "d1", "migrations", "apply", "selfchat", "--local", "--persist-to", path.join(dir, "state")], { cwd: root, stdio: "pipe", env: { ...process.env, CI: "1" } });
+  server = spawn(process.execPath, [wrangler, "dev", "--ip", "127.0.0.1", "--port", String(PORT), "--persist-to", path.join(dir, "state"), "--var", `OWNER_PASSWORD_HASH:${passwordHash}`, "--var", `READER_TOKENS:${readerTokens}`, "--show-interactive-dev-session=false"], { cwd: root, stdio: "pipe" });
+  let log = "";
+  server.stdout.on("data", d => { log += d; });
+  server.stderr.on("data", d => { log += d; });
+  for (const deadline = Date.now() + 120000; ;) {
+    try { if ((await fetch(`${BASE}/api/head`)).status === 401) break; } catch (_) {}
+    if (Date.now() > deadline) throw new Error(`wrangler dev did not start:\n${log}`);
+    await new Promise(resolve => setTimeout(resolve, 300));
+  }
+  api = makeClient(fetch, BASE);
+  assert.equal((await api.login()).status, 200);
+  browser = await chromium.launch();
+});
+
+after(async () => {
+  await browser?.close();
+  if (server) {
+    const exited = new Promise(resolve => server.once("exit", resolve));
+    if (process.platform === "win32") { try { execFileSync("taskkill", ["/pid", String(server.pid), "/T", "/F"], { stdio: "ignore" }); } catch (_) {} } else server.kill("SIGKILL");
+    await exited;
+  }
+  fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
+});
+
+function watch(page) {
+  page.on("pageerror", error => errors.push(error.message));
+  page.on("console", entry => {
+    if (entry.type() === "error" && !/Failed to load resource|WebSocket|ERR_INTERNET_DISCONNECTED|net::/.test(entry.text())) errors.push(entry.text());
+  });
+}
+
+const appReady = page => page.waitForFunction(() => document.querySelector("#storageScreen")?.hidden === true && document.querySelector("[data-chat-open-id]"), null, { timeout: 30000 });
+
+async function signedInPhone(options = {}) {
+  const context = await browser.newContext({ ...PHONE, ...options });
+  const page = await context.newPage();
+  watch(page);
+  await page.goto(BASE);
+  if (await page.locator("#password").count()) {
+    await page.fill("#password", PASSWORD);
+    await page.press("#password", "Enter");
+  }
+  await appReady(page);
+  return { context, page };
+}
+
+// The offline app needs the service worker in control and this device's copy of the log written.
+async function readyForOffline(page) {
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  if (!await page.evaluate(() => Boolean(navigator.serviceWorker.controller))) {
+    await page.reload();
+    await appReady(page);
+  }
+  await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
+  await page.waitForFunction(async () => (await SelfChatDevice.loadRecords()).length > 0);
+}
+
+async function records() {
+  return (await api.loadAll()).records;
+}
+const putsOf = (all, id) => all.filter(record => record.ops.some(op => op.op === "put" && op.store === "messages" && op.value.id === id));
+const messageIdOf = (page, text) => page.locator(`#messageList .message:has(.message-text:text-is("${text}"))`).getAttribute("data-message-id");
+
+test("offline: messages and pictures sent with no connection show a clock, survive closing the app, and are stored once when the connection returns", async () => {
+  const { context, page } = await signedInPhone();
+  await page.fill("#messageInput", "before going offline");
+  await page.press("#messageInput", "Enter");
+  await page.waitForSelector("#messageList .delivery-status.stored");
+  await readyForOffline(page);
+
+  await context.setOffline(true);
+  await page.fill("#messageInput", "typed on the train");
+  await page.press("#messageInput", "Enter");
+  await page.waitForSelector('#messageList .message-text:text-is("typed on the train")');
+  assert.equal(await page.inputValue("#messageInput"), "", "the composer is empty at once");
+  await page.setInputFiles("#imageInput", { name: "dot.png", mimeType: "image/png", buffer: PNG });
+  await page.press("#messageInput", "Enter");
+  await page.waitForSelector("#messageList .image-message img[src^='blob:']", { timeout: 10000 });
+  assert.equal(await page.locator("#messageList .delivery-status.pending").count(), 2, "both wait with a clock");
+  const textId = await messageIdOf(page, "typed on the train");
+
+  // Closing and reopening the app with no connection: the app and the chats come from this device.
+  await page.reload();
+  await appReady(page);
+  await page.waitForSelector('#messageList .message-text:text-is("before going offline")');
+  await page.waitForSelector('#messageList .message-text:text-is("typed on the train")');
+  assert.equal(await page.locator("#messageList .delivery-status.pending").count(), 2, "still waiting after reopening");
+  assert.match(await page.textContent(".local-status"), /Offline/);
+  assert.equal(putsOf(await records(), textId).length, 0, "nothing reached the cloud while offline");
+
+  await context.setOffline(false);
+  await page.waitForFunction(() => document.querySelectorAll("#messageList .delivery-status.pending").length === 0, null, { timeout: 30000 });
+  assert.doesNotMatch(await page.textContent(".local-status"), /Offline/);
+  const all = await records();
+  assert.equal(putsOf(all, textId).length, 1, "stored exactly once");
+  const image = all.flatMap(record => record.ops).find(op => op.op === "put" && op.store === "messages" && op.value.type === "image");
+  assert.ok(image, "the picture message is stored");
+  assert.ok(all.flatMap(record => record.ops).some(op => op.op === "attachment" && op.value.id === image.value.imageId), "with its file");
+  assert.equal(await page.evaluate(async () => (await SelfChatDevice.outboxAll()).length), 0, "the queue is empty");
+  await context.close();
+  assert.deepEqual(errors, []);
+});
+
+test("background send: with SelfChat closed, the service worker sends what waits once the connection returns", async () => {
+  const { context, page } = await signedInPhone();
+  await readyForOffline(page);
+  await context.setOffline(true);
+  await page.fill("#messageInput", "sent while closed");
+  await page.press("#messageInput", "Enter");
+  await page.waitForSelector("#messageList .delivery-status.pending");
+  const id = await messageIdOf(page, "sent while closed");
+  await page.close(); // SelfChat is closed; only its service worker remains
+  await context.setOffline(false);
+  const [worker] = context.serviceWorkers();
+  assert.ok(worker, "the service worker is running");
+  // What the browser's Background Sync event runs.
+  const result = await worker.evaluate(() => sendQueued().then(value => ({ waiting: value.waiting, sent: value.sent })));
+  assert.deepEqual(result, { waiting: false, sent: 1 });
+  assert.equal(putsOf(await records(), id).length, 1, "stored once");
+  assert.equal(await worker.evaluate(async () => (await SelfChatDevice.outboxAll()).length), 0);
+  const reopened = await context.newPage();
+  watch(reopened);
+  await reopened.goto(BASE);
+  await appReady(reopened);
+  await reopened.waitForSelector(`#messageList [data-message-id="${id}"] .delivery-status.stored`);
+  await context.close();
+  assert.deepEqual(errors, []);
+});
+
+test("the same message sent twice is stored once: the cloud stored it but the answer was lost", async () => {
+  const { context, page } = await signedInPhone({ serviceWorkers: "block" });
+  let lost = 0;
+  await page.route("**/api/commit", async route => {
+    if (lost === 0 && route.request().postData()?.includes("answer lost")) {
+      lost += 1;
+      await route.fetch(); // the cloud stores it...
+      await route.abort("connectionreset"); // ...and the answer never arrives
+      return;
+    }
+    await route.continue();
+  });
+  await page.fill("#messageInput", "answer lost");
+  await page.press("#messageInput", "Enter");
+  const id = await messageIdOf(page, "answer lost");
+  await page.waitForSelector("#messageList .delivery-status.pending");
+  await page.waitForFunction(() => document.querySelectorAll("#messageList .delivery-status.pending").length === 0, null, { timeout: 30000 });
+  assert.equal(lost, 1);
+  assert.equal(putsOf(await records(), id).length, 1, "one record, not two");
+  await context.close();
+  assert.deepEqual(errors, []);
+});
+
+test("a message waiting with its clock cannot be edited or deleted until it is stored", async () => {
+  const { context, page } = await signedInPhone({ serviceWorkers: "block" });
+  await context.setOffline(true);
+  await page.fill("#messageInput", "not stored yet");
+  await page.press("#messageInput", "Enter");
+  await page.waitForSelector("#messageList .delivery-status.pending");
+  const id = await messageIdOf(page, "not stored yet");
+  await page.evaluate(messageId => {
+    state.messages = state.messages.map(message => message.id === messageId ? { ...message, text: "changed" } : message);
+    return saveState().catch(error => error.code);
+  }, id).then(code => assert.equal(code, "QUEUED"));
+  assert.equal(await page.locator('#messageList .message-text:text-is("not stored yet")').count(), 1, "the waiting message is unchanged");
+  await context.close();
+});
+
+test("share to SelfChat: shared text, link and picture land in the chosen chat's composer, ready to send", async () => {
+  const { context, page } = await signedInPhone();
+  await readyForOffline(page);
+  const target = await page.evaluate(async png => {
+    const form = new FormData();
+    form.append("title", "A page");
+    form.append("text", "look at this");
+    form.append("url", "https://example.com/story");
+    form.append("files", new File([Uint8Array.from(atob(png), c => c.charCodeAt(0))], "shared.png", { type: "image/png" }));
+    const response = await fetch("/share-target", { method: "POST", body: form });
+    return response.url;
+  }, PNG.toString("base64"));
+  assert.match(target, /\?share=share-/);
+  await page.goto(target);
+  await appReady(page);
+  await page.waitForSelector("#shareDialog[open]");
+  assert.match(await page.textContent("#shareSummary"), /1 file/);
+  await page.click('[data-share-chat-id="unsorted"]');
+  await page.waitForFunction(() => !document.querySelector("#shareDialog").open);
+  assert.equal(await page.inputValue("#messageInput"), "look at this\nhttps://example.com/story");
+  await page.waitForSelector("#imagePreviewTray:not([hidden]) .pending-image img");
+  assert.ok(!page.url().includes("share="), "the share id leaves the address");
+  await page.press("#messageInput", "Enter");
+  await page.waitForFunction(() => [...document.querySelectorAll("#messageList .image-message")].some(article => article.textContent.includes("look at this")), null, { timeout: 15000 });
+  await page.waitForFunction(() => document.querySelectorAll("#messageList .delivery-status.pending").length === 0, null, { timeout: 15000 });
+  assert.equal(await page.evaluate(async () => (await SelfChatDevice.outboxAll()).length), 0);
+  await context.close();
+  assert.deepEqual(errors, []);
+});
+
+test("safety ticks: one tick once stored in the cloud, two once a backup outside the cloud has it", async () => {
+  const { context, page } = await signedInPhone({ serviceWorkers: "block" });
+  await page.fill("#messageInput", "tick check");
+  await page.press("#messageInput", "Enter");
+  const id = await messageIdOf(page, "tick check");
+  const meta = `#messageList [data-message-id="${id}"] .delivery-status`;
+  await page.waitForSelector(`${meta}.stored`);
+  const head = await api.head();
+  const response = await fetch(`${BASE}/api/reader/synced`, { method: "POST", headers: { authorization: `Bearer ${READER_TOKEN}`, "content-type": "application/json" }, body: JSON.stringify({ seq: head.seq, hash: head.hash }) });
+  assert.equal(response.status, 200);
+  await page.evaluate(() => refreshServerStatus());
+  await page.waitForSelector(`${meta}.backed-up`);
+  assert.match(await page.getAttribute(`${meta}.backed-up`, "aria-label"), /backed up/);
+  await context.close();
+  assert.deepEqual(errors, []);
+});
+
+test("opens ready to type: the last chat with the composer focused; the app is installable", async () => {
+  const { context, page } = await signedInPhone({ serviceWorkers: "block" });
+  await page.evaluate(() => {
+    const chat = { id: "phone-chat", name: "Phone", emoji: "📱", createdAt: new Date().toISOString() };
+    state.chats.push(chat);
+    return saveState().then(() => renderChats());
+  });
+  await page.click("#backToChatsButton");
+  await page.click('[data-chat-open-id="phone-chat"]');
+  await page.reload();
+  await appReady(page);
+  assert.equal(await page.evaluate(() => state.activeChatId), "phone-chat");
+  assert.equal(await page.evaluate(() => document.activeElement?.id), "messageInput");
+  assert.equal(await page.getAttribute("#messageInput", "enterkeyhint"), "send");
+  assert.equal(await page.isVisible("#messageInput"), true, "the composer is on screen at phone width");
+  const manifest = await page.evaluate(async () => (await fetch(document.querySelector('link[rel="manifest"]').href, { credentials: "include" })).json());
+  assert.equal(manifest.display, "standalone");
+  assert.ok(manifest.icons.some(icon => icon.sizes === "512x512" && icon.type === "image/png"));
+  assert.ok(manifest.icons.some(icon => icon.purpose === "maskable"));
+  assert.equal(manifest.share_target.action, "./share-target");
+  for (const icon of ["icon-192.png", "icon-512.png", "icon-maskable-512.png", "apple-touch-icon.png"]) {
+    const status = await page.evaluate(async file => (await fetch(file)).status, `${icon}?v=1`);
+    assert.equal(status, 200, icon);
+  }
+  await context.close();
+  assert.deepEqual(errors, []);
+});
+
+test("the phone layout fits: nothing wider than the screen, the composer above the bottom edge", async () => {
+  const { context, page } = await signedInPhone({ serviceWorkers: "block" });
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  assert.ok(overflow <= 0, `page is ${overflow}px wider than the screen`);
+  const composer = await page.locator(".composer").boundingBox();
+  const viewport = page.viewportSize();
+  assert.ok(composer && composer.y + composer.height <= viewport.height + 1, "composer inside the screen");
+  const font = await page.evaluate(() => parseFloat(getComputedStyle(document.querySelector("#messageInput")).fontSize));
+  assert.ok(font >= 16, "16px text so the phone does not zoom into the box");
+  // SELFCHAT_SHOT_DIR=<folder> keeps screenshots to look at (conversation and chat list).
+  const shots = process.env.SELFCHAT_SHOT_DIR;
+  if (shots) {
+    await page.fill("#messageInput", "A message on the phone, long enough to wrap onto a second line in the bubble");
+    await page.press("#messageInput", "Enter");
+    await page.waitForSelector("#messageList .delivery-status.stored");
+    await page.screenshot({ path: path.join(shots, "phone-conversation.png") });
+    await page.click("#backToChatsButton");
+    await page.screenshot({ path: path.join(shots, "phone-chats.png") });
+  }
+  await context.close();
+});

@@ -34,9 +34,17 @@ test("data requests are never served from or stored in the offline cache", () =>
   assert.equal(core.isAppShellRequest({ method: "GET", url: `${origin}/app.js` }, origin), true);
 });
 
+test("the share menu's post is answered by the service worker, never cached", () => {
+  const origin = "https://selfchat.example";
+  assert.equal(core.isShareTarget({ method: "POST", url: `${origin}/share-target` }, origin), true);
+  assert.equal(core.isShareTarget({ method: "GET", url: `${origin}/share-target` }, origin), false);
+  assert.equal(core.isShareTarget({ method: "POST", url: "https://other.example/share-target" }, origin), false);
+  assert.equal(core.isAppShellRequest({ method: "POST", url: `${origin}/share-target` }, origin), false);
+});
+
 test("offline navigation falls back to the cached app shell", () => {
   const navigation = { mode: "navigate", url: "https://selfchat.example/chat" };
   const asset = { mode: "cors", url: "https://selfchat.example/app.js" };
-  assert.equal(core.fallbackRequest(navigation), "index.html");
+  assert.equal(core.fallbackRequest(navigation), "./");
   assert.equal(core.fallbackRequest(asset), asset);
 });

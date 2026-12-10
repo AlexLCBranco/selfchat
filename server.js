@@ -12,8 +12,8 @@ const { BackupScheduler } = require("./backup");
 const { backupPayload, importBackup } = require("./transfer");
 
 const root = __dirname;
-const types = { ".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".svg": "image/svg+xml", ".webmanifest": "application/manifest+json", ".json": "application/json; charset=utf-8" };
-const STATIC_FILES = new Set(["index.html", "styles.css", "app.js", "app-core.js", "storage-core.js", "store-core.js", "service-worker.js", "service-worker-core.js", "icon.svg", "manifest.webmanifest", "cloud-client.js"]);
+const types = { ".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".svg": "image/svg+xml", ".webmanifest": "application/manifest+json", ".json": "application/json; charset=utf-8", ".png": "image/png" };
+const STATIC_FILES = new Set(["index.html", "styles.css", "app.js", "app-core.js", "storage-core.js", "store-core.js", "service-worker.js", "service-worker-core.js", "icon.svg", "manifest.webmanifest", "cloud-client.js", "device-store.js", "icon-192.png", "icon-512.png", "icon-maskable-512.png", "apple-touch-icon.png"]);
 const MAX_BODY = 1024 * 1024 * 1024;
 
 function defaultDataDir() {

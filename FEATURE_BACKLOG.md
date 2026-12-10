@@ -14,16 +14,14 @@ IDs are SC-1, SC-2, ... (never reused or renumbered). Status: Candidate → Appr
 
 - **SC-22c done (2026-12-10): switched over, merged to `main`.** The cloud (`https://selfchat.alexlcb.workers.dev`) is the source of truth; final catch-up verify RESULT: MATCH (2,088 messages, 14 chats, 1 Trash item, 275/275 files, same 19 missing pictures); the PC runs the read-only copy at sign-in; `Documents\SelfChat Data` frozen at 3,786 records; GitHub second backup every 3 hours. The old Vercel site was retired the same day (owner's yes, without 4 pictures of messages deleted there on 2026-11-24). Still open: SC-22d (phone). History of the batch:** Done: stop gate passed on the real free plan (fix: staged parts at most 20 KB); read-only tokens and backup status in the cloud server; app served from the cloud behind the login (v3.3.0: cloud mode with clock-then-tick, close-tab warning, backup age warning; Empty Trash and Delete permanently removed); PC copy (`pc-copy.js`, `node server.js --copy`); staged parts in `store-core.js`/`store.js`; second backup job (`backup-repo/`); migration script, dry-run on this PC with a copy of the owner's data: MATCH (2,077 messages, 14 chats, 1 Trash item, 272/272 files; 19 messages point at pictures missing since the Nov 30 import). Deployed to `https://selfchat.alexlcb.workers.dev` and migrated 2026-12-10: RESULT: MATCH (2,085 messages, 14 chats, 1 Trash item, 274/274 files, same 19 missing pictures); PC copy and GitHub second backup (every 3 hours) synced to 3,779. Waiting: the owner sets the password, then decides the switch-over. See `CLAUDE_HANDOFF.md`.
 
+- **SC-22d done (2026-12-10, v3.4.0): SC-22 is complete.** Offline send queue (clock, survives closing the app, background send on Android), offline reading from the device's copy, installable with PNG icons, phone layout polish, SC-26 share to SelfChat, SC-27 safety ticks, SC-28 opens ready to type. Built items are in `BUILT.md`. **Owner checks on the real phone** (cannot be automated: a real phone's install, keyboard and share menu): see `CLAUDE_HANDOFF.md` (SC-22d).
+
 - **SC-21 dropped** by the owner on 2026-12-07 (see `DECISIONS.md`). The ID is not reused.
 
 ## Approved
 
 | ID | Feature | Notes |
 |---|---|---|
-| SC-22 | SelfChat on the phone: cloud source of truth, offline send | Redesigned and approved 2026-12-09. Full spec below ("SC-22 spec"). Built in four batches, SC-22a to SC-22d. SC-22a done 2026-12-10. SC-22b done locally 2026-12-10 (see Next). |
-| SC-26 | Share to SelfChat from the phone's share menu | Suggested by Claude, approved by the owner 2026-12-09. Share a link, text, photo or screenshot from any phone app straight into a chosen chat. Likely Android-only (web share target); verify before building. Built in batch SC-22d. |
-| SC-27 | Safety ticks on each message | Suggested by Claude, approved by the owner 2026-12-09. Clock = only on this device; one tick = stored in the cloud; two ticks = also in a backup outside the cloud (PC copy or second backup). Built in batch SC-22d. |
-| SC-28 | Phone opens ready to type | Suggested by Claude, approved by the owner 2026-12-09. Opening from the home screen lands in the last chat with the keyboard up, so capture is open, type, send. Built in batch SC-22d. |
 
 ## Candidate
 

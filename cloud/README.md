@@ -50,5 +50,4 @@ Listed at the top of `src/app.js`. Every route needs a session except `/api/logi
 
 ## Not covered here
 
-- The phone (SC-22d): offline queue, offline reading, install. On the desktop, pictures and stickers are still sent only after the cloud stores them (no clock).
 - The composer caps a message at 20,000 characters, so the 100 KB refusal is reached only by other paths (tested by setting the value directly).

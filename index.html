@@ -2,13 +2,18 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <meta name="theme-color" content="#111b21">
   <meta name="description" content="Private group chats with yourself.">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <meta name="apple-mobile-web-app-title" content="SelfChat">
   <title>SelfChat</title>
   <link rel="icon" href="icon.svg?v=3" type="image/svg+xml">
-  <link rel="manifest" href="manifest.webmanifest">
-  <link rel="stylesheet" href="styles.css?v=45">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png?v=1">
+  <link rel="manifest" href="manifest.webmanifest" crossorigin="use-credentials">
+  <link rel="stylesheet" href="styles.css?v=46">
 </head>
 <body>
   <div class="app" id="app" inert>
@@ -42,7 +47,7 @@
       </div>
       <div class="sidebar-foot">
         <span class="local-status"><span class="status-dot" aria-hidden="true"></span>Saved on this PC</span>
-        <span class="app-version" title="SelfChat version">v3.3.0</span>
+        <span class="app-version" title="SelfChat version">v3.4.0</span>
       </div>
     </aside>
 
@@ -152,7 +157,7 @@
         <button class="composer-tool" id="stickerButton" type="button" aria-label="Choose a sticker" aria-expanded="false" aria-controls="stickerPanel" title="Stickers">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h10a4 4 0 0 1 4 4v7l-7 7H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z"/><path d="M12 21v-5a2 2 0 0 1 2-2h5"/><path d="M8 9h.01M14 9h.01M8 13c1.1 1 2.43 1.5 4 1.5"/></svg>
         </button>
-        <textarea id="messageInput" rows="1" maxlength="20000" placeholder="Type a message" aria-label="Type a message"></textarea>
+        <textarea id="messageInput" rows="1" enterkeyhint="send" autofocus maxlength="20000" placeholder="Type a message" aria-label="Type a message"></textarea>
         <button class="send-button" id="sendButton" type="submit" aria-label="Send message" disabled>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 11 17-8-8 17-1-7-8-2Z"/><path d="m11 13 9-10"/></svg>
         </button>
@@ -407,6 +412,18 @@
     </form>
   </dialog>
 
+  <dialog id="shareDialog">
+    <form class="dialog-card" id="shareForm">
+      <div class="dialog-label">SHARE TO SELFCHAT</div>
+      <h2>Send to which chat?</h2>
+      <p class="dialog-copy" id="shareSummary"></p>
+      <div class="share-chat-list" id="shareChatList"></div>
+      <div class="dialog-actions">
+        <button class="button secondary" id="cancelShareButton" type="button">Cancel</button>
+      </div>
+    </form>
+  </dialog>
+
   <dialog id="globalVisibilityDialog">
     <div class="dialog-card compact global-visibility-card">
       <div class="dialog-label">ALL MESSAGES</div>
@@ -522,7 +539,8 @@
   <script src="storage-core.js?v=11"></script>
   <script src="store-core.js?v=2"></script>
   <script src="cloud-client.js?v=1"></script>
+  <script src="device-store.js?v=1"></script>
   <script src="app-core.js?v=16"></script>
-  <script src="app.js?v=54"></script>
+  <script src="app.js?v=55"></script>
 </body>
 </html>

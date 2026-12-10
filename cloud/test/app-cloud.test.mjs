@@ -150,6 +150,8 @@ test("images: stored in the cloud by checksum and shown after a reload; Trash ha
   await page.setInputFiles("#imageInput", { name: "dot.png", mimeType: "image/png", buffer: png });
   await page.press("#messageInput", "Enter");
   await page.waitForSelector("#messageList img[src^='blob:']", { timeout: 15000 });
+  // SC-22d: a picture shows at once with a clock; it is stored once the clock becomes a tick.
+  await page.waitForFunction(() => document.querySelectorAll("#messageList .delivery-status.pending").length === 0, null, { timeout: 15000 });
   await page.reload();
   await page.waitForSelector("#storageScreen", { state: "hidden" });
   await page.waitForSelector("#messageList img[src^='blob:']", { timeout: 15000 });

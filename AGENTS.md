@@ -24,13 +24,14 @@ Before changing the project, read `README.md`, `DECISIONS.md`, `FEATURE_BACKLOG.
 - `styles.css` owns the visual system and desktop layout.
 - `app.js` owns browser interaction, chat/message behavior, search, and the client side of saving (explicit operations sent to the server, live updates over server-sent events).
 - `app-core.js` owns testable app behavior such as text sending (saved before shown), reply resolution, attachment-message construction, Trash undo, and selected-message copy formatting.
+- `device-store.js` owns what one device keeps for itself (IndexedDB, shared by the page and the service worker): its copy of verified log records and files (offline reading, never a source of truth, never uploaded), the send queue (messages with a clock; each keeps its change ID and leaves only once the cloud confirms it), and shared items (SC-26).
 - `cloud/` is the cloud server (see `cloud/README.md`): the only writer of the log, behind the login; it serves the app from `cloud/public/` (`npm run copy-app`). `cloud-client.js` is the app's side of it.
 - `server.js` is the local server (127.0.0.1 only); since the switch-over it runs as the read-only PC copy (`--copy`, `pc-copy.js`), started at sign-in by the Startup shortcut. Without `--copy` it would write to its data folder: do not run it that way on `Documents\SelfChat Data`.
 - `store.js` owns the append-only, checksum-chained log (`log.jsonl`), hash-named attachment files, the integrity check, the single-writer lock, and recovery points derived from the log.
 - `store-core.js` owns the change operations shared by the server and the browser; `operationsForChange` refuses removals that no user action declared.
 - `transfer.js` owns export and import of the JSON backup format; `backup.js` owns dated, verified, never-overwritten backups and retention; `import-backup.js` is the import command.
 - `storage-core.js` owns pure state normalization used by the interface.
-- `service-worker.js` and `manifest.webmanifest` provide the installable app shell; `/api/` requests are never cached.
+- `service-worker.js` and `manifest.webmanifest` provide the installable app shell, the share target and background send of the queue; `/api/` requests are never cached.
 - The cloud server is the only source of truth. The browser keeps no authoritative copy. The PC copy keeps its own dated backups in `Documents\SelfChat Cloud Copy Backups`.
 
 ## Verification
@@ -50,6 +51,7 @@ node --check storage-core.js
 node --check service-worker.js
 node --check cloud-client.js
 node --check pc-copy.js
+node --check device-store.js
 npm test
 cd cloud; npm test
 ```

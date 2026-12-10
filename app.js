@@ -97,6 +97,11 @@ let cloudBackups = null;
 const pendingSends = new Map();
 const pendingRecords = new Map();
 const pendingDeletes = { chats: new Set(), messages: new Set(), customStickers: new Set(), trash: new Set() };
+// SC-22d: files of messages still waiting in this device's send queue (attachment id -> file).
+const outboxFiles = new Map();
+// SC-27: the newest log record that wrote each message, to know when a backup outside the cloud has it.
+const messageSeqs = new Map();
+let deviceCopy = false; // the screen shows this device's copy and the cloud has not answered yet
 let draftSaveTimer = null;
 let selectedEmoji = EMOJIS[0];
 let contextMessageId = null;
@@ -217,13 +222,13 @@ async function cloudCall(run) {
 
 // Sends one change as explicit operations and applies the stored record. A big change (a restore)
 // goes to the cloud as staged parts; its records then arrive through the log.
-async function sendOps(ops, { label = null, keepalive = false, clientId = null } = {}) {
+async function sendOps(ops, { label = null, keepalive = false, clientId = null, origin = tabId } = {}) {
   if (!CLOUD_MODE) {
     const { record } = await api("/api/commit", { method: "POST", body: { ops, origin: tabId, ...(label ? { label } : {}) }, keepalive });
     acceptRecord(record);
     return record;
   }
-  const result = await cloudCall(cloud => cloud.commit(ops, { origin: tabId, label, keepalive, ...(clientId ? { clientId } : {}) }));
+  const result = await cloudCall(cloud => cloud.commit(ops, { origin, label, keepalive, ...(clientId ? { clientId } : {}) }));
   if (result.record) {
     acceptRecord(result.record);
     return result.record;
@@ -236,7 +241,8 @@ function setServerReachable(reachable) {
   if (serverReachable === reachable) return;
   serverReachable = reachable;
   renderDataStatus();
-  if (!reachable) showToast(CLOUD_MODE ? "No connection to the SelfChat cloud — changes are not being saved" : "SelfChat server is not reachable — changes are not being saved", 6000);
+  if (!reachable && !deviceCopy) showToast(CLOUD_MODE ? "No connection — new messages wait on this device and send when it returns; other changes need a connection" : "SelfChat server is not reachable — changes are not being saved", 6000);
+  if (reachable && CLOUD_MODE) void runOutbox();
 }
 
 // Staged parts of a big change (cloud log, SC-22c) take effect only with their commit record.
@@ -270,6 +276,9 @@ function acceptRecord(record) {
     if (CLOUD_MODE) {
       cloudRecords.push(next);
       localStorage.setItem(CLOUD_HEAD_KEY, JSON.stringify({ seq: next.seq, hash: next.hash }));
+      cacheRecords([next]);
+      noteMessageSeqs(next.seq, ops);
+      ops.forEach(op => { if (op.op === "put" && op.store === "messages" && pendingSends.has(op.value.id)) markStored(op.value.id); });
     }
     if (serverStatus) {
       serverStatus.seq = serverSeq;
@@ -298,14 +307,42 @@ function scheduleGapFill() {
   gapFillTimer = setTimeout(async () => {
     gapFillTimer = null;
     try {
-      const { records } = CLOUD_MODE
-        ? await cloudCall(cloud => cloud.readLog({ seq: serverSeq, hash: serverHash }))
-        : await api(`/api/records?after=${serverSeq}`);
-      records.forEach(acceptRecord);
+      if (CLOUD_MODE) await syncWithCloud();
+      else (await api(`/api/records?after=${serverSeq}`)).records.forEach(acceptRecord);
     } catch (error) {
       if (error.code === "INTEGRITY") showStorageScreen({ title: "The cloud log does not continue this one", message: `${error.message} Nothing has been changed. Reload to read it again; if this stays, your PC copy and second backup still hold everything up to now.`, retry: true });
     }
   }, 400);
+}
+
+// Reads what the cloud has beyond this device's copy. The cloud must continue exactly what this
+// device has already seen (spec item 11): a shorter or different log blocks the app.
+let seenAtStart = null;
+let awaitedChat = null;
+async function syncWithCloud() {
+  const head = await cloudCall(cloud => cloud.request("/api/head"));
+  if (head.seq < serverSeq || (head.seq === serverSeq && head.hash !== serverHash)) {
+    const error = new Error(`This device has ${serverSeq} log records; the cloud now has ${head.seq}${head.seq >= serverSeq ? " and they differ" : ""}.`);
+    showStorageScreen({ title: "The cloud returned less than this device saw", message: `${error.message} Nothing has been changed and nothing will be shown until this is understood. The PC copy and the second backup keep everything they already have.`, retry: true });
+    throw Object.assign(error, { code: "SHORTER" });
+  }
+  if (head.seq > serverSeq) (await cloudCall(cloud => cloud.readLog({ seq: serverSeq, hash: serverHash }))).records.forEach(acceptRecord);
+  if (seenAtStart && (serverSeq < seenAtStart.seq || cloudRecords[seenAtStart.seq - 1]?.hash !== seenAtStart.hash)) {
+    showStorageScreen({ title: "The cloud returned less than this device saw", message: `This device last saw ${seenAtStart.seq} log records; the cloud now has ${serverSeq}${serverSeq >= seenAtStart.seq ? " and they differ" : ""}. Nothing has been changed and nothing will be shown until this is understood. The PC copy and the second backup keep everything they already have.`, retry: true });
+    throw Object.assign(new Error("shorter"), { code: "SHORTER" });
+  }
+  seenAtStart = null;
+  if (awaitedChat) {
+    const { id, instead } = awaitedChat;
+    awaitedChat = null;
+    const untouched = elements.messageInput.value === (persistedState.drafts?.[instead] || "") && !pendingImages.length;
+    if (untouched && state.activeChatId === instead && state.chats.some(chat => chat.id === id) && !globalViewOpen) void selectChat(id);
+  }
+  if (deviceCopy) {
+    deviceCopy = false;
+    renderDataStatus();
+  }
+  void runOutbox();
 }
 
 let remoteRenderQueued = false;
@@ -390,9 +427,10 @@ async function commitChanges(label) {
   rememberActiveChat();
   let ops;
   try {
-    ops = SelfChatStoreCore.operationsForChange(persistedState, state, pendingDeletes);
+    ops = SelfChatStoreCore.operationsForChange(persistedState, stateWithoutQueuedSends(), pendingDeletes);
   } catch (error) {
-    console.error(error);
+    if (error.code === "QUEUED") showToast(error.message, 6000);
+    else console.error(error);
     rollbackToPersisted();
     throw error;
   }
@@ -405,6 +443,23 @@ async function commitChanges(label) {
     rollbackToPersisted();
     throw error;
   }
+}
+
+// A message still showing its clock is sent by the send queue, never by an ordinary save; until
+// it is stored it cannot be edited, moved or deleted (offline is send-only, spec item 5).
+function stateWithoutQueuedSends() {
+  if (!pendingSends.size) return state;
+  const stored = new Set((persistedState.messages || []).map(message => message.id));
+  for (const [id, queued] of pendingSends) {
+    if (stored.has(id)) continue;
+    const shown = state.messages.find(message => message.id === id);
+    if (!shown || JSON.stringify(shown) !== JSON.stringify(queued)) {
+      const error = new Error("That message is still waiting to be stored (clock). Change it once it has its tick.");
+      error.code = "QUEUED";
+      throw error;
+    }
+  }
+  return { ...state, messages: state.messages.filter(message => !pendingSends.has(message.id) || stored.has(message.id)) };
 }
 
 async function persistGlobalVisibility() {
@@ -442,10 +497,12 @@ async function uploadAttachment(record) {
 
 async function getImage(id) {
   if (CLOUD_MODE) {
+    const queued = outboxFiles.get(id);
+    if (queued) return { id, name: queued.name || "Attachment", blob: queued.blob };
     const attachment = attachmentIndex()[id];
     if (!attachment) return null;
     try {
-      return { id, name: attachment.name || "Attachment", blob: await cloudCall(cloud => cloud.downloadFile(attachment.hash, attachment.type)) };
+      return { id, name: attachment.name || "Attachment", blob: await cloudFile(attachment.hash, attachment.type) };
     } catch (_) {
       return null;
     }
@@ -464,6 +521,7 @@ function showStorageScreen({ title, message = "", path = "", retry = false }) {
   appBlocked = true;
   closeOpenUi();
   elements.app.inert = true;
+  elements.app.hidden = true; // nothing from this device's copy stays on screen behind a blocking error
   elements.storageScreenTitle.textContent = title;
   elements.storageScreenMessage.textContent = message;
   elements.storageScreenMessage.hidden = !message;
@@ -492,6 +550,34 @@ function closeOpenUi() {
 // shows an empty or shorter state: a log that does not continue what this device saw before is a
 // blocking error (spec item 11).
 async function loadFromCloud() {
+  const seen = (() => { try { return JSON.parse(localStorage.getItem(CLOUD_HEAD_KEY) || "null"); } catch (_) { return null; } })();
+  // SC-22d: open at once from this device's copy (offline reading, fast start), then read only the
+  // newer records from the cloud. The copy is never a source of truth and is never uploaded.
+  const cached = await SelfChatDevice.loadRecords().catch(() => []);
+  if (cached.length) {
+    showCloudRecords(cached);
+    deviceCopy = true;
+    seenAtStart = seen;
+    await restoreOutbox();
+    connectEvents();
+    hideStorageScreen();
+    renderDataStatus();
+    try {
+      await syncWithCloud();
+    } catch (error) {
+      if (error.code === "SHORTER") return false;
+      if (error.code === "INTEGRITY") {
+        showStorageScreen({ title: "The cloud log does not continue this one", message: `${error.message} Nothing has been changed. Reload to read it again; if this stays, your PC copy and second backup still hold everything up to now.`, retry: true });
+        return false;
+      }
+      if (error.code === "UNREACHABLE") showToast("Offline — showing the copy on this device. New messages wait here and send when the connection returns.", 8000);
+    }
+    void refreshServerStatus().then(() => {
+      const warnings = backupAgeWarnings();
+      if (warnings.length) showToast(warnings.join(" "), 10000);
+    });
+    return true;
+  }
   let result;
   try {
     result = await SelfChatCloud.readLog();
@@ -502,7 +588,6 @@ async function loadFromCloud() {
       : { title: "Your SelfChat data could not be opened", message: `${error.message} Nothing has been changed. SelfChat will not show an empty chat list while the log has a problem.`, retry: true });
     return false;
   }
-  const seen = (() => { try { return JSON.parse(localStorage.getItem(CLOUD_HEAD_KEY) || "null"); } catch (_) { return null; } })();
   if (seen && (result.seq < seen.seq || result.records[seen.seq - 1]?.hash !== seen.hash)) {
     showStorageScreen({ title: "The cloud returned less than this device saw", message: `This device last saw ${seen.seq} log records; the cloud now has ${result.seq}${result.seq >= seen.seq ? " and they differ" : ""}. Nothing has been changed and nothing will be shown until this is understood. The PC copy and the second backup keep everything they already have.`, retry: true });
     return false;
@@ -517,12 +602,34 @@ async function loadFromCloud() {
       return false;
     }
   }
-  cloudRecords = result.records;
+  showCloudRecords(result.records);
+  void SelfChatDevice.saveRecords(result.records).catch(() => {});
+  await restoreOutbox();
+  connectEvents();
+  hideStorageScreen();
+  renderDataStatus();
+  void runOutbox();
+  void refreshServerStatus().then(() => {
+    const warnings = backupAgeWarnings();
+    if (warnings.length) showToast(warnings.join(" "), 10000);
+  });
+  return true;
+}
+
+// Rebuilds the state from verified log records (from the cloud or this device's copy of them).
+function showCloudRecords(records) {
+  cloudRecords = records.slice();
   stagedParts.clear();
+  messageSeqs.clear();
   const index = SelfChatStoreCore.createIndex();
-  cloudRecords.forEach(record => SelfChatStoreCore.recordEffect(record, stagedParts).forEach(op => SelfChatStoreCore.applyOpToIndex(index, op)));
+  cloudRecords.forEach(record => {
+    const ops = SelfChatStoreCore.recordEffect(record, stagedParts);
+    ops.forEach(op => SelfChatStoreCore.applyOpToIndex(index, op));
+    noteMessageSeqs(record.seq, ops);
+  });
   const loaded = SelfChatStoreCore.indexToState(index);
-  localStorage.setItem(CLOUD_HEAD_KEY, JSON.stringify({ seq: result.seq, hash: result.hash }));
+  const last = cloudRecords.at(-1);
+  localStorage.setItem(CLOUD_HEAD_KEY, JSON.stringify({ seq: last.seq, hash: last.hash }));
   persistedState = normalizeState(loaded);
   persistedState.meta = loaded.meta || {};
   persistedState.attachments = loaded.attachments || {};
@@ -531,19 +638,41 @@ async function loadFromCloud() {
   delete state.attachments;
   const rememberedChatId = localStorage.getItem(ACTIVE_CHAT_KEY);
   if (state.chats.some(chat => chat.id === rememberedChatId)) state.activeChatId = rememberedChatId;
+  // SC-28: a chat made just before closing may be newer than this device's copy; open it once
+  // the cloud has it, unless another chat was opened meanwhile.
+  else if (rememberedChatId) awaitedChat = { id: rememberedChatId, instead: state.activeChatId };
   persistedState.activeChatId = state.activeChatId;
-  serverSeq = result.seq;
-  serverHash = result.hash;
-  serverStatus = { cloud: true, ok: true, integrity: { ok: true, records: result.seq }, dataDir: location.host };
+  serverSeq = last.seq;
+  serverHash = last.hash;
+  serverStatus = { cloud: true, ok: true, integrity: { ok: true, records: last.seq }, dataDir: location.host };
   hiddenGlobalChatIds = normalizeGlobalHiddenChatIds(persistedState.meta.globalHiddenChatIds || []);
-  connectEvents();
-  hideStorageScreen();
-  renderDataStatus();
-  void refreshServerStatus().then(() => {
-    const warnings = backupAgeWarnings();
-    if (warnings.length) showToast(warnings.join(" "), 10000);
-  });
-  return true;
+}
+
+function noteMessageSeqs(seq, ops) {
+  ops.forEach(op => { if (op.op === "put" && op.store === "messages") messageSeqs.set(op.value.id, seq); });
+}
+
+// This device's copy of the log grows with every record it reads (written in small batches).
+let recordCacheBatch = [];
+let recordCacheTimer = null;
+function cacheRecords(records) {
+  recordCacheBatch.push(...records);
+  if (recordCacheTimer) return;
+  recordCacheTimer = setTimeout(() => {
+    recordCacheTimer = null;
+    const batch = recordCacheBatch;
+    recordCacheBatch = [];
+    void SelfChatDevice.saveRecords(batch).catch(() => {});
+  }, 150);
+}
+
+// Files: this device's checked copy first, then the cloud (checked against the SHA-256 there).
+async function cloudFile(hash, type) {
+  const local = await SelfChatDevice.getFile(hash).catch(() => null);
+  if (local?.blob && await SelfChatCloud.sha256Hex(local.blob).catch(() => null) === hash) return local.blob.type ? local.blob : new Blob([local.blob], { type });
+  const blob = await cloudCall(cloud => cloud.downloadFile(hash, type));
+  void SelfChatDevice.putFile(hash, blob).catch(() => {});
+  return blob;
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -605,8 +734,13 @@ async function loadFromServer() {
 
 async function refreshServerStatus() {
   if (CLOUD_MODE) {
+    const before = backedUpSeq();
     try { cloudBackups = await cloudCall(cloud => cloud.request("/api/backups")); } catch (_) {}
     renderDataStatus();
+    if (backedUpSeq() !== before) {
+      const ids = new Set([...document.querySelectorAll("[data-message-id] .message-meta")].map(meta => meta.closest("[data-message-id]").dataset.messageId));
+      ids.forEach(updateMessageMeta);
+    }
     return;
   }
   try {
@@ -746,10 +880,17 @@ function renderDataStatus() {
     elements.integrityStatus.textContent = `Integrity check: passed · ${serverSeq} log record${serverSeq === 1 ? "" : "s"}`;
     elements.messageCountStatus.textContent = `Messages: ${messageCount.toLocaleString()}`;
     elements.backupStatus.textContent = `PC copy: ${synced("pc-copy")} · Second backup: ${synced("github-backup")}`;
-    const cloudWarnings = [...(serverReachable ? [] : ["No connection to the SelfChat cloud. New changes are not being saved."]), ...backupAgeWarnings()];
+    const offline = !serverReachable || deviceCopy;
+    const cloudWarnings = [
+      ...(offline ? ["No connection to the SelfChat cloud: you are reading the copy on this device. New messages wait here (clock) and send by themselves when the connection returns; other changes need a connection."] : []),
+      ...(pendingSends.size ? [`${pendingSends.size} message${pendingSends.size === 1 ? "" : "s"} waiting on this device to be stored.`] : []),
+      ...backupAgeWarnings()
+    ];
     elements.dataStatusWarning.textContent = cloudWarnings.join(" ");
     elements.dataStatusWarning.hidden = !cloudWarnings.length;
-    document.querySelector(".local-status").lastChild.textContent = "Saved in the cloud";
+    const localStatus = document.querySelector(".local-status");
+    localStatus.classList.toggle("offline", offline);
+    localStatus.lastChild.textContent = offline ? "Offline · messages wait on this device" : "Saved in the cloud";
     return;
   }
   elements.dataFolderStatus.textContent = `Data folder: ${status.dataDir}`;
@@ -1235,10 +1376,24 @@ function messageFlagIconsHtml(message) {
 }
 
 function messageMetaHtml(message) {
+  // SC-27: clock = only on this device; one tick = stored in the cloud; two ticks = also in a
+  // backup outside the cloud (the PC copy or the second backup has the record that wrote it).
   const status = pendingSends.has(message.id)
-    ? `<svg class="delivery-status pending" viewBox="0 0 24 24" role="img" aria-label="Sending"><title>Not stored yet</title><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg>`
-    : `<svg class="delivery-status" viewBox="0 0 24 24" aria-hidden="true"><path d="m2 13 4 4L16 7"/><path d="m9 16 2 2L22 7"/></svg>`;
+    ? `<svg class="delivery-status pending" viewBox="0 0 24 24" role="img" aria-label="Only on this device"><title>Only on this device — waiting to be stored in the cloud</title><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg>`
+    : !CLOUD_MODE || isBackedUp(message.id)
+      ? `<svg class="delivery-status backed-up" viewBox="0 0 24 24" role="img" aria-label="Stored and backed up"><title>${CLOUD_MODE ? "Stored in the cloud and in a backup outside it" : "In this copy outside the cloud"}</title><path d="m2 13 4 4L16 7"/><path d="m9 16 2 2L22 7"/></svg>`
+      : `<svg class="delivery-status stored" viewBox="0 0 24 24" role="img" aria-label="Stored in the cloud"><title>Stored in the cloud — not in a backup outside it yet</title><path d="m5 13 4 4L19 7"/></svg>`;
   return `${messageFlagIconsHtml(message)}${message.editedAt ? "edited · " : ""}${formatTime(message.createdAt)}${status}`;
+}
+
+// The furthest record either copy outside the cloud has confirmed (and that matches this log).
+function backedUpSeq() {
+  return Math.max(0, ...(cloudBackups?.readers || []).filter(reader => Object.hasOwn(BACKUP_NAMES, reader.name)).map(reader => Number(reader.seq) || 0));
+}
+
+function isBackedUp(messageId) {
+  const seq = messageSeqs.get(messageId);
+  return Boolean(seq) && seq <= backedUpSeq();
 }
 
 function pinnedMessagesForActiveChat() {
@@ -2263,10 +2418,11 @@ const sendTextMessage = SelfChatAppCore.createTextSendController({
   }
 });
 
-// Cloud mode (spec item 4): the message shows at once with a clock and gets its ticks when the
-// cloud confirms it stored that exact message. If the cloud refuses it, it leaves the screen and
-// its text goes back to the composer with the reason. Every send has its own ID, so a retry can
-// never store it twice.
+// Cloud mode (spec items 4 and 5): a message shows at once with a clock and waits in this device's
+// send queue (it survives closing the app). It is sent with its own change ID, so a retry can never
+// store it twice; the clock becomes a tick only when the cloud confirms it stored that message.
+// With no connection it waits and sends by itself when the connection returns. If the cloud
+// refuses it, it leaves the screen and goes back to the composer with the reason.
 async function sendTextWithClock() {
   const raw = elements.messageInput.value;
   const text = raw.trim();
@@ -2278,26 +2434,135 @@ async function sendTextWithClock() {
   state.drafts[chatId] = "";
   resizeComposer();
   updateComposerState();
-  pendingSends.set(message.id, message);
-  state.messages.push(message);
   if (message.replyToId && message.replyToId === pendingReplyId) cancelReply();
+  await queueSend(message);
+  elements.messageInput.focus();
+  return true;
+}
+
+// Puts one message (and its files) in the send queue, shows it with a clock, and starts sending.
+async function queueSend(message, files = []) {
+  const ops = [
+    ...files.map(file => ({ op: "attachment", value: { id: file.id, hash: file.hash, name: file.name, type: file.type, size: file.size, addedAt: message.createdAt } })),
+    { op: "put", store: "messages", value: message }
+  ];
+  const item = { id: message.id, clientId: `send:${message.id}`, origin: tabId, ops, files, chatId: message.chatId, queuedAt: new Date().toISOString() };
+  files.forEach(file => outboxFiles.set(file.id, file));
+  pendingSends.set(message.id, structuredClone(message));
+  state.messages.push(message);
   insertMessageElement(message, { scroll: true });
   renderChats();
-  elements.messageInput.focus();
-  const run = commitQueue.then(() => sendOps([{ op: "put", store: "messages", value: message }], { clientId: `send:${message.id}` }));
-  commitQueue = run.catch(() => {});
+  renderDataStatus();
   try {
-    await run;
-    pendingSends.delete(message.id);
-    const meta = elements.messageList.querySelector(`[data-message-id="${CSS.escape(message.id)}"] .message-meta`);
-    if (meta) meta.innerHTML = messageMetaHtml(state.messages.find(item => item.id === message.id) || message);
-    draftSaveTimer = setTimeout(() => saveState().catch(() => {}), 400);
-    return true;
+    await SelfChatDevice.outboxPut(item);
   } catch (error) {
-    pendingSends.delete(message.id);
-    state.messages = state.messages.filter(item => item.id !== message.id);
-    removeMessageElements([message.id]);
-    renderChats();
+    // The device cannot keep it (storage full or blocked): it still sends now, but closing the
+    // app before the tick would lose it, so the close warning stays on.
+    console.warn("Send queue could not be saved on this device", error);
+  }
+  void runOutbox();
+}
+
+// Messages still waiting from an earlier visit come back on screen with their clock.
+async function restoreOutbox() {
+  let items = [];
+  try { items = await SelfChatDevice.outboxAll(); } catch (_) { return; }
+  const stored = new Set(persistedState.messages.map(message => message.id));
+  items.forEach(item => {
+    if (item.refused) return;
+    const message = item.ops.find(op => op.op === "put" && op.store === "messages")?.value;
+    if (!message) return;
+    (item.files || []).forEach(file => outboxFiles.set(file.id, file));
+    if (stored.has(message.id)) return; // stored already; the queue confirms it and lets it go
+    pendingSends.set(message.id, structuredClone(message));
+    if (!state.messages.some(existing => existing.id === message.id)) state.messages.push(structuredClone(message));
+  });
+}
+
+let outboxRunning = null;
+let outboxAgain = false;
+let outboxRetryTimer = null;
+let outboxDelay = 5000;
+function runOutbox() {
+  if (!CLOUD_MODE || appBlocked) return Promise.resolve();
+  if (outboxRunning) {
+    outboxAgain = true;
+    return outboxRunning;
+  }
+  clearTimeout(outboxRetryTimer);
+  outboxRunning = (async () => {
+    do {
+      outboxAgain = false;
+      let result;
+      try {
+        result = await SelfChatDevice.flushOutbox({
+          uploadFile: blob => cloudCall(cloud => cloud.uploadFile(blob)),
+          commit: item => {
+            const run = commitQueue.then(() => sendOps(item.ops, { clientId: item.clientId, origin: item.origin }));
+            commitQueue = run.catch(() => {});
+            return run;
+          },
+          onSent: item => markStored(item.id),
+          onRefused: item => returnRefused(item)
+        });
+      } catch (error) {
+        console.warn("Send queue failed", error);
+        result = { waiting: true };
+      }
+      if (result.waiting) {
+        outboxRetryTimer = setTimeout(() => void runOutbox(), outboxDelay);
+        outboxDelay = Math.min(outboxDelay * 2, 60000);
+        void askBackgroundSend();
+      } else outboxDelay = 5000;
+    } while (outboxAgain);
+    await returnRefusedFiles();
+  })().finally(() => { outboxRunning = null; });
+  return outboxRunning;
+}
+
+// Android: the service worker sends what is still waiting when the connection returns, even with
+// SelfChat closed (Background Sync). Elsewhere the queue sends when SelfChat is next open.
+async function askBackgroundSend() {
+  try {
+    const registration = await navigator.serviceWorker?.getRegistration();
+    await registration?.sync?.register("selfchat-outbox");
+  } catch (_) {}
+}
+
+// The cloud stored it: the clock becomes ticks.
+function markStored(id) {
+  if (!pendingSends.has(id)) return;
+  pendingSends.delete(id);
+  updateMessageMeta(id);
+  renderDataStatus();
+  clearTimeout(draftSaveTimer);
+  draftSaveTimer = setTimeout(() => saveState().catch(() => {}), 400);
+}
+
+function updateMessageMeta(id) {
+  const message = state.messages.find(item => item.id === id);
+  if (!message) return;
+  document.querySelectorAll(`[data-message-id="${CSS.escape(id)}"] .message-meta`).forEach(meta => { meta.innerHTML = messageMetaHtml(message); });
+}
+
+// The cloud refused this exact message: it leaves the screen and its text goes back to the
+// composer (or to its chat's draft). Files go back to the file tray when their chat is open.
+async function returnRefused(item) {
+  const message = item.ops.find(op => op.op === "put" && op.store === "messages")?.value;
+  if (!message) return SelfChatDevice.outboxDelete(item.id);
+  pendingSends.delete(message.id);
+  state.messages = state.messages.filter(existing => existing.id !== message.id);
+  removeMessageElements([message.id]);
+  renderChats();
+  const reason = item.refused?.message || "The cloud refused it.";
+  if (message.type === "image" || message.type === "file") {
+    showToast(`A file was not sent: ${reason} It is back in the file tray of its chat.`, 8000);
+    return; // returnRefusedFiles puts it back once its chat is open
+  }
+  const chatId = message.chatId;
+  if (message.type === "sticker") showToast(`Sticker not sent: ${reason}`, 6000);
+  else {
+    const text = message.text || "";
     if (state.activeChatId === chatId) {
       const current = elements.messageInput.value;
       elements.messageInput.value = current ? `${text}\n${current}` : text;
@@ -2305,10 +2570,31 @@ async function sendTextWithClock() {
       resizeComposer();
       updateComposerState();
     } else state.drafts[chatId] = state.drafts[chatId] ? `${text}\n${state.drafts[chatId]}` : text;
-    if (error.code === "RECORD_TOO_LARGE") void offerTooLongAsFile(text, chatId);
-    else showToast(error.code === "UNREACHABLE" ? "No connection — message not sent; its text is back in the box" : `Message not sent: ${error.message} Its text is back in the box.`, 8000);
-    return false;
+    if (item.refused?.code === "RECORD_TOO_LARGE") void offerTooLongAsFile(text, chatId);
+    else showToast(`Message not sent: ${reason} Its text is back in the box.`, 8000);
+    void saveState().catch(() => {});
   }
+  await SelfChatDevice.outboxDelete(item.id).catch(() => {});
+}
+
+async function returnRefusedFiles() {
+  if (!CLOUD_MODE || globalViewOpen) return;
+  let items = [];
+  try { items = await SelfChatDevice.outboxAll(); } catch (_) { return; }
+  for (const item of items) {
+    if (!item.refused || item.chatId !== state.activeChatId) continue;
+    const message = item.ops.find(op => op.op === "put" && op.store === "messages")?.value;
+    (item.files || []).forEach(file => {
+      outboxFiles.delete(file.id);
+      pendingImages.push({ id: uid(), file: new File([file.blob], file.name || "file", { type: file.type || file.blob.type }), url: String(file.type || "").startsWith("image/") ? URL.createObjectURL(file.blob) : null });
+    });
+    if (message?.caption && !elements.messageInput.value.includes(message.caption)) {
+      elements.messageInput.value = elements.messageInput.value ? `${message.caption}\n${elements.messageInput.value}` : message.caption;
+      resizeComposer();
+    }
+    await SelfChatDevice.outboxDelete(item.id).catch(() => {});
+  }
+  renderPendingImages();
 }
 
 async function offerTooLongAsFile(text, chatId) {
@@ -2337,6 +2623,13 @@ async function sendSticker(stickerId) {
   if (globalViewOpen) return;
   if (!allStickers().some(sticker => sticker.id === stickerId)) return;
   const message = { id: uid(), chatId: state.activeChatId, type: "sticker", stickerId, createdAt: new Date().toISOString(), editedAt: null, ...replyFields() };
+  if (CLOUD_MODE) {
+    closeStickerPanel();
+    cancelReply();
+    await queueSend(message);
+    elements.messageInput.focus();
+    return;
+  }
   state.messages.push(message);
   try {
     await saveState();
@@ -2357,6 +2650,7 @@ async function sendAttachments(files, caption = "") {
     chatId: state.activeChatId, caption, reply: replyFields(), createId: uid, now: Date.now
   });
   if (!batch.messages.length) return showToast("Choose a file");
+  if (CLOUD_MODE) return queueAttachments(batch);
   const addedMessageIds = batch.messages.map(message => message.id);
   try {
     for (const attachment of batch.attachments) await uploadAttachment(attachment);
@@ -2381,6 +2675,31 @@ async function sendAttachments(files, caption = "") {
   renderChats();
   elements.messageInput.focus();
   showToast(batch.messages.length === 1 ? "File sent" : `${batch.messages.length} files sent`);
+}
+
+// Cloud mode: each file becomes its own message in the send queue, shown at once with a clock.
+async function queueAttachments(batch) {
+  let files;
+  try {
+    files = await Promise.all(batch.attachments.map(async attachment => {
+      const blob = attachment.blob;
+      return { id: attachment.id, hash: await SelfChatCloud.sha256Hex(blob), name: String(attachment.name || "").slice(0, 300), type: String(blob?.type || "application/octet-stream").slice(0, 200), size: blob.size, blob };
+    }));
+  } catch (_) {
+    return showToast("Files not sent — they could not be read; they are still ready to send", 6000);
+  }
+  clearPendingImages();
+  elements.messageInput.value = "";
+  state.drafts[state.activeChatId] = "";
+  resizeComposer();
+  updateComposerState();
+  closeStickerPanel();
+  cancelReply();
+  for (const message of batch.messages) {
+    const fileId = message.imageId || message.attachmentId;
+    await queueSend(message, files.filter(file => file.id === fileId));
+  }
+  elements.messageInput.focus();
 }
 
 function stageAttachments(files) {
@@ -2508,6 +2827,7 @@ async function selectChat(id, messageId = null) {
   updateComposerState();
   render();
   elements.messageInput.focus();
+  void returnRefusedFiles();
 }
 
 function resizeComposer() {
@@ -3463,8 +3783,14 @@ if (CLOUD_MODE) {
   $("#settingsDialog .dialog-copy").textContent = "Every message is saved in the SelfChat cloud behind your password. The PC copy and the second backup keep full copies outside it. Export a backup any time.";
   $("#signOutButton").hidden = false;
   $("#signOutButton").addEventListener("click", async () => {
-    if (!await requestConfirmation({ title: "Sign out of this device?", message: "Your messages stay in the cloud. You will need the password to open SelfChat here again.", confirmLabel: "Sign out" })) return;
+    const waiting = pendingSends.size;
+    if (!await requestConfirmation({
+      title: "Sign out of this device?",
+      message: `Your messages stay in the cloud. The copy of your chats kept on this device for offline reading is removed. You will need the password to open SelfChat here again.${waiting ? ` ${waiting} message${waiting === 1 ? " is" : "s are"} still waiting to be stored (clock): ${waiting === 1 ? "it stays" : "they stay"} on this device and send after you sign in again.` : ""}`,
+      confirmLabel: "Sign out"
+    })) return;
     await SelfChatCloud.request("/api/logout", { method: "POST", json: {} }).catch(() => {});
+    await Promise.all([SelfChatDevice.clearRecords(), SelfChatDevice.clearFiles(), SelfChatDevice.clearShares()]).catch(() => {});
     location.reload();
   });
 }
@@ -4015,7 +4341,11 @@ window.addEventListener("beforeunload", event => {
 });
 window.addEventListener("online", () => { if (CLOUD_MODE && !appBlocked) scheduleGapFill(); });
 document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState !== "hidden" || appBlocked) return;
+  if (appBlocked) return;
+  if (document.visibilityState === "visible") {
+    if (CLOUD_MODE) scheduleGapFill();
+    return;
+  }
   clearTimeout(draftSaveTimer);
   void saveState().catch(() => {});
 });
@@ -4029,9 +4359,86 @@ async function startApp() {
   resizeComposer();
   updateComposerState();
   await openLinkedMessageFromLocation();
+  // SC-28: opening lands in the last chat, ready to type.
   elements.messageInput.focus();
   setInterval(() => { if (!appBlocked && document.visibilityState === "visible") void refreshServerStatus(); }, 60000);
+  await openIncomingShare();
 }
+
+// ---- SC-26: Share to SelfChat from another phone app --------------------------------------------
+// The service worker keeps what was shared on this device; here the owner picks a chat, and it
+// lands in that chat's composer (text in the box, files in the file tray), ready to send.
+let incomingShare = null;
+async function openIncomingShare() {
+  const params = new URLSearchParams(location.search);
+  const shareId = params.get("share");
+  if (!shareId) return;
+  params.delete("share");
+  history.replaceState(null, "", `${location.pathname}${params.size ? `?${params}` : ""}${location.hash}`);
+  if (shareId === "failed") return showToast("The shared item could not be received. Try sharing it again.", 6000);
+  incomingShare = await SelfChatDevice.shareGet(shareId).catch(() => null);
+  if (!incomingShare) return showToast("The shared item is no longer here. Try sharing it again.", 6000);
+  const text = SelfChatDevice.shareText(incomingShare);
+  const files = incomingShare.files || [];
+  $("#shareSummary").textContent = [files.length ? `${files.length} file${files.length === 1 ? "" : "s"}` : "", text ? `“${text.length > 120 ? `${text.slice(0, 120)}…` : text}”` : ""].filter(Boolean).join(" · ") || "Nothing to send";
+  const chats = SelfChatAppCore.sortChatsByPinAndActivity(state.chats, state.messages);
+  $("#shareChatList").innerHTML = chats.map(chat => `<button class="share-chat-choice" type="button" data-share-chat-id="${escapeHtml(chat.id)}"><span class="share-chat-emoji" aria-hidden="true">${escapeHtml(chat.emoji || "💬")}</span><span>${escapeHtml(chat.name)}</span></button>`).join("");
+  $("#shareDialog").showModal();
+}
+
+async function finishIncomingShare(chatId) {
+  const share = incomingShare;
+  incomingShare = null;
+  $("#shareDialog").close();
+  if (!share) return;
+  if (chatId) {
+    await selectChat(chatId);
+    const text = SelfChatDevice.shareText(share);
+    if (text) {
+      elements.messageInput.value = elements.messageInput.value ? `${elements.messageInput.value}\n${text}` : text;
+      state.drafts[chatId] = elements.messageInput.value;
+      resizeComposer();
+      updateComposerState();
+    }
+    if (share.files?.length) stageAttachments(share.files.map(file => new File([file.blob], file.name || "Shared file", { type: file.type || file.blob.type })));
+    elements.messageInput.focus();
+  }
+  await SelfChatDevice.shareDelete(share.id).catch(() => {});
+}
+
+$("#shareChatList").addEventListener("click", event => {
+  const choice = event.target.closest("[data-share-chat-id]");
+  if (choice) void finishIncomingShare(choice.dataset.shareChatId);
+});
+$("#cancelShareButton").addEventListener("click", () => void finishIncomingShare(null));
+$("#shareDialog").addEventListener("cancel", event => { event.preventDefault(); void finishIncomingShare(null); });
+
+// ---- Touch: a long press opens the same menu a right-click opens (iPhone has no contextmenu event) ----
+(() => {
+  let timer = null;
+  let start = null;
+  const cancel = () => { clearTimeout(timer); timer = null; };
+  document.addEventListener("touchstart", event => {
+    cancel();
+    if (event.touches.length !== 1) return;
+    const target = event.target.closest("#messageList [data-message-id], #chatList [data-chat-id]");
+    if (!target || event.target.closest("a, input, textarea, select, [data-chat-menu-id], [data-copy-code-index]")) return;
+    const touch = event.touches[0];
+    start = { x: touch.clientX, y: touch.clientY };
+    timer = setTimeout(() => {
+      timer = null;
+      target.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: start.x, clientY: start.y }));
+    }, 650);
+  }, { passive: true });
+  document.addEventListener("touchmove", event => {
+    const touch = event.touches[0];
+    if (timer && start && Math.hypot(touch.clientX - start.x, touch.clientY - start.y) > 10) cancel();
+  }, { passive: true });
+  document.addEventListener("touchend", cancel, { passive: true });
+  document.addEventListener("touchcancel", cancel, { passive: true });
+  // Android fires its own contextmenu on a long press; ours must not open the menu a second time.
+  document.addEventListener("contextmenu", cancel, true);
+})();
 
 startApp();
 
@@ -4051,7 +4458,7 @@ if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
   window.addEventListener("load", () => {
     navigator.serviceWorker.register("service-worker.js")
       .then(async registration => {
-        await registration.update().catch(() => {});
+        await registration?.update().catch(() => {});
         await refreshOfflineAppStatus();
       })
       .catch(error => console.error("Service worker registration failed", error));
