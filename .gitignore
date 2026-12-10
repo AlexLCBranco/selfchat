@@ -4,3 +4,4 @@
 *.zip
 node_modules/
 .wrangler/
+wrangler.deploy.jsonc

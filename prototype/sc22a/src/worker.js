@@ -86,6 +86,13 @@ async function getAttachment(env, hash) {
   return new Response(readable, { headers: { "content-type": "application/octet-stream", "cache-control": "no-store" } });
 }
 
+// One chunk per request, so the CPU per request does not grow with the file size.
+async function getChunk(env, hash, idx) {
+  const row = await env.DB.prepare("SELECT data FROM att_chunk WHERE hash = ? AND idx = ?").bind(hash, idx).first();
+  if (!row) return json({ error: "not found" }, 404);
+  return new Response(Buffer.from(row.data, "base64"), { headers: { "content-type": "application/octet-stream", "cache-control": "no-store" } });
+}
+
 // R2 variant: the body streams straight through; R2 itself checks the SHA-256.
 async function putR2(env, request, hash) {
   if (!env.FILES) return json({ error: "R2 not bound" }, 501);
@@ -113,13 +120,19 @@ export default {
       if (url.pathname === "/api/log") {
         const after = Number(url.searchParams.get("after") || 0);
         const limit = Math.min(MAX_PAGE, Number(url.searchParams.get("limit") || 500));
-        const rows = await env.DB.prepare("SELECT line FROM log WHERE seq > ? ORDER BY seq LIMIT ?").bind(after, limit).raw();
+        // maxBytes bounds the page by size, so a page of big records stays as cheap as a page of small ones.
+        // The first record is always returned, so a page can never be empty while records remain.
+        const maxBytes = Number(url.searchParams.get("maxBytes") || 0);
+        const rows = maxBytes
+          ? await env.DB.prepare("SELECT line FROM (SELECT seq, line, SUM(length(line)) OVER (ORDER BY seq) AS run FROM (SELECT seq, line FROM log WHERE seq > ?1 ORDER BY seq LIMIT ?2)) WHERE run <= ?3 OR seq = (SELECT MIN(seq) FROM log WHERE seq > ?1) ORDER BY seq").bind(after, limit, maxBytes).raw()
+          : await env.DB.prepare("SELECT line FROM log WHERE seq > ? ORDER BY seq LIMIT ?").bind(after, limit).raw();
         return new Response(logPage(rows.map(row => row[0])), { headers: { "content-type": "application/x-ndjson", "cache-control": "no-store" } });
       }
       if (url.pathname === "/api/live") return env.LIVE.get(env.LIVE.idFromName("owner")).fetch(request);
       if (parts[0] === "api" && parts[1] === "att" && parts[2]) {
         if (request.method === "PUT" && parts[3] !== undefined) return putChunk(env, request, parts[2], Number(parts[3]));
         if (request.method === "POST" && parts[3] === "commit") return commitAttachment(env, parts[2], await request.json());
+        if (request.method === "GET" && parts[3] !== undefined) return getChunk(env, parts[2], Number(parts[3]));
         if (request.method === "GET") return getAttachment(env, parts[2]);
       }
       if (parts[0] === "api" && parts[1] === "r2" && parts[2]) {

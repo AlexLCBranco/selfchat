@@ -15,7 +15,7 @@ Implementation-continuity record. Keep the states **Implemented**, **Tested**, *
 - **No real data used.** The owner's data folder was measured by file size only (log 1.67 MB; 270 attachments, 10.4 MB, largest 366 KB).
 - **Tested:** `npm test` in `prototype/sc22a` 10/10 (local workerd via `wrangler dev`, throwaway temp folder, deleted after); `npm run measure` (CPU estimates on this PC). Results and the list of what is not proven are in `prototype/sc22a/README.md`.
 - **Findings that change the SC-22 design** (owner to accept): records capped at 256 KB, so migration splits the import record and large restores are no longer one step; D1 attachments as base64 text. R2 card requirement unconfirmed.
-- **Blocker:** the real free-plan check needs the owner's Cloudflare account; then run `real-plan-check.mjs` (written, not yet run).
+- **Real free plan (2026-12-10):** the owner signed wrangler in (OAuth). Deployed with throwaway data and without R2 (not enabled, code 10042); ran `real-plan-check.mjs` and `real-sweep.mjs` (no failed requests); real CPU read from `wrangler tail` with `analyze-tail.mjs`. Results and recommended settings are in the README. Then deleted the Worker (URL 404, API code 10007) and the D1 database (`d1 list` shows none). Side effect: wrangler registered the account's workers.dev subdomain as `selfchat-sc22a-prototype` on first deploy; it remains (Workers > Settings in the dashboard to change it).
 - Test-harness notes: local D1 enforces the 100 KB SQL statement limit; on Windows, killing `wrangler dev` leaves `workerd` running unless the process tree is killed (`taskkill /T`).
 
 ## SC-24 responsive layout (v3.1.0, 2026-12-07)

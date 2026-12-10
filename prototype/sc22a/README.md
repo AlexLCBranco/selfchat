@@ -1,6 +1,6 @@
 # SC-22a — feasibility prototype (test data only)
 
-A small Cloudflare Worker that does the parts of the SC-22 cloud server that could break the free plan: the checksum-chained log in D1, loading it in pages, attachments, and live updates through a Durable Object. It has no login and is not part of the app. It has never been deployed: there is no Cloudflare account yet.
+A small Cloudflare Worker that does the parts of the SC-22 cloud server that could break the free plan: the checksum-chained log in D1, loading it in pages, attachments, and live updates through a Durable Object. It has no login and is not part of the app. It was deployed once to the owner's free plan on 2026-12-10 with throwaway data for the real-plan check below, then deleted.
 
 No real data is used. The owner's folder was only measured by file size, without being opened (2026-12-09): `log.jsonl` 1.67 MB; 270 attachment files, 10.4 MB in total, the largest 366 KB.
 
@@ -12,7 +12,7 @@ npm test          # end to end in the local Cloudflare runtime (workerd, local D
 npm run measure   # Worker-side CPU per request type, estimated on this PC
 ```
 
-On the real free plan, after the owner creates the account: create the D1 database, put its ID in `wrangler.jsonc`, apply `schema.sql`, run `npx wrangler deploy`, then `node real-plan-check.mjs <url>` and read CPU time in the dashboard. That script has not been run yet.
+On the real free plan, after the owner creates the account: create the D1 database, put its ID in `wrangler.jsonc`, apply `schema.sql`, run `npx wrangler deploy`, then `node real-plan-check.mjs <url>` and read CPU time in the dashboard. Run on 2026-12-10, together with `real-sweep.mjs`; results below.
 
 ## Findings (2026-12-09)
 
@@ -46,3 +46,25 @@ Not proven yet:
 - **The numbers on Cloudflare's own machines.** These are estimates from this PC; Cloudflare's CPU may be slower. The tightest normal case is a 1,000-record page (8 ms worst); pages of 500 (3 ms) leave room.
 - **Whether R2 needs a payment card.** Cloudflare's own docs do not say; a third-party setup guide and a 2025 status incident say a card is asked for when R2 is first enabled. The D1 path works without R2.
 - Whether the 10 ms limit also applies to Durable Objects on the free plan (the hub does almost no work, so this matters only if the log moves into a Durable Object).
+
+## Real free plan (2026-12-10, owner's account, throwaway data, deployment deleted afterwards)
+
+Deployed without R2 (R2 is not enabled on the account: "Please enable R2 through the Cloudflare Dashboard", code 10042). CPU per request read from `wrangler tail` (`cpuTime`, whole milliseconds; tail samples under load, so counts are lower than requests sent), summarised with `analyze-tail.mjs`. `real-plan-check.mjs` and `real-sweep.mjs` both ended with no failed requests; no request was stopped for CPU (every outcome "ok"), and every download was byte-identical.
+
+| Request | Samples | p50 | p99 | Max | Within 5 ms? |
+|---|---|---|---|---|---|
+| Send one message | 1,099 | 2 | 5 | 7 | 99.5% (6 at 6–7 ms) |
+| Append 100 / 150 / 200 KB record | 3 / 2 / 4 (+9 import parts) | 4 / 4 / 6 | | 6 / 4 / 12 | no for 200 KB |
+| Log page, 1,000 records (includes import parts) | 3 | 2 | | 25 | **no** |
+| Log page, 100 / 200 / 500 records | 4 / 3 / 2 | 1 / 1 / 16 | | 16 / 15 / 16 | **no** (a page holding import parts) |
+| Log page bounded to 64 / 128 / 256 / 512 KB | 12 / 8 / 7 / 5 | 1 | | 1 / 3 / 3 / 5 | yes |
+| Attachment chunk upload 128 / 256 / 512 / 1024 KB | 1 / 1 / 2 / 3 | | | 1 / 2 / 3 / 7 | yes up to 512 KB |
+| Attachment chunk download 128 / 256 / 512 / 1024 KB (one chunk per request) | 1 / 3 / 2 / 3 | | | 0 / 3 / 5 / 4 | yes up to 1 MB |
+| Whole 3 MB file in one request (3 chunks) | 2 | 24 | | 24 | **no** |
+| Live-update hub (Durable Object) | 617 | 0 | | 1 | yes |
+
+Live update over the real internet: 462 ms from the start of the send. A send took about 0.5 s end to end from Brazil (p50 wall time 542 ms; D1 has no South American location).
+
+Changes made to the prototype for these numbers: `/api/log` takes `maxBytes` (a page stops at that many bytes, always at least one record); `GET /api/att/:hash/:idx` returns one chunk.
+
+Recommended settings for SC-22b: log pages bounded to 256 KB (max 3 ms); attachment chunks of 256 KB, one per request (max 3 ms); import and restore parts of at most 100 KB. A single message at the 256 KB cap would take an estimated 8–12 ms (not measured; extrapolated from 200 KB): within the 10 ms limit at most, but above the 5 ms aim (owner to decide whether to lower the cap to 100 KB). Ordinary sends sit at 2 ms with rare 6–7 ms spikes that do not depend on size.
