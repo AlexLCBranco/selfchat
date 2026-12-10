@@ -449,6 +449,11 @@ The owner chose to retire `selfchat-home.vercel.app` without the 4 pictures of m
 
 Reason: everything else on it was already in the cloud, matched message by message.
 
+## 2026-12-10 — Open from the device copy first; versioned files from the device cache (v3.4.1)
+
+- The app draws this device's copy of the log at once and reads the cloud in the background; a cloud log that does not continue the copy still replaces everything with the blocking screen. Reason: opening waited for three round trips to D1 (eastern North America) from Brazil.
+- The service worker answers app files named with a version (`app.js?v=56`) from its cache without asking the server; the page itself is always asked first. Reason: every open re-fetched every file through the session check. **Every change to a cached file must change its `?v=` name** (already the convention), or devices keep the old file.
+
 ## 2026-12-10 — The phone: device copy, send queue, share, ticks (SC-22d, v3.4.0)
 
 - **Each device keeps its own copy** in IndexedDB (`device-store.js`, database `selfchat-device-v1`): the log records it has already read and verified, and files it has already checked against their SHA-256. The app opens from it at once (only newer records are read from the cloud) and, with no connection, shows it read-only. It is never a source of truth and is never uploaded. The cloud must still continue exactly what the device has seen (`/api/head` plus the chain); otherwise the blocking error hides everything. Signing out deletes this copy. Reason: offline reading (spec item 6), and a phone should not download 2 MB of log on every open.

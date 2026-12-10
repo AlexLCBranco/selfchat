@@ -69,9 +69,11 @@
   }
 
   // Reads records after `seq`, checking that they continue the chain from (seq, hash).
-  async function readLog({ seq = 0, hash = GENESIS_HASH } = {}) {
+  // With `until` (the head the cloud just reported) it stops there instead of asking for one more,
+  // empty page: one round trip fewer for every update.
+  async function readLog({ seq = 0, hash = GENESIS_HASH, until = Infinity } = {}) {
     const records = [];
-    for (;;) {
+    while (seq < until) {
       const response = await request(`/api/log?after=${seq}`, { raw: true });
       const text = await response.text();
       if (!text) break;

@@ -42,6 +42,15 @@ test("the share menu's post is answered by the service worker, never cached", ()
   assert.equal(core.isAppShellRequest({ method: "POST", url: `${origin}/share-target` }, origin), false);
 });
 
+test("only files named with their version come from the device cache first; pages and data never do", () => {
+  const origin = "https://selfchat.example";
+  assert.equal(core.isVersionedAsset({ method: "GET", mode: "no-cors", url: `${origin}/app.js?v=56` }, origin), true);
+  assert.equal(core.isVersionedAsset({ method: "GET", mode: "no-cors", url: `${origin}/app.js` }, origin), false);
+  assert.equal(core.isVersionedAsset({ method: "GET", mode: "navigate", url: `${origin}/?v=1` }, origin), false);
+  assert.equal(core.isVersionedAsset({ method: "GET", mode: "cors", url: `${origin}/api/log?v=1` }, origin), false);
+  assert.equal(core.isVersionedAsset({ method: "GET", mode: "cors", url: "https://other.example/app.js?v=1" }, origin), false);
+});
+
 test("offline navigation falls back to the cached app shell", () => {
   const navigation = { mode: "navigate", url: "https://selfchat.example/chat" };
   const asset = { mode: "cors", url: "https://selfchat.example/app.js" };

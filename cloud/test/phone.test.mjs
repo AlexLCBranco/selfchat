@@ -87,7 +87,16 @@ async function readyForOffline(page) {
     await appReady(page);
   }
   await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
-  await page.waitForFunction(async () => (await SelfChatDevice.loadRecords()).length > 0);
+  await until(page, async () => (await SelfChatDevice.loadRecords()).length > 0);
+}
+
+// Playwright's waitForFunction treats a promise as already true, so async conditions poll here.
+async function until(page, condition, arg, timeout = 15000) {
+  for (const deadline = Date.now() + timeout; ;) {
+    if (await page.evaluate(condition, arg).catch(() => false)) return;
+    if (Date.now() > deadline) throw new Error(`Timed out waiting for: ${condition}`);
+    await new Promise(resolve => setTimeout(resolve, 100));
+  }
 }
 
 async function records() {
@@ -258,7 +267,8 @@ test("opens ready to type: the last chat with the composer focused; the app is i
   await page.click('[data-chat-open-id="phone-chat"]');
   await page.reload();
   await appReady(page);
-  assert.equal(await page.evaluate(() => state.activeChatId), "phone-chat");
+  // If the new chat was not yet in this device's copy, the app opens it as soon as the cloud has answered.
+  await page.waitForFunction(() => state.activeChatId === "phone-chat", null, { timeout: 15000 });
   assert.equal(await page.evaluate(() => document.activeElement?.id), "messageInput");
   assert.equal(await page.getAttribute("#messageInput", "enterkeyhint"), "send");
   assert.equal(await page.isVisible("#messageInput"), true, "the composer is on screen at phone width");
@@ -294,5 +304,41 @@ test("the phone layout fits: nothing wider than the screen, the composer above t
     await page.click("#backToChatsButton");
     await page.screenshot({ path: path.join(shots, "phone-chats.png") });
   }
+  await context.close();
+});
+
+test("with a slow cloud (1 s per request) a sent message shows at once and a reopened app shows its chats without waiting for the cloud", async () => {
+  const { context, page } = await signedInPhone({ serviceWorkers: "block" });
+  await page.fill("#messageInput", "warm up");
+  await page.press("#messageInput", "Enter");
+  await page.waitForSelector("#messageList .delivery-status.stored");
+  await until(page, async () => (await SelfChatDevice.loadRecords()).length >= (await (await fetch("/api/head")).json()).seq);
+  await page.route("**/api/**", async route => { await new Promise(resolve => setTimeout(resolve, 1000)); await route.continue().catch(() => {}); });
+
+  const sendMs = await page.evaluate(() => new Promise(resolve => {
+    const box = document.querySelector("#messageInput");
+    box.value = "slow cloud send";
+    box.dispatchEvent(new Event("input", { bubbles: true }));
+    const start = performance.now();
+    const seen = new MutationObserver(() => {
+      if ([...document.querySelectorAll("#messageList .message-text")].some(node => node.textContent === "slow cloud send")) { seen.disconnect(); resolve(performance.now() - start); }
+    });
+    seen.observe(document.querySelector("#messageList"), { childList: true, subtree: true });
+    box.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+  }));
+  await page.waitForFunction(() => document.querySelectorAll("#messageList .delivery-status.pending").length === 0, null, { timeout: 30000 });
+  await until(page, async () => (await SelfChatDevice.loadRecords()).some(record => JSON.stringify(record.ops).includes("slow cloud send")));
+
+  const start = Date.now();
+  await page.reload({ waitUntil: "commit" });
+  const shown = () => page.evaluate(() => [...document.querySelectorAll("#messageList .message-text")].some(node => node.textContent === "slow cloud send") && document.querySelector("#storageScreen").hidden).catch(() => false);
+  while (!await shown()) {
+    if (Date.now() - start > 30000) throw new Error("the reopened app never showed the message");
+    await new Promise(resolve => setTimeout(resolve, 50));
+  }
+  const openMs = Date.now() - start;
+  console.log(`slow cloud: message shown ${Math.round(sendMs)} ms after Enter; chats shown ${openMs} ms after reopening`);
+  assert.ok(sendMs < 200, `sent message took ${Math.round(sendMs)} ms to show`);
+  assert.ok(openMs < 1500, `reopened app took ${openMs} ms to show its chats (each cloud request takes 1 s)`);
   await context.close();
 });

@@ -23,6 +23,18 @@
     return request?.mode === "navigate" ? "./" : request;
   }
 
+  // A file named with its version (app.js?v=56) never changes: it can come from this device's
+  // cache without asking the server. The page itself always asks first, so a new version (new
+  // ?v= names) and a signed-out device are seen at once.
+  function isVersionedAsset(request, origin) {
+    try {
+      const url = new URL(request.url);
+      return request.method === "GET" && request.mode !== "navigate" && isAppShellRequest(request, origin) && url.searchParams.has("v");
+    } catch (_) {
+      return false;
+    }
+  }
+
   // SC-26: the phone's share menu posts here (manifest share_target).
   function isShareTarget(request, origin) {
     try {
@@ -33,5 +45,5 @@
     }
   }
 
-  return { isAppShellRequest, shouldCacheResponse, fallbackRequest, isShareTarget };
+  return { isAppShellRequest, shouldCacheResponse, fallbackRequest, isShareTarget, isVersionedAsset };
 });

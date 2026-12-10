@@ -187,6 +187,8 @@ test("a device that saw more records than the cloud now returns refuses to show 
   });
   await page.reload();
   await page.waitForSelector("#storageScreen:has-text('returned less than this device saw')");
-  assert.equal(await page.locator("[data-chat-open-id]").count(), 0, "no chats are shown");
+  // SC-22d: the app may draw this device's copy first; the blocking screen then hides all of it.
+  assert.equal(await page.locator("[data-chat-open-id]:visible").count(), 0, "no chats are shown");
+  assert.equal(await page.locator("#app").isHidden(), true);
   await context.close();
 });

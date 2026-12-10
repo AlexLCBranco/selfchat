@@ -326,7 +326,7 @@ async function syncWithCloud() {
     showStorageScreen({ title: "The cloud returned less than this device saw", message: `${error.message} Nothing has been changed and nothing will be shown until this is understood. The PC copy and the second backup keep everything they already have.`, retry: true });
     throw Object.assign(error, { code: "SHORTER" });
   }
-  if (head.seq > serverSeq) (await cloudCall(cloud => cloud.readLog({ seq: serverSeq, hash: serverHash }))).records.forEach(acceptRecord);
+  if (head.seq > serverSeq) (await cloudCall(cloud => cloud.readLog({ seq: serverSeq, hash: serverHash, until: head.seq }))).records.forEach(acceptRecord);
   if (seenAtStart && (serverSeq < seenAtStart.seq || cloudRecords[seenAtStart.seq - 1]?.hash !== seenAtStart.hash)) {
     showStorageScreen({ title: "The cloud returned less than this device saw", message: `This device last saw ${seenAtStart.seq} log records; the cloud now has ${serverSeq}${serverSeq >= seenAtStart.seq ? " and they differ" : ""}. Nothing has been changed and nothing will be shown until this is understood. The PC copy and the second backup keep everything they already have.`, retry: true });
     throw Object.assign(new Error("shorter"), { code: "SHORTER" });
@@ -562,16 +562,12 @@ async function loadFromCloud() {
     connectEvents();
     hideStorageScreen();
     renderDataStatus();
-    try {
-      await syncWithCloud();
-    } catch (error) {
-      if (error.code === "SHORTER") return false;
-      if (error.code === "INTEGRITY") {
-        showStorageScreen({ title: "The cloud log does not continue this one", message: `${error.message} Nothing has been changed. Reload to read it again; if this stays, your PC copy and second backup still hold everything up to now.`, retry: true });
-        return false;
-      }
-      if (error.code === "UNREACHABLE") showToast("Offline — showing the copy on this device. New messages wait here and send when the connection returns.", 8000);
-    }
+    // The chats show at once from this device's copy; the cloud is read in the background. If it
+    // does not continue what this device saw, the blocking screen replaces everything.
+    void syncWithCloud().catch(error => {
+      if (error.code === "INTEGRITY") showStorageScreen({ title: "The cloud log does not continue this one", message: `${error.message} Nothing has been changed. Reload to read it again; if this stays, your PC copy and second backup still hold everything up to now.`, retry: true });
+      else if (error.code === "UNREACHABLE") showToast("Offline — showing the copy on this device. New messages wait here and send when the connection returns.", 8000);
+    });
     void refreshServerStatus().then(() => {
       const warnings = backupAgeWarnings();
       if (warnings.length) showToast(warnings.join(" "), 10000);
@@ -657,13 +653,14 @@ let recordCacheBatch = [];
 let recordCacheTimer = null;
 function cacheRecords(records) {
   recordCacheBatch.push(...records);
-  if (recordCacheTimer) return;
-  recordCacheTimer = setTimeout(() => {
-    recordCacheTimer = null;
-    const batch = recordCacheBatch;
-    recordCacheBatch = [];
-    void SelfChatDevice.saveRecords(batch).catch(() => {});
-  }, 150);
+  if (!recordCacheTimer) recordCacheTimer = setTimeout(flushRecordCache, 150);
+}
+function flushRecordCache() {
+  clearTimeout(recordCacheTimer);
+  recordCacheTimer = null;
+  const batch = recordCacheBatch;
+  recordCacheBatch = [];
+  if (batch.length) void SelfChatDevice.saveRecords(batch).catch(() => {});
 }
 
 // Files: this device's checked copy first, then the cloud (checked against the SHA-256 there).
@@ -880,7 +877,7 @@ function renderDataStatus() {
     elements.integrityStatus.textContent = `Integrity check: passed · ${serverSeq} log record${serverSeq === 1 ? "" : "s"}`;
     elements.messageCountStatus.textContent = `Messages: ${messageCount.toLocaleString()}`;
     elements.backupStatus.textContent = `PC copy: ${synced("pc-copy")} · Second backup: ${synced("github-backup")}`;
-    const offline = !serverReachable || deviceCopy;
+    const offline = !serverReachable;
     const cloudWarnings = [
       ...(offline ? ["No connection to the SelfChat cloud: you are reading the copy on this device. New messages wait here (clock) and send by themselves when the connection returns; other changes need a connection."] : []),
       ...(pendingSends.size ? [`${pendingSends.size} message${pendingSends.size === 1 ? "" : "s"} waiting on this device to be stored.`] : []),
@@ -890,7 +887,7 @@ function renderDataStatus() {
     elements.dataStatusWarning.hidden = !cloudWarnings.length;
     const localStatus = document.querySelector(".local-status");
     localStatus.classList.toggle("offline", offline);
-    localStatus.lastChild.textContent = offline ? "Offline · messages wait on this device" : "Saved in the cloud";
+    localStatus.lastChild.textContent = offline ? "Offline · messages wait on this device" : deviceCopy ? "Checking the cloud…" : "Saved in the cloud";
     return;
   }
   elements.dataFolderStatus.textContent = `Data folder: ${status.dataDir}`;
@@ -4329,6 +4326,7 @@ document.addEventListener("keydown", event => {
 });
 window.addEventListener("hashchange", () => openLinkedMessageFromLocation());
 window.addEventListener("pagehide", () => {
+  if (CLOUD_MODE) flushRecordCache();
   flushDraftsOnExit();
   eventSource?.close();
   liveConnection?.close();
