@@ -380,3 +380,15 @@ The owner wants SelfChat on his phone, away from home with the PC off, free, wit
 This will replace "messages stay on this PC", "no accounts or cloud" and "desktop-first". They remain in force until the switch-over batch (SC-22c), which needs the owner's approval at that moment. Two-writer sync (I-1) stays rejected.
 
 Reason: a phone away from a switched-off PC cannot reach data that exists only on that PC. Reaching the PC remotely (Tailscale) was rejected because the PC is usually off; full offline editing on the phone was rejected because two writers merging is the complexity the app had when it lost messages.
+
+## 2026-12-09 — SC-22a design changes accepted, with conditions (SC-22, not built)
+
+SC-22a found that two things do not fit 10 ms CPU per request on the Cloudflare free plan: one record over ~300 KB (the owner's 1.7 MB import record) and attachments stored as D1 BLOBs. The owner accepted both changes with conditions:
+
+- **No record over 256 KB.** A message refused for size stays in the composer with a clear error; it is never dropped.
+- **Imports and restores over 256 KB go in parts, all or nothing:** staged, invisible until one final commit record, resumable after a cut connection, and tested with the connection cut in the middle.
+- **Migration is verified message by message and attachment by attachment,** because the cloud log will not be byte-identical to the PC log.
+- **Attachments are stored in D1 as base64 text** in 1 MB chunks, behind one storage interface so moving between D1 and R2 later is a copy job. The app warns when storage is half full.
+- **Headroom:** aim for 5 ms CPU per request on the real free plan; if a log page is above that, the page size goes down.
+
+Reason: these keep the owner's requirements (free, no loss) on the free plan's CPU limit without giving up all-or-nothing changes or verified migration.
