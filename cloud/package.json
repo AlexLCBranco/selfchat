@@ -1,0 +1,17 @@
+{
+  "name": "selfchat-cloud",
+  "private": true,
+  "type": "module",
+  "description": "SC-22b: SelfChat cloud server (Cloudflare Workers + D1 + one Durable Object). Tested locally with throwaway data only; not deployed.",
+  "scripts": {
+    "test": "node --test --test-timeout=600000 --test-concurrency=1 test/*.test.mjs",
+    "hash-password": "node hash-password.mjs"
+  },
+  "devDependencies": {
+    "wrangler": "4.172.1"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true,
+    "workerd@1.20261207.1": true
+  }
+}

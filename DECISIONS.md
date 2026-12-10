@@ -392,3 +392,19 @@ SC-22a found that two things do not fit 10 ms CPU per request on the Cloudflare 
 - **Headroom:** aim for 5 ms CPU per request on the real free plan; if a log page is above that, the page size goes down. Measured 2026-12-10: log pages bounded to 256 KB of data and attachment chunks of 256 KB, one per request, stay at 3 ms or less.
 
 Reason: these keep the owner's requirements (free, no loss) on the free plan's CPU limit without giving up all-or-nothing changes or verified migration.
+
+## 2026-12-10 — Attachments in D1 only; new messages show at once with a clock (SC-22, owner decisions)
+
+- **Attachments are stored in D1 only for now,** as base64 text in chunks (256 KB per chunk, one chunk per request, the SC-22a setting). R2 is not used, and checking whether R2 asks for a payment card is dropped. All attachment access goes through one storage interface (put, get, verify, list, usage), so a later move to R2 is a copy job with no change elsewhere.
+- **A new message is shown at once with a clock and gets its tick when the server confirms it stored it,** on the desktop as well as the phone. If the tab is closed while any message still shows the clock, the browser warns first. This replaces, from the switch-over (SC-22c) on, the v3.0.0 rule that the text stays in the composer until the server acknowledges it (2026-11-24 entry). "Sent means stored" is unchanged: only the tick means stored. A send the server refuses (for example over 100 KB) is not shown as sent: the message goes back to the composer with the error.
+
+Reason: R2 is not enabled on the owner's account and D1 already fits the free plan's limits for the owner's attachments. A send from Brazil takes about 0.5 s to confirm (D1 has no South American location), which is too slow for the fast type-Enter-see loop if the message waits for the server.
+
+## 2026-12-10 — Cloud server shape (SC-22b, built and tested locally, not deployed)
+
+- **Lives in `cloud/`,** its own package (wrangler), separate from the local app. The request handler (`cloud/src/app.js`) has no Cloudflare-only imports, so it is also tested in Node with faults injected. Reason: a crash half-way through a write and a daily cap cannot be produced on demand in the real runtime.
+- **Login:** one password, stored only as a PBKDF2 hash in the Worker secret `OWNER_PASSWORD_HASH`; no password set means no login at all. Sessions are random tokens in an HttpOnly, Secure cookie, stored as SHA-256 in D1, valid 180 days after last use, and tied to the password hash so a new password signs every device out. 10 wrong passwords per 15 minutes lock the login for the account (signed-in devices keep working). PBKDF2 uses 5,000 iterations because 10,000 already took ~4 ms CPU; the lockout, not the iteration count, is what stops guessing. Changes need the `x-selfchat` header and a same-site Origin, as on the PC.
+- **Staged changes** are log records like any other: `{ op: "staged", stage, part, ops }` per part (no effect on its own) and one `{ op: "stageCommit", stage, parts, partSeqs }` that applies the listed parts at once. Reason: a commit that copied 1.7 MB in one request would break the CPU limit, while parts in the log keep everything in the one checksum chain. The PC (`store-core.js`) must learn this rule before it replays a cloud log (SC-22c).
+- **Every write is one D1 transaction** (the log row and its index rows), `seq` is the primary key (no fork), and a change ID from the device makes retries idempotent; the same ID with different content is refused.
+
+Reason: these meet the spec (sent means stored, no fork, no duplicate, all-or-nothing big changes, nothing served without a login) within the free plan's 10 ms CPU per request.

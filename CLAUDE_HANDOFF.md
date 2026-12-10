@@ -18,6 +18,15 @@ Implementation-continuity record. Keep the states **Implemented**, **Tested**, *
 - **Real free plan (2026-12-10):** the owner signed wrangler in (OAuth). Deployed with throwaway data and without R2 (not enabled, code 10042); ran `real-plan-check.mjs` and `real-sweep.mjs` (no failed requests); real CPU read from `wrangler tail` with `analyze-tail.mjs`. Results and recommended settings are in the README. Then deleted the Worker (URL 404, API code 10007) and the D1 database (`d1 list` shows none). Side effect: wrangler registered the account's workers.dev subdomain as `selfchat-sc22a-prototype` on first deploy; it remains (Workers > Settings in the dashboard to change it).
 - Test-harness notes: local D1 enforces the 100 KB SQL statement limit; on Windows, killing `wrangler dev` leaves `workerd` running unless the process tree is killed (`taskkill /T`).
 
+## SC-22b cloud server, storage and login (2026-12-10, app unchanged at v3.2.0)
+
+- **Owner decisions recorded first** (`DECISIONS.md`, spec): attachments in D1 only, R2 unused, R2 card check dropped; new messages show at once with a clock and get a tick when stored, desktop and phone, with a warning when a tab closes while a clock is showing (built in SC-22c/SC-22d, not here).
+- **Implemented:** `cloud/` (own `package.json`, wrangler 4.172.1): `src/app.js` (routes, single write path `appendRecord`), `src/auth.js` (login, sessions, lockout), `src/storage.js` (attachment interface, D1 implementation), `src/ops.js` (validation via `store-core.js`; staged-change replay), `src/chain.js`, `src/pages.js` (dark sign-in page), `src/index.js` (entry + `LiveHub` Durable Object), `migrations/0001_init.sql`, `hash-password.mjs`. Settings from SC-22a: 100 KB records/parts, 256 KB log pages, 256 KB chunks one per request.
+- **Tested:** `cd cloud; npm test` 30/30 (22 in-process over a Node-SQLite D1 stand-in with fault injection; 8 end-to-end in local workerd, including killing it mid-save: all confirmed sends survived, chain verified, retries stored each once). Root `npm test` 104/104 and the `node --check` list, unchanged app. `npm audit` in `cloud/`: 0 vulnerabilities. No `workerd` left running.
+- **Not deployed;** no Cloudflare resources were created; no real data was read. Steps for a real deploy are in `cloud/README.md` and need the owner's approval (SC-22c).
+- **Not measured:** CPU of login, reference checks and stage commits on Cloudflare's machines (PBKDF2 at 5,000 iterations ~2 ms on this PC).
+- **Next (SC-22c, owner's go needed):** serve the app from the Worker (gated by the session); teach `store-core.js` the `staged`/`stageCommit` ops; switch the app's client to the cloud API with clock-then-tick and the close-tab warning; PC copy, second backup, migration verified message by message, switch-over with the owner's approval.
+
 ## SC-24 responsive layout (v3.1.0, 2026-12-07)
 
 - **Implemented:** `styles.css` (fluid columns, breakpoints at 999px for split view, 699px for one pane, 479px for small extras), `index.html` (`#backToChatsButton`), `app.js` (`showConversationPane` / `showChatListPane`; the `chat-list-open` class on `.app` only matters under 700px).
