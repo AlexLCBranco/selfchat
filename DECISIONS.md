@@ -372,3 +372,11 @@ Reason: the owner uses SelfChat in a normal Chrome tab, where Chrome keeps Ctrl+
 The layout has no minimum width. From 700px it is two panes with a fluid sidebar; below 700px it shows one pane at a time (chat list, or conversation with a back arrow), and the conversation is the default pane. Split view needs 1000px and collapses to the one conversation below that without forgetting the chosen chat. This is for narrow desktop windows; the product stays desktop-first and this is not the mobile experience (SC-22).
 
 Reason: the owner keeps SelfChat in a Chrome tab beside other windows, and the 860px floor cut off the composer in narrow windows.
+
+## 2026-12-09 — SelfChat goes to the phone through a cloud source of truth (SC-22, planned, not built)
+
+The owner wants SelfChat on his phone, away from home with the PC off, free, with full functionality, and without ever losing a message or image. Decided: a cloud server on Cloudflare's free plan becomes the only writer (same append-only, checksum-chained log; verified attachment files), behind a login; the PC keeps a verified full copy and its dated backups; the phone can send while offline through a send-only queue; there is no permanent delete. Full spec in `FEATURE_BACKLOG.md` ("SC-22 spec").
+
+This will replace "messages stay on this PC", "no accounts or cloud" and "desktop-first". They remain in force until the switch-over batch (SC-22c), which needs the owner's approval at that moment. Two-writer sync (I-1) stays rejected.
+
+Reason: a phone away from a switched-off PC cannot reach data that exists only on that PC. Reaching the PC remotely (Tailscale) was rejected because the PC is usually off; full offline editing on the phone was rejected because two writers merging is the complexity the app had when it lost messages.

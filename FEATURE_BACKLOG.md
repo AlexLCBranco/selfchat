@@ -14,12 +14,67 @@ IDs are SC-1, SC-2, ... (never reused or renumbered). Status: Candidate → Appr
 
 | ID | Feature | Notes |
 |---|---|---|
-| SC-22 | Installable mobile experience with offline functionality | Out of scope for the storage rebuild; with disk storage on the PC this needs a new design before work starts. |
+| SC-22 | SelfChat on the phone: cloud source of truth, offline send | Redesigned and approved 2026-12-09. Full spec below ("SC-22 spec"). Built in four batches, SC-22a to SC-22d. |
 
 ## Candidate
 
 | ID | Feature | Notes |
 |---|---|---|
+| SC-26 | Share to SelfChat from the phone's share menu | Suggested by Claude 2026-12-09, not approved. Share a link, text, photo or screenshot from any phone app straight into a chosen chat. Likely Android-only (web share target); verify before building. Depends on SC-22. |
+| SC-27 | Safety ticks on each message | Suggested by Claude 2026-12-09, not approved. Clock = only on this device; one tick = stored in the cloud; two ticks = also in a backup outside the cloud (PC copy or second backup). Depends on SC-22. |
+| SC-28 | Phone opens ready to type | Suggested by Claude 2026-12-09, not approved. Opening from the home screen lands in the last chat with the keyboard up, so capture is open, type, send. Depends on SC-22. |
+
+## SC-22 spec — SelfChat on the phone (approved 2026-12-09)
+
+**Owner's requirements, all non-negotiable:** works on the phone; away from home and far from the PC (assume the PC is off); free; full functionality; no message and no image may ever be lost.
+
+**What this replaces.** The earlier SC-22 line ("installable mobile experience with offline functionality"). It also replaces three invariants in `AGENTS.md` ("messages stay on this PC", "no accounts or cloud", "desktop-first"). Those stay true until switch-over (SC-22c); update `AGENTS.md`, `README.md` and `DECISIONS.md` in that batch, not before. Cross-device sync with two writers (I-1) stays an idea and is not part of this.
+
+### Design
+
+1. **One writer, in the cloud.** A cloud server is the only writer. It keeps the same append-only, checksum-chained log the PC has today, and hash-named, verified attachment files. PC and phone open the same web address.
+2. **Host: Cloudflare free plan** (Workers for the server, D1 for the log, R2 for attachments). Limits read from Cloudflare's docs on 2026-12-09: 100,000 requests/day; 10 ms CPU per request; D1 500 MB per database, 100,000 rows written/day, 5 million rows read/day, 7-day point-in-time recovery, 2 MB max row; R2 10 GB; 100 MB max upload. Over a daily cap, queries fail until 00:00 UTC; nothing is deleted. Re-check these limits at build time.
+3. **Login.** The address is public, so nothing is served without a login. One owner, no sign-up. Must exist before any real message is uploaded.
+4. **"Sent" means stored.** A message shows as sent only after the server confirms it stored that exact message. On failure the text stays in the box with a visible error.
+5. **Offline send (the "clock").** With no connection the phone still accepts new messages and attachments: they show at once with a clock, wait in a queue on the device, and send by themselves when the connection returns; the clock becomes a tick. Each queued message has an ID made on the device so a retry can never create a duplicate, and it keeps the time it was typed. The device drops a queued message only after the server confirms it. Offline is send-only: editing, deleting, moving and pinning need a connection.
+6. **Offline reading.** The phone keeps a read-only copy of recent chats for reading with no connection. It is never a source of truth and is never uploaded.
+7. **PC copy.** `Start SelfChat.cmd` stays. While it runs, the PC pulls the whole log and every attachment into `Documents\SelfChat Data`, verifies them, and keeps the dated, never-overwritten backups as today. The PC copy only grows: if the cloud ever returns a log that is shorter or different from what the PC has, the PC keeps its copy and shows a warning. With no internet the desktop app is read-only from this copy.
+8. **Backup age warning.** The app shows when the PC copy last synced and warns when it is old.
+9. **Second backup outside Cloudflare,** automatic, so phone-only messages are not held by one provider. Destination not chosen yet; decide with the owner in SC-22c.
+10. **No permanent delete.** Deleting hides a message and puts it in Trash; the original line stays in the log and can always be restored. There is no empty-Trash or erase action; if the current source has one, remove it. Deleting a message never removes its attachment file.
+11. **Guards.** The server has no operation that overwrites or shrinks the log. If a load ever yields fewer messages than before with no matching deletes by the owner, stop and show a blocking error. Unreadable data shows a blocking error, never empty chats (already true in v3).
+12. **Live updates** between devices: instant if the free plan allows it, otherwise a refresh every few seconds. Find out in SC-22a.
+13. **Installable on the phone** from the home screen (the address is HTTPS).
+14. **Retire the hosted Vercel site** (`selfchat-home.vercel.app`) at switch-over.
+
+### Batches
+
+**Batch:** SC-22a — Feasibility prototype. No real data. Prove on the free plan: appending to the checksum chain, loading and searching a log the size of the owner's, and attachment upload/download all fit in 10 ms CPU per request; whether R2 needs a payment card; how live updates can work. **Stop gate:** if anything does not fit, stop and report; choose another host before any further work.
+
+**Batch:** SC-22b — Cloud server, storage and login, with the durability tests, against test data only. Nothing changes for the owner.
+
+**Batch:** SC-22c — Migration, PC copy, second backup, switch-over. Copy the owner's data up; compare every message and every attachment by count and checksum; list every message that points to an attachment and confirm the file exists (report any that are missing today, before switching). The current `Documents\SelfChat Data` folder is left untouched as the way back. **Needs the owner's explicit approval at the moment of switching.**
+
+**Batch:** SC-22d — Phone: offline send, offline reading, install, phone-width polish (layout already works to 360px since SC-24).
+
+### Tests (automated; manual only where automation is impossible)
+
+Crash in the middle of a save; connection lost in the middle of a send; the same message sent twice; queued messages surviving an app restart; attempts to shrink or overwrite the log; cloud returning a shorter log to the PC; migration counts and checksums; restore from Trash; a daily cap being hit. One manual check: the owner opens it on his real phone.
+
+### What the owner does
+
+Create the Cloudflare account; set the login; approve the switch-over; one check on the real phone.
+
+### Not covered (the owner knows)
+
+- A message still showing the clock is lost if the phone clears its browser data before it sends.
+- On an iPhone the queue may only send when SelfChat is next opened (unverified).
+- Messages are readable on Cloudflare's servers; no end-to-end encryption, because a lost key would lose every message.
+- If Cloudflare changes or ends the free plan, the app is down until it is moved; data is safe in the PC copy and the second backup.
+
+### Facts recorded 2026-12-09
+
+`log.jsonl` is 1.66 MB; the attachments folder has under 300 files, about 10 MB (rough tally, largest 366 KB). The owner says he has 2,000+ messages and that about a fifth involve images.
 
 ## Product evaluation guardrails
 
