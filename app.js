@@ -128,6 +128,13 @@ let viewerLoadToken = 0;
 const tabId = uid();
 let messageSearchIndex = 0;
 let drawnSearch = null; // what the open chat's list was drawn with: { chatId, query, activeMatchId }
+// The open chat draws only its newest messages and adds older ones as the list scrolls up (SC-36):
+// drawing all of a 2,300-message chat made every key, send and scroll lay out ~40,000 elements.
+const MESSAGE_PAGE = 120;
+const OLDER_MESSAGE_PAGE = 40; // small pages while scrolling up, so each lays out within a frame or two
+const MESSAGE_TARGET_MARGIN = 20;
+let messageWindow = null; // { chatId, size, total }: the newest size of the chat's total messages are drawn
+let olderCheckQueued = false;
 let focusedMessageId = null;
 let recoveryPreviewSnapshot = null;
 let confirmationResolver = null;
@@ -1092,8 +1099,14 @@ function switchChatByOffset(offset) {
   if (next) selectChat(next.id);
 }
 
+// Each message's time is read once per sort, not twice per comparison: comparing new Date objects
+// made this ~20 ms for a 2,300-message chat, and it runs several times per send (SC-36).
 function messagesFor(chatId = state.activeChatId) {
-  return state.messages.filter(message => message.chatId === chatId).sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt));
+  return state.messages
+    .filter(message => message.chatId === chatId)
+    .map(message => ({ message, time: Date.parse(message.createdAt) }))
+    .sort((a, b) => a.time - b.time)
+    .map(item => item.message);
 }
 
 function allStickers() {
@@ -1648,12 +1661,13 @@ function renderMessages({ scroll = "bottom" } = {}) {
   const renderToken = ++imageRenderToken;
   const query = elements.messageSearchInput.value.trim().toLocaleLowerCase();
   const allMessages = messagesFor();
-  const visibleMessages = allMessages;
   const filters = currentMessageSearchFilters();
   const searchActive = Boolean(query || filters.type !== "all" || filters.tag || filters.dateFrom || filters.dateTo);
   const matchIds = searchActive ? allMessages.filter(messageMatchesCurrentSearch).map(message => message.id) : [];
   if (messageSearchIndex >= matchIds.length) messageSearchIndex = Math.max(0, matchIds.length - 1);
   const activeMatchId = matchIds[messageSearchIndex];
+  const visibleMessages = allMessages.slice(messageWindowStart(allMessages, scroll, activeMatchId || focusedMessageId));
+  messageWindow = { chatId: state.activeChatId, size: visibleMessages.length, total: allMessages.length };
   const hasTimeline = allMessages.length > 0 || activeSections().length > 0;
   elements.emptyState.hidden = hasTimeline;
   elements.messageList.hidden = !hasTimeline;
@@ -1668,6 +1682,9 @@ function renderMessages({ scroll = "bottom" } = {}) {
   refreshDayDividers();
 
   const stickToBottom = scroll === "bottom" && !query && !activeMatchId && !focusedMessageId;
+  // At once as well as after the frame: the new, shorter list would otherwise sit scrolled to the
+  // top for a frame, and that scroll would draw a page of older messages nobody asked for.
+  if (stickToBottom) scrollToBottom();
   hydrateImages(renderToken, activeMatchId || focusedMessageId, elements.messageList, stickToBottom);
   hydrateFileAttachments(renderToken);
   if (activeMatchId) requestAnimationFrame(() => scrollMessageIntoView(activeMatchId));
@@ -1679,7 +1696,73 @@ function renderMessages({ scroll = "bottom" } = {}) {
   else if (savedAnchor) requestAnimationFrame(() => restoreScrollAnchor(savedAnchor));
 }
 
+// Index of the first message to draw: the newest page; a redraw that keeps its place keeps every
+// message already drawn; a message the list must show (search match, jump target) and the few
+// before it are always included.
+function messageWindowStart(allMessages, scroll, targetId) {
+  let start = Math.max(0, allMessages.length - MESSAGE_PAGE);
+  if (scroll !== "bottom" && messageWindow?.chatId === state.activeChatId) start = Math.min(start, Math.max(0, allMessages.length - messageWindow.size));
+  const targetIndex = targetId ? allMessages.findIndex(message => message.id === targetId) : -1;
+  if (targetIndex >= 0) start = Math.min(start, Math.max(0, targetIndex - MESSAGE_TARGET_MARGIN));
+  return start;
+}
+
+// The drawn part of the open chat runs from its first drawn message to the newest one.
+function syncMessageWindow() {
+  if (globalViewOpen) return;
+  const all = messagesFor();
+  const firstId = elements.messageList.querySelector("[data-message-id]")?.dataset.messageId;
+  const index = firstId ? all.findIndex(message => message.id === firstId) : -1;
+  messageWindow = { chatId: state.activeChatId, size: index >= 0 ? all.length - index : 0, total: all.length };
+  // Everything drawn was removed while older messages remain: draw the newest page again.
+  if (index < 0 && all.length) renderMessages({ scroll: "bottom" });
+}
+
+function messageWindowFirstIndex(all = messagesFor()) {
+  if (!messageWindow || messageWindow.chatId !== state.activeChatId) return 0;
+  return Math.max(0, all.length - messageWindow.size);
+}
+
+// Draws older messages above the drawn ones (down to toIndex, or one more page), keeping the
+// messages on screen where they are. Returns whether anything was added.
+function loadOlderMessages(toIndex = null) {
+  if (globalViewOpen || !drawnSearch || drawnSearch.chatId !== state.activeChatId) return false;
+  const all = messagesFor();
+  const start = messageWindowFirstIndex(all);
+  if (start <= 0) return false;
+  const from = Math.max(0, Math.min(start - OLDER_MESSAGE_PAGE, toIndex ?? Infinity));
+  const anchor = captureScrollAnchor();
+  const html = all.slice(from, start).map(message => messageArticleHtml(message, drawnSearch.query, drawnSearch.activeMatchId)).join("");
+  const first = elements.messageList.querySelector("[data-message-id]");
+  if (first) first.insertAdjacentHTML("beforebegin", html);
+  else elements.messageList.insertAdjacentHTML("afterbegin", html);
+  messageWindow = { chatId: state.activeChatId, size: all.length - from, total: all.length };
+  refreshDayDividers(first);
+  restoreScrollAnchor({ ...anchor, wasAtBottom: false });
+  hydrateImages(imageRenderToken);
+  hydrateFileAttachments(imageRenderToken);
+  return true;
+}
+
+function ensureMessageDrawn(messageId) {
+  if (globalViewOpen || !messageId || elements.messageList.querySelector(`[data-message-id="${CSS.escape(messageId)}"]`)) return;
+  const index = messagesFor().findIndex(message => message.id === messageId);
+  if (index >= 0) loadOlderMessages(Math.max(0, index - MESSAGE_TARGET_MARGIN));
+}
+
+// Checked at most once a frame, and only while older messages are left to draw: reading the
+// scroll position on every scroll event forced a layout each time.
+function loadOlderMessagesNearTop() {
+  if (olderCheckQueued || globalViewOpen || messageWindow?.chatId !== state.activeChatId || messageWindow.size >= messageWindow.total) return;
+  olderCheckQueued = true;
+  requestAnimationFrame(() => {
+    olderCheckQueued = false;
+    if (elements.messageStage.scrollTop < elements.messageStage.clientHeight * 2) loadOlderMessages();
+  });
+}
+
 function scrollMessageIntoView(messageId, behavior = "smooth") {
+  ensureMessageDrawn(messageId);
   elements.messageList.querySelector(`[data-message-id="${CSS.escape(messageId)}"]`)?.scrollIntoView({ block: "center", behavior });
 }
 
@@ -1703,6 +1786,7 @@ function refreshMessageSearch() {
   const matchIds = searchActive ? allMessages.filter(messageMatchesCurrentSearch).map(message => message.id) : [];
   if (messageSearchIndex >= matchIds.length) messageSearchIndex = Math.max(0, matchIds.length - 1);
   const activeMatchId = matchIds[messageSearchIndex];
+  ensureMessageDrawn(activeMatchId);
   const redraw = new Set([drawn.activeMatchId, activeMatchId]);
   if (query !== drawn.query) {
     allMessages.forEach(message => {
@@ -1809,8 +1893,17 @@ function sectionDividerHtml(section, readOnly = false) {
 }
 
 // Places the date separators and the section dividers between the message elements already in the list.
-function refreshDayDividers() {
-  elements.messageList.querySelectorAll(".day-divider, .section-divider").forEach(divider => divider.remove());
+// With upTo (an article), only the dividers above and at that article are placed again: older
+// messages were just drawn above it and everything below it is unchanged (SC-36: placing every
+// divider again made the whole list lay out once more on each page of older messages).
+function refreshDayDividers(upTo = null) {
+  if (upTo) {
+    for (let node = elements.messageList.firstElementChild; node && node !== upTo;) {
+      const next = node.nextElementSibling;
+      if (node.matches(".day-divider, .section-divider")) node.remove();
+      node = next;
+    }
+  } else elements.messageList.querySelectorAll(".day-divider, .section-divider").forEach(divider => divider.remove());
   const sections = activeSections();
   let nextSection = 0;
   let previousDate = "";
@@ -1821,7 +1914,15 @@ function refreshDayDividers() {
     return `<div class="day-divider">${escapeHtml(date)}</div>`;
   };
   const byId = new Map(state.messages.map(item => [item.id, item]));
-  [...elements.messageList.querySelectorAll("[data-message-id]")].forEach(article => {
+  const allArticles = [...elements.messageList.querySelectorAll("[data-message-id]")];
+  const articles = upTo ? allArticles.slice(0, allArticles.indexOf(upTo) + 1) : allArticles;
+  // Older messages not drawn yet: their dividers come with them.
+  const firstDrawn = articles.length && messageWindowFirstIndex() > 0 ? byId.get(articles[0].dataset.messageId) : null;
+  if (firstDrawn) {
+    const firstTime = Date.parse(firstDrawn.createdAt);
+    while (nextSection < sections.length && Date.parse(sections[nextSection].at) < firstTime) nextSection += 1;
+  }
+  articles.forEach(article => {
     const message = byId.get(article.dataset.messageId);
     if (!message) return;
     const time = Date.parse(message.createdAt);
@@ -1832,6 +1933,7 @@ function refreshDayDividers() {
     }
     article.insertAdjacentHTML("beforebegin", html + dayHtml(message.createdAt));
   });
+  if (upTo) return;
   let tail = "";
   while (nextSection < sections.length) {
     tail += dayHtml(sections[nextSection].at) + sectionDividerHtml(sections[nextSection]);
@@ -1909,10 +2011,15 @@ function openSectionDialog(sectionId) {
 function insertMessageElement(message, { scroll = false } = {}) {
   if (message.chatId !== state.activeChatId || elements.messageList.querySelector(`[data-message-id="${CSS.escape(message.id)}"]`)) return;
   const ordered = messagesFor();
-  const next = ordered[ordered.findIndex(item => item.id === message.id) + 1];
+  const index = ordered.findIndex(item => item.id === message.id);
+  // Older than everything drawn: it shows when the older messages are drawn.
+  const firstId = elements.messageList.querySelector("[data-message-id]")?.dataset.messageId;
+  if (firstId && index < ordered.findIndex(item => item.id === firstId)) return syncMessageWindow();
+  const next = ordered[index + 1];
   const nextArticle = next && elements.messageList.querySelector(`[data-message-id="${CSS.escape(next.id)}"]`);
   if (nextArticle) nextArticle.insertAdjacentHTML("beforebegin", messageArticleHtml(message));
   else elements.messageList.insertAdjacentHTML("beforeend", messageArticleHtml(message));
+  syncMessageWindow();
   refreshDayDividers();
   updateMessageListVisibility();
   const article = elements.messageList.querySelector(`[data-message-id="${CSS.escape(message.id)}"]`);
@@ -1923,6 +2030,8 @@ function insertMessageElement(message, { scroll = false } = {}) {
 
 function removeMessageElements(messageIds) {
   messageIds.forEach(id => elements.messageList.querySelector(`[data-message-id="${CSS.escape(id)}"]`)?.remove());
+  if (!elements.messageList.querySelector("[data-message-id]") && messagesFor().length) return syncMessageWindow();
+  syncMessageWindow();
   refreshDayDividers();
   updateMessageListVisibility();
 }
@@ -2131,6 +2240,7 @@ function finishMarqueeSelection(pointerId, cancelled = false) {
   updateSelectionUi();
 }
 
+elements.messageStage.addEventListener("scroll", loadOlderMessagesNearTop, { passive: true });
 elements.messageStage.addEventListener("pointerdown", event => {
   if (event.button !== 0 || event.pointerType === "touch" || document.querySelector("dialog[open]") || appBlocked) return;
   if (event.target.closest("[data-message-id], .day-divider, .section-divider, button, a, input, textarea, select")) return;

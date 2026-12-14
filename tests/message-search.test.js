@@ -52,13 +52,19 @@ test("message search in a long chat redraws only matching bubbles, highlights, n
   await page.waitForSelector("#storageScreen", { state: "hidden" });
   await page.click(`[data-chat-open-id] .chat-row-name:text-is("NBA")`);
   await page.waitForSelector("#activeChatName:text-is(\"NBA\")");
+  // Only the newest page is drawn (SC-36).
+  assert.equal(await page.locator("#messageList [data-message-id]").count(), 120);
+
+  await page.click("#messageSearchButton");
+  await page.fill("#messageSearchInput", "lebron");
+  await page.waitForSelector("#searchResultCount:text-is(\"1 of 4\")");
+  // The first match is the oldest one, so everything from it down is drawn now.
   assert.equal(await page.locator("#messageList [data-message-id]").count(), 2000);
   const dividers = await page.locator("#messageList .day-divider").count();
 
   // Mark a bubble that never matches; a full redraw would replace it.
   await page.evaluate(() => { document.querySelector('[data-message-id="m-100"]').dataset.keep = "1"; });
-
-  await page.click("#messageSearchButton");
+  await page.fill("#messageSearchInput", "lebron no");
   await page.fill("#messageSearchInput", "lebron");
   await page.waitForSelector("#searchResultCount:text-is(\"1 of 4\")");
   assert.equal(await page.locator("#messageList mark.highlight").count(), 4);
