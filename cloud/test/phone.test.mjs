@@ -267,6 +267,66 @@ test("SC-30: a batch divider sent with no connection waits with a clock, numbers
   assert.deepEqual(errors, []);
 });
 
+test("SC-31: a project chip set on the phone is stored on the message, kept offline and after reopening, and copied with the batch", async () => {
+  const context = await browser.newContext({ ...PHONE });
+  await context.addInitScript(() => {
+    window.__copied = [];
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async text => { window.__copied.push(text); }, readText: async () => "", write: async () => {} } });
+  });
+  const page = await context.newPage();
+  watch(page);
+  await page.goto(BASE);
+  if (await page.locator("#password").count()) {
+    await page.fill("#password", PASSWORD);
+    await page.press("#password", "Enter");
+  }
+  await appReady(page);
+  await page.click("#dividerButton");
+  await page.waitForFunction(() => [...document.querySelectorAll("#messageList .batch-divider")].at(-1)?.querySelector(".delivery-status.seen"), null, { timeout: 30000 });
+  for (const text of ["chip item a", "chip item b"]) {
+    await page.fill("#messageInput", text);
+    await page.press("#messageInput", "Enter");
+  }
+  await page.waitForFunction(() => document.querySelectorAll("#messageList .delivery-status.pending").length === 0, null, { timeout: 30000 });
+  const a = await messageIdOf(page, "chip item a");
+  const b = await messageIdOf(page, "chip item b");
+  const chipOf = id => `#messageList [data-message-id="${id}"] > [data-project-chip]`;
+  const copy = async () => {
+    await page.locator("#messageList .batch-divider").last().locator("[data-batch-copy]").click();
+    return page.evaluate(() => window.__copied.at(-1));
+  };
+
+  // One tap on the chip (shown without hover on a touch screen), one tap on the project.
+  assert.equal(await page.$eval(chipOf(a), chip => getComputedStyle(chip).opacity !== "0"), true, "the empty chip is visible on a phone");
+  await page.tap(chipOf(a));
+  await page.tap('#projectPicker [data-project-choice="Gauntlet"]');
+  await page.waitForSelector(`${chipOf(a)}.set:text-is("Gauntlet")`);
+  for (const deadline = Date.now() + 10000; ;) {
+    const stored = (await records()).flatMap(record => record.ops).filter(op => op.op === "put" && op.store === "messages" && op.value.id === a).at(-1);
+    if (stored?.value.project === "Gauntlet") break;
+    if (Date.now() > deadline) throw new Error("the project was not stored on the message");
+    await new Promise(resolve => setTimeout(resolve, 200));
+  }
+  assert.equal(await copy(), "1. [Gauntlet] chip item a\n2. chip item b");
+
+  // Offline and reopened: the chip comes from this device's copy and is still copied.
+  await readyForOffline(page);
+  await until(page, async () => (await SelfChatDevice.loadRecords()).some(record => record.ops.some(op => op.op === "put" && op.value?.project === "Gauntlet")));
+  await context.setOffline(true);
+  await page.reload();
+  await appReady(page);
+  await page.waitForSelector(`${chipOf(a)}.set:text-is("Gauntlet")`);
+  assert.equal(await copy(), "1. [Gauntlet] chip item a\n2. chip item b");
+  // Offline is send-only: a chip cannot be set until the connection returns, and does not pretend it was.
+  await page.tap(chipOf(b));
+  await page.tap('#projectPicker [data-project-choice="FootyKit"]');
+  await page.waitForFunction(() => /could not be saved/.test(document.querySelector("#toast")?.textContent || ""));
+  assert.equal(await page.locator(`${chipOf(b)}.set`).count(), 0);
+  await context.setOffline(false);
+  await context.close();
+  assert.deepEqual(errors, []);
+});
+
 test("ticks (SC-29): a yellow clock until stored, then the yellow double seen tick, on text and pictures; no other tick", async () => {
   const YELLOW = "rgb(255, 213, 79)";
   const { context, page } = await signedInPhone({ serviceWorkers: "block" });

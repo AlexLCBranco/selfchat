@@ -13,7 +13,7 @@
   <link rel="icon" href="icon.svg?v=3" type="image/svg+xml">
   <link rel="apple-touch-icon" href="apple-touch-icon.png?v=1">
   <link rel="manifest" href="manifest.webmanifest" crossorigin="use-credentials">
-  <link rel="stylesheet" href="styles.css?v=49">
+  <link rel="stylesheet" href="styles.css?v=50">
 </head>
 <body>
   <div class="app" id="app" inert>
@@ -47,7 +47,7 @@
       </div>
       <div class="sidebar-foot">
         <span class="local-status"><span class="status-dot" aria-hidden="true"></span>Saved on this PC</span>
-        <span class="app-version" title="SelfChat version">v3.6.0</span>
+        <span class="app-version" title="SelfChat version">v3.7.0</span>
       </div>
     </aside>
 
@@ -340,6 +340,19 @@
     </form>
   </dialog>
 
+  <dialog id="projectsDialog">
+    <form class="dialog-card compact" id="projectsForm">
+      <div class="dialog-label">BACKLOG PROJECTS</div>
+      <h2>Project chips</h2>
+      <label for="projectsInput">One project per line</label>
+      <textarea id="projectsInput" rows="10" maxlength="1500" spellcheck="false"></textarea>
+      <p class="dialog-copy">These are the chips offered on numbered batch items; the one used last comes first. The list is kept on this device. Chips already on messages never change.</p>
+      <div class="dialog-actions"><button class="button secondary" id="resetProjectsButton" type="button">Default list</button><button class="button secondary" id="cancelProjectsButton" type="button">Cancel</button><button class="button primary" type="submit">Save list</button></div>
+    </form>
+  </dialog>
+
+  <div class="project-picker" id="projectPicker" role="menu" aria-label="Project" hidden></div>
+
   <dialog id="shortcutsDialog">
     <div class="dialog-card compact">
       <div class="dialog-label">KEYBOARD</div>
@@ -372,6 +385,7 @@
       <input id="importInput" type="file" accept="application/json" hidden>
       <button class="option-row" id="openTrashButton" type="button"><span>Trash</span><b id="trashCount">0</b></button>
       <button class="option-row" id="shortcutsButton" type="button"><span>Keyboard shortcuts</span><b>?</b></button>
+      <button class="option-row" id="projectsButton" type="button"><span>Backlog projects</span><b>→</b></button>
       <button class="option-row" id="signOutButton" type="button" hidden><span>Sign out of this device</span><b>→</b></button>
       <div class="install-section">
         <div class="dialog-label">APP &amp; OFFLINE</div>
@@ -529,6 +543,7 @@
     <button type="button" data-action="duplicate">Duplicate message</button>
     <button type="button" data-action="edit">Edit</button>
     <button type="button" data-action="to-divider" hidden>Turn into divider</button>
+    <button type="button" data-action="project" hidden>Set project</button>
     <button type="button" data-action="section">Add section above</button>
     <button type="button" data-action="select">Select</button>
     <button type="button" data-action="move">Move</button>
@@ -544,7 +559,7 @@
   <script src="store-core.js?v=2"></script>
   <script src="cloud-client.js?v=2"></script>
   <script src="device-store.js?v=1"></script>
-  <script src="app-core.js?v=17"></script>
-  <script src="app.js?v=60"></script>
+  <script src="app-core.js?v=18"></script>
+  <script src="app.js?v=61"></script>
 </body>
 </html>

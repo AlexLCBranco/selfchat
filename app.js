@@ -1618,8 +1618,82 @@ function messageArticleHtml(message, query = "", activeMatchId = null, readOnly 
     </button>`}
     ${replyQuoteHtml(message)}${title}<div class="message-content">${content}</div>${tags}
     ${long ? `<button class="message-collapse-button" type="button" data-toggle-message-collapse>${expanded ? "Show less" : "Read more"}</button>` : ""}
-    <span class="message-meta">${messageMetaHtml(message)}</span>
+    ${projectChipHtml(message, readOnly)}<span class="message-meta">${messageMetaHtml(message)}</span>
   </article>`;
+}
+
+// SC-31: the project chip. On a numbered batch item it is a button (an empty one reads
+// "+ Project" and shows on hover); refreshBatchNumbers decides whether it shows.
+const PROJECTS_KEY = "selfchat-projects-v1";
+function projectChipHtml(message, readOnly) {
+  const project = SelfChatAppCore.normalizeProjectName(message.project);
+  if (readOnly) return project ? `<span class="project-chip set">${escapeHtml(project)}</span>` : "";
+  return `<button class="project-chip${project ? " set" : ""}" type="button" data-project-chip aria-haspopup="menu" aria-label="${project ? `Project: ${escapeHtml(project)}. Change project` : "Set project"}" title="${project ? "Change or clear the project" : "Set a project for this item"}"${project ? "" : " hidden"}>${project ? escapeHtml(project) : "+ Project"}</button>`;
+}
+
+function projectList() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(PROJECTS_KEY) || "null");
+    if (Array.isArray(saved) && saved.length) return SelfChatAppCore.parseProjectList(saved.join("\n"));
+  } catch (_) {}
+  return [...SelfChatAppCore.DEFAULT_PROJECTS];
+}
+
+let projectPickerMessageId = null;
+function openProjectPicker(messageId, anchor) {
+  const message = state.messages.find(item => item.id === messageId);
+  if (!message || !anchor) return;
+  closeContextMenu();
+  const picker = $("#projectPicker");
+  const current = SelfChatAppCore.normalizeProjectName(message.project);
+  const choices = SelfChatAppCore.projectChoices(projectList(), state.messages);
+  picker.innerHTML = choices.map(project => `<button type="button" role="menuitemradio" aria-checked="${project === current}" class="project-choice${project === current ? " current" : ""}" data-project-choice="${escapeHtml(project)}">${escapeHtml(project)}</button>`).join("")
+    + (current ? `<button type="button" role="menuitem" class="project-choice clear" data-project-choice="">No project</button>` : "")
+    + `<button type="button" role="menuitem" class="project-choice edit" data-project-edit>Edit list…</button>`;
+  projectPickerMessageId = messageId;
+  anchor.setAttribute("aria-expanded", "true");
+  picker.hidden = false;
+  const rect = anchor.getBoundingClientRect();
+  const width = Math.min(picker.offsetWidth, window.innerWidth - 12);
+  picker.style.left = `${Math.max(6, Math.min(rect.left, window.innerWidth - width - 6))}px`;
+  const below = rect.bottom + 6;
+  picker.style.top = `${below + picker.offsetHeight > window.innerHeight - 6 ? Math.max(6, rect.top - picker.offsetHeight - 6) : below}px`;
+  (picker.querySelector(".project-choice.current") || picker.querySelector(".project-choice"))?.focus();
+}
+
+function closeProjectPicker({ restoreFocus = false } = {}) {
+  const picker = $("#projectPicker");
+  if (picker.hidden) return;
+  picker.hidden = true;
+  const messageId = projectPickerMessageId;
+  projectPickerMessageId = null;
+  elements.messageList.querySelectorAll('[data-project-chip][aria-expanded="true"]').forEach(chip => chip.removeAttribute("aria-expanded"));
+  if (restoreFocus && messageId) elements.messageList.querySelector(`[data-message-id="${CSS.escape(messageId)}"] > [data-project-chip]`)?.focus();
+}
+
+async function chooseProject(messageId, project) {
+  closeProjectPicker();
+  const message = state.messages.find(item => item.id === messageId);
+  if (!message) return;
+  const before = structuredClone(message);
+  if (!SelfChatAppCore.setMessageProject(message, project, new Date().toISOString())) return;
+  message.updatedAt = new Date().toISOString();
+  try {
+    await saveState();
+    renderMessages({ scroll: "preserve" });
+    showToast(message.project ? `Project: ${message.project}` : "Project cleared");
+  } catch (_) {
+    Object.keys(message).forEach(key => delete message[key]);
+    Object.assign(message, before);
+    renderMessages({ scroll: "preserve" });
+    showToast("Project could not be saved", 5000);
+  }
+}
+
+function openProjectsDialog() {
+  $("#projectsInput").value = projectList().join("\n");
+  $("#projectsDialog").showModal();
+  $("#projectsInput").focus();
 }
 
 function captureScrollAnchor() {
@@ -1947,6 +2021,11 @@ function refreshBatchNumbers() {
     const info = numbers.get(article.dataset.messageId);
     setText(article.querySelector(":scope > .batch-number"), info ? String(info.item) : "");
     setText(article.querySelector(".batch-img"), info?.img ? `img ${info.img}` : "");
+    const chip = article.querySelector(":scope > [data-project-chip]");
+    if (chip) {
+      const show = Boolean(info) || chip.classList.contains("set");
+      if (chip.hidden === show) chip.hidden = !show;
+    }
     const batch = batches.get(article.dataset.messageId);
     if (!batch) return;
     const items = `${batch.items} item${batch.items === 1 ? "" : "s"}`;
@@ -4244,6 +4323,10 @@ function openMessageContextMenu(messageElement, x, y) {
     if (divider) elements.contextMenu.querySelector(`[data-action="${name}"]`).hidden = true;
   });
   elements.contextMenu.querySelector('[data-action="to-divider"]').hidden = globalViewOpen || !SelfChatAppCore.looksLikeDashDivider(selectedMessage);
+  const projectAction = elements.contextMenu.querySelector('[data-action="project"]');
+  projectAction.hidden = globalViewOpen || divider || !selectedMessage
+    || !(selectedMessage.project || SelfChatAppCore.batchNumbers(messagesFor()).numbers.has(selectedMessage.id));
+  projectAction.textContent = selectedMessage?.project ? "Change project" : "Set project";
   elements.contextMenu.style.top = `${Math.max(6, Math.min(y, window.innerHeight - 465))}px`;
   elements.contextMenu.hidden = false;
   elements.contextMenu.querySelector("button:not([hidden])")?.focus();
@@ -4301,6 +4384,15 @@ elements.messageList.addEventListener("click", async event => {
   if (suppressMessageClick) {
     event.preventDefault();
     event.stopPropagation();
+    return;
+  }
+  const projectChip = event.target.closest("[data-project-chip]");
+  if (projectChip) {
+    event.preventDefault();
+    event.stopPropagation();
+    const messageId = projectChip.closest("[data-message-id]").dataset.messageId;
+    if (projectPickerMessageId === messageId) closeProjectPicker();
+    else openProjectPicker(messageId, projectChip);
     return;
   }
   const batchButton = event.target.closest("[data-batch-copy], [data-batch-pictures]");
@@ -4454,6 +4546,49 @@ elements.imageViewerDialog.addEventListener("close", () => {
 });
 document.addEventListener("click", event => {
   if (!event.target.closest("#messageContextMenu, #chatContextMenu")) closeContextMenu();
+  if (!event.target.closest("#projectPicker, [data-project-chip], #messageContextMenu")) closeProjectPicker();
+});
+$("#projectPicker").addEventListener("click", async event => {
+  const button = event.target.closest("button");
+  if (!button) return;
+  const messageId = projectPickerMessageId;
+  if (button.hasAttribute("data-project-edit")) {
+    closeProjectPicker();
+    openProjectsDialog();
+    return;
+  }
+  if (messageId && button.hasAttribute("data-project-choice")) await chooseProject(messageId, button.dataset.projectChoice);
+});
+$("#projectPicker").addEventListener("keydown", event => {
+  const buttons = [...$("#projectPicker").querySelectorAll("button")];
+  const index = buttons.indexOf(document.activeElement);
+  if (event.key === "Escape") {
+    event.preventDefault();
+    event.stopPropagation();
+    closeProjectPicker({ restoreFocus: true });
+  } else if (["ArrowRight", "ArrowDown", "ArrowLeft", "ArrowUp"].includes(event.key)) {
+    event.preventDefault();
+    const step = ["ArrowRight", "ArrowDown"].includes(event.key) ? 1 : -1;
+    buttons[(index + step + buttons.length) % buttons.length]?.focus();
+  } else if (event.key === "Tab") {
+    closeProjectPicker();
+  }
+});
+window.addEventListener("resize", () => closeProjectPicker());
+elements.messageStage?.addEventListener("scroll", () => closeProjectPicker(), { passive: true });
+$("#projectsButton").addEventListener("click", () => {
+  elements.settingsDialog.close();
+  openProjectsDialog();
+});
+$("#cancelProjectsButton").addEventListener("click", () => $("#projectsDialog").close());
+$("#resetProjectsButton").addEventListener("click", () => { $("#projectsInput").value = SelfChatAppCore.DEFAULT_PROJECTS.join("\n"); });
+$("#projectsForm").addEventListener("submit", event => {
+  event.preventDefault();
+  const list = SelfChatAppCore.parseProjectList($("#projectsInput").value);
+  if (list.join("\n") === SelfChatAppCore.DEFAULT_PROJECTS.join("\n")) localStorage.removeItem(PROJECTS_KEY);
+  else localStorage.setItem(PROJECTS_KEY, JSON.stringify(list));
+  $("#projectsDialog").close();
+  showToast(`Project list saved · ${list.length} project${list.length === 1 ? "" : "s"}`);
 });
 elements.chatContextMenu.addEventListener("click", event => {
   const action = event.target.dataset.chatAction;
@@ -4487,6 +4622,15 @@ elements.contextMenu.addEventListener("click", async event => {
     closeContextMenu();
     // The dash text stays on the message; only its type changes.
     if (SelfChatAppCore.looksLikeDashDivider(message)) await updateMessageMetadata(message.id, { type: "divider" }, "Turned into a divider");
+  }
+  if (action === "project") {
+    closeContextMenu();
+    const chip = elements.messageList.querySelector(`[data-message-id="${CSS.escape(message.id)}"] > [data-project-chip]`);
+    if (chip) {
+      chip.hidden = false;
+      openProjectPicker(message.id, chip);
+    }
+    return;
   }
   if (action === "edit") {
     if (message.type === "sticker" || message.type === "divider") return;

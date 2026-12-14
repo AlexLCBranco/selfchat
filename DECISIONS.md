@@ -477,3 +477,9 @@ Reason: the owner approved SC-29 (2026-12-10: "either a yellow clock or the yell
 Replaces, for batch dividers only, the SC-18 rule "Dividers are not messages". A batch divider is a message with `type: "divider"` (no text needed; one turned from a typed dash line keeps its text): it is sent like a message (clock, then the seen tick; queued offline), deleted to Trash and restored like one, and moved with a chat like one. Search and message copy skip it; the sidebar preview and Trash call it "Batch divider". Item and picture numbers are worked out from the chat's order every time it is drawn, never stored. SC-18 section dividers stay as they are (chat-record sections, no numbers).
 
 Reason: the owner chose "A message (Recommended)" on 2026-12-14 after a mockup: it works offline and is deleted or moved like everything else, with no second kind of record to sync.
+
+## 2026-12-14 — Project chips live on the message; the project list on the device (SC-31, v3.7.0)
+
+A batch item's project is two optional fields on its message record, `project` (the name) and `projectAt` (when it was set; the latest one is "the last used", offered first). Setting, changing or clearing it is an ordinary message change (needs a connection, like every edit). The editable project list (Settings → Backlog projects) is kept in each device's `localStorage` (`selfchat-projects-v1`), not in the cloud log; the row of choices also includes every project already used on a message, so a project added on one device still shows on the others once used.
+
+Reason: a synced list would need a new `meta` setting key, which every older reader of the log refuses (the PC copy running since sign-in, open tabs on older versions would stop at a "log does not verify" screen). Extra fields on a message are accepted by every version. The owner can ask for a synced list later; it needs that compatibility step first.

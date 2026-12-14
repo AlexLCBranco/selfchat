@@ -1,10 +1,12 @@
 # SelfChat
 
-SelfChat v3.6.0 is a private message stream organized into multiple chats containing only you, at <https://selfchat.alexlcb.workers.dev> (signed in with your password).
+SelfChat v3.7.0 is a private message stream organized into multiple chats containing only you, at <https://selfchat.alexlcb.workers.dev> (signed in with your password).
 
 It supports fast text entry, a derived chronological All Messages view with per-chat visibility controls, chat-specific notes, a two-chat desktop split view, pinned and manually ordered chats, titled/tagged/duplicated messages, direct message links, named section dividers with one-click copy of everything below a divider, starred and permanently pinned messages, collapsible long messages, fenced code blocks with copy controls, media/link/file galleries, type and date-filtered search, keyboard chat switching, custom chat avatars, replies with quoted context, images, stickers, generic file attachments, File Explorer-style message selection and drag-to-move, recoverable Trash, daily recovery points, dated automatic backups, and backup import/export. It has no recipients, other users, AI replies or analytics.
 
 Settings → Keyboard shortcuts (or `?` when you are not typing) lists every shortcut.
+
+Backlog batches (SC-30, SC-31): the divider button next to Send starts a batch; every message after it is numbered. Tap an item's chip to give it a project (Settings → Backlog projects edits the list on that device). "Copy batch" copies the numbered list, each line starting with its project: "3. [Gauntlet] ...".
 
 The layout follows the window: two panes when wide, one pane with a back arrow under 700px, and split view from 1000px.
 

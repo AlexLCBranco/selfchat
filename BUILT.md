@@ -4,6 +4,8 @@ Shipped work only, newest first. Planned work is in `FEATURE_BACKLOG.md`, never 
 Entries before 2026-11-24 were backfilled from the old status table in `FEATURE_BACKLOG.md`.
 
 ## 2026-12-14
+- SC-31 — A project chip on each backlog item (v3.7.0)
+  Every numbered item of a batch has a small chip: tap it, tap a project (BetTracker, BacklogKit, FootyKit, CalendarKit, Gauntlet, StatMuse Builder, SelfChat, RotationKit, other), done; the one used last is offered first, "No project" clears it, the message menu has "Set project" too. "Copy batch" starts the line with it: "3. [Gauntlet] ..."; no chip, no prefix. Settings → Backlog projects edits the list (kept on that device). The chip is stored on the message, so it shows on every device, after reload and offline.
 - SC-30 — Batch dividers that number what comes after them (v3.6.0)
   A divider button next to Send puts a line across the chat. Every message after it shows its item number (1, 2, 3, ...), every picture its own "img 1", "img 2", ..., restarting at the next divider; a reply to an item of the same batch shares its number; pictures sent together are one item. "Copy batch" on the divider copies the numbered list ready to paste into Claude chat ("2. caption (img 1) follow-up"), "Save pictures" downloads them as img 1, img 2, .... Numbers are worked out from the order, so deleting or moving renumbers. The divider is a message: works offline, deletes to Trash. Old typed dash lines turn into a divider from their menu. Also fixed: a restored oldest message of a short chat did not show until reload (from v3.4.3).
 - SC-29 — Ticks: a yellow clock or a yellow seen tick (v3.5.0)

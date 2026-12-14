@@ -645,6 +645,21 @@ dialog:has(.chat-notes-card) { width: min(650px, calc(100% - 40px)); }
 .batch-number[hidden], .batch-img[hidden] { display: none; }
 .image-message:has(> .batch-number:not([hidden])) { overflow: visible; }
 .batch-break { display: none; }
+/* SC-31: one project chip per batch item; an empty one ("+ Project") shows on hover, always on touch screens. */
+.project-chip { display: block; width: fit-content; max-width: min(240px, calc(100% - 64px)); margin: 5px 64px 1px 0; padding: 0 8px; overflow: hidden; border: 1px solid rgba(255,213,79,.5); border-radius: 999px; color: #ffd54f; background: rgba(255,213,79,.1); font-family: inherit; font-size: 11px; font-weight: 600; line-height: 17px; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+span.project-chip { cursor: default; }
+.project-chip:not(.set) { border-style: dashed; border-color: rgba(230,245,241,.3); color: rgba(230,245,241,.65); background: transparent; font-weight: 500; opacity: 0; }
+.message:hover .project-chip:not(.set), .project-chip:not(.set):focus-visible, .project-chip[aria-expanded="true"] { opacity: 1; }
+.project-chip:hover, .project-chip:focus-visible { outline: 0; filter: brightness(1.15); }
+.project-chip[hidden] { display: none; }
+@media (hover: none) { .project-chip:not(.set) { opacity: .75; } }
+.project-picker { position: fixed; z-index: 21; display: flex; flex-wrap: wrap; gap: 6px; width: max-content; max-width: min(380px, calc(100vw - 12px)); padding: 8px; border: 1px solid var(--border); border-radius: 10px; background: #233138; box-shadow: 0 8px 30px rgba(0,0,0,.45); }
+.project-picker[hidden] { display: none; }
+.project-choice { padding: 5px 11px; border: 1px solid #3b4a54; border-radius: 999px; color: #e9edef; background: transparent; font: inherit; font-size: 12px; cursor: pointer; }
+.project-choice:hover, .project-choice:focus-visible { outline: 0; background: rgba(255,255,255,.08); }
+.project-choice.current { border-color: #ffd54f; color: #ffd54f; background: rgba(255,213,79,.14); }
+.project-choice.clear, .project-choice.edit { border-style: dashed; color: #8696a0; }
+#projectsInput { width: 100%; min-height: 180px; resize: vertical; }
 @media (max-width: 600px) {
   /* Phone: the line, summary and tick on one row; the buttons centred under it. */
   .message.batch-divider { flex-wrap: wrap; justify-content: center; row-gap: 6px; gap: 8px; }

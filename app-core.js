@@ -414,9 +414,76 @@
       const text = String(message.type ? labelForMessage(message) : message.text || "").trim();
       if (text) entry.parts.push({ text });
     });
-    return [...items.entries()].map(([item, entry]) => `${item}. ${entry.parts.map(part => part.imgs
-      ? [part.caption, `(${part.imgs.join(", ")})`].filter(Boolean).join(" ")
-      : part.text).join(" ")}`.trimEnd()).join("\n");
+    // SC-31: the item's project chips (each message of the item may carry one) start the line.
+    const projects = new Map();
+    batch.itemIds.forEach(id => {
+      const project = normalizeProjectName(byId.get(id)?.project);
+      if (!project) return;
+      const item = numbers.get(id).item;
+      if (!projects.has(item)) projects.set(item, []);
+      if (!projects.get(item).includes(project)) projects.get(item).push(project);
+    });
+    return [...items.entries()].map(([item, entry]) => `${item}. ${[
+      ...(projects.get(item) || []).map(project => `[${project}]`),
+      ...entry.parts.map(part => part.imgs
+        ? [part.caption, `(${part.imgs.join(", ")})`].filter(Boolean).join(" ")
+        : part.text)
+    ].join(" ")}`.trimEnd()).join("\n");
+  }
+
+  // SC-31: one project chip per message. The list of projects is the owner's (editable in
+  // Settings); the project last set on any message is offered first, then the list, then any
+  // other project already used in these messages (so a project added on another device shows).
+  const DEFAULT_PROJECTS = Object.freeze(["BetTracker", "BacklogKit", "FootyKit", "CalendarKit", "Gauntlet", "StatMuse Builder", "SelfChat", "RotationKit", "other"]);
+  const MAX_PROJECTS = 30;
+  function normalizeProjectName(value) {
+    return String(value || "").replace(/[\[\]]/g, "").replace(/\s+/g, " ").trim().slice(0, 40);
+  }
+  function uniqueProjects(values) {
+    const seen = new Set();
+    const result = [];
+    (values || []).forEach(value => {
+      const name = normalizeProjectName(value);
+      if (!name || seen.has(name.toLowerCase())) return;
+      seen.add(name.toLowerCase());
+      result.push(name);
+    });
+    return result;
+  }
+  // The Settings text: one project per line (commas also separate). Empty means the default list.
+  function parseProjectList(text) {
+    const list = uniqueProjects(String(text || "").split(/[\n,]/)).slice(0, MAX_PROJECTS);
+    return list.length ? list : [...DEFAULT_PROJECTS];
+  }
+  function lastUsedProject(messages) {
+    let last = null;
+    (messages || []).forEach(message => {
+      const project = normalizeProjectName(message?.project);
+      if (!project) return;
+      const at = String(message.projectAt || "");
+      if (!last || at > last.at) last = { project, at };
+    });
+    return last?.project || "";
+  }
+  function projectChoices(list, messages) {
+    const used = (messages || []).filter(message => normalizeProjectName(message?.project))
+      .sort((a, b) => String(b.projectAt || "").localeCompare(String(a.projectAt || "")))
+      .map(message => message.project);
+    return uniqueProjects([lastUsedProject(messages), ...(list && list.length ? list : DEFAULT_PROJECTS), ...used]);
+  }
+  // Sets (or with an empty name clears) a message's project; returns whether anything changed.
+  function setMessageProject(message, project, now) {
+    if (!message) return false;
+    const name = normalizeProjectName(project);
+    if (name === normalizeProjectName(message.project)) return false;
+    if (name) {
+      message.project = name;
+      message.projectAt = now;
+    } else {
+      delete message.project;
+      delete message.projectAt;
+    }
+    return true;
   }
 
   // The batch's pictures in order, each with its number.
@@ -451,5 +518,5 @@
     return { attachments, messages };
   }
 
-  return { isBatchDivider, looksLikeDashDivider, batchNumbers, batchCopyText, batchImages, createTextSendController, sortChatsByPinAndActivity, groupGlobalMessages, reorderChat, moveChatByOffset, setChatPinned, setMessageFlag, messageMatchesFilters, normalizeMessageTags, setChatNote, resolveSplitChatId, duplicateMessage, parseFencedCode, moveMessages, moveMessagesToTrash, undoMessagesToTrash, messagePlainText, copySelectedText, chatSections, normalizeSectionName, addSection, renameSection, removeSection, sectionTimeBefore, buildTimeline, messagesBelowSection, sectionCopyText, resolveReply, createAttachmentBatch };
+  return { isBatchDivider, looksLikeDashDivider, batchNumbers, batchCopyText, batchImages, DEFAULT_PROJECTS, normalizeProjectName, parseProjectList, lastUsedProject, projectChoices, setMessageProject, createTextSendController, sortChatsByPinAndActivity, groupGlobalMessages, reorderChat, moveChatByOffset, setChatPinned, setMessageFlag, messageMatchesFilters, normalizeMessageTags, setChatNote, resolveSplitChatId, duplicateMessage, parseFencedCode, moveMessages, moveMessagesToTrash, undoMessagesToTrash, messagePlainText, copySelectedText, chatSections, normalizeSectionName, addSection, renameSection, removeSection, sectionTimeBefore, buildTimeline, messagesBelowSection, sectionCopyText, resolveReply, createAttachmentBatch };
 });

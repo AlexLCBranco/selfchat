@@ -418,3 +418,27 @@ test("SC-30 batches: pictures sent together are one item, a reply to an older ba
   assert.equal(core.looksLikeDashDivider({ text: "--" }), false);
   assert.equal(core.looksLikeDashDivider({ text: "-- note" }), false);
 });
+
+test("SC-31 project chips: the copied line starts with the item's projects; choices put the last used first", () => {
+  const at = ms => new Date(Date.UTC(2026, 11, 14, 0, 0, 0, ms)).toISOString();
+  const messages = [
+    { id: "d", type: "divider", createdAt: at(0) },
+    { id: "a", text: "one", project: "Gauntlet", projectAt: at(50), createdAt: at(10) },
+    { id: "b", text: "two", createdAt: at(20) },
+    { id: "c", text: "three", project: "FootyKit", projectAt: at(90), createdAt: at(30) },
+    { id: "r", text: "more", replyToId: "c", project: "FootyKit", projectAt: at(60), createdAt: at(40) },
+    { id: "s", text: "again", replyToId: "a", project: "SelfChat", projectAt: at(70), createdAt: at(45) }
+  ];
+  assert.equal(core.batchCopyText(messages, "d"), "1. [Gauntlet] [SelfChat] one again\n2. two\n3. [FootyKit] three more");
+  assert.equal(core.lastUsedProject(messages), "FootyKit");
+  assert.deepEqual(core.projectChoices([], messages), ["FootyKit", "BetTracker", "BacklogKit", "CalendarKit", "Gauntlet", "StatMuse Builder", "SelfChat", "RotationKit", "other"]);
+  assert.deepEqual(core.projectChoices(["Mine"], messages), ["FootyKit", "Mine", "SelfChat", "Gauntlet"]);
+  assert.deepEqual(core.parseProjectList(" A ,b\n\nB\n[c]"), ["A", "b", "c"]);
+  assert.deepEqual(core.parseProjectList("  \n"), [...core.DEFAULT_PROJECTS]);
+  const message = { id: "m", text: "x" };
+  assert.equal(core.setMessageProject(message, "  Gauntlet ", "t1"), true);
+  assert.deepEqual(message, { id: "m", text: "x", project: "Gauntlet", projectAt: "t1" });
+  assert.equal(core.setMessageProject(message, "Gauntlet", "t2"), false, "the same project changes nothing");
+  assert.equal(core.setMessageProject(message, "", "t3"), true);
+  assert.deepEqual(message, { id: "m", text: "x" });
+});
