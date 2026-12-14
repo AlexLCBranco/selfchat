@@ -524,6 +524,75 @@ test("SC-34: Copy batch on the phone marks the batch sent in the cloud log; offl
   assert.deepEqual(errors, []);
 });
 
+test("SC-35: on the phone a key asks before it is saved, also offline and for shared text; Don't save keeps it in the composer and nothing reaches the cloud, Save anyway queues it", async () => {
+  const { fake } = require("./tests/fake-keys.js");
+  const kept = fake.github();
+  const saved = fake.cloudflare();
+  const shared = fake.slack();
+  const { context, page } = await signedInPhone();
+  const dialogOpen = () => page.evaluate(() => document.querySelector("#confirmationDialog").open);
+  const closed = () => page.waitForFunction(() => !document.querySelector("#confirmationDialog").open);
+
+  await page.fill("#messageInput", "Lakers 118-112, LeBron 40");
+  await page.press("#messageInput", "Enter");
+  assert.equal(await page.inputValue("#messageInput"), "", "an ordinary message leaves the composer in the same key press");
+  assert.equal(await dialogOpen(), false);
+  await page.waitForSelector('#messageList .message:has(.message-text:text-is("Lakers 118-112, LeBron 40")) .delivery-status.seen');
+  await readyForOffline(page);
+
+  await context.setOffline(true);
+  await page.fill("#messageInput", `github ${kept}`);
+  await page.tap("#sendButton");
+  await page.waitForSelector("#confirmationDialog[open]");
+  assert.equal(await page.textContent("#confirmationTitle"), "This looks like a password or key");
+  assert.equal(await page.textContent("#confirmActionButton"), "Save anyway");
+  await page.tap("#cancelConfirmationButton");
+  await closed();
+  assert.equal(await page.inputValue("#messageInput"), `github ${kept}`, "Don't save keeps the text");
+  assert.equal(await page.locator("#messageList .delivery-status.pending").count(), 0);
+  assert.equal(await page.evaluate(async () => (await SelfChatDevice.outboxAll()).length), 0, "nothing queued");
+
+  await page.fill("#messageInput", saved);
+  await page.tap("#sendButton");
+  await page.waitForSelector("#confirmationDialog[open]");
+  await page.tap("#confirmActionButton");
+  await page.waitForSelector(`#messageList .message:has(.message-text:text-is("${saved}")) .delivery-status.pending`);
+  assert.equal(await page.inputValue("#messageInput"), "");
+  assert.equal(await page.evaluate(async () => (await SelfChatDevice.outboxAll()).length), 1, "queued offline");
+
+  await context.setOffline(false);
+  await page.waitForFunction(() => document.querySelectorAll("#messageList .delivery-status.pending").length === 0, null, { timeout: 30000 });
+  const id = await messageIdOf(page, saved);
+  assert.equal(putsOf(await records(), id).length, 1, "stored once, unchanged");
+
+  // Shared text (SC-26) lands in the composer; sending it asks.
+  await page.fill("#messageInput", "");
+  await page.waitForTimeout(700);
+  const target = await page.evaluate(async text => {
+    const form = new FormData();
+    form.append("text", text);
+    return (await fetch("/share-target", { method: "POST", body: form })).url;
+  }, `slack bot ${shared}`);
+  await page.goto(target);
+  await appReady(page);
+  await page.waitForSelector("#shareDialog[open]");
+  await page.click('[data-share-chat-id="unsorted"]');
+  await page.waitForFunction(() => !document.querySelector("#shareDialog").open);
+  assert.equal(await page.inputValue("#messageInput"), `slack bot ${shared}`);
+  await page.press("#messageInput", "Enter");
+  await page.waitForSelector("#confirmationDialog[open]");
+  await page.keyboard.press("Escape");
+  await closed();
+  assert.equal(await page.inputValue("#messageInput"), `slack bot ${shared}`, "Escape keeps the shared text");
+
+  await page.waitForTimeout(1000);
+  const log = JSON.stringify(await records());
+  assert.equal(log.includes(kept), false, "the key from Don't save is not in the cloud log, not even as a draft");
+  assert.equal(log.includes(shared), false, "the shared key is not in the cloud log, not even as a draft");
+  await context.close();
+  assert.deepEqual(errors, []);
+});
+
 test("ticks (SC-29): a yellow clock until stored, then the yellow double seen tick, on text and pictures; no other tick", async () => {
   const YELLOW = "rgb(255, 213, 79)";
   const { context, page } = await signedInPhone({ serviceWorkers: "block" });

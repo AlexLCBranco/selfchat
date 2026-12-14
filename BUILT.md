@@ -4,6 +4,8 @@ Shipped work only, newest first. Planned work is in `FEATURE_BACKLOG.md`, never 
 Entries before 2026-11-24 were backfilled from the old status table in `FEATURE_BACKLOG.md`.
 
 ## 2026-12-14
+- SC-35 — A warning before a password or key is saved as a message (v3.11.0)
+  When a message, a picture's or file's caption, or an edit looks like a password or key (GitHub, GitLab, OpenAI/Anthropic, Stripe, AWS, Google, Slack, npm and Hugging Face keys, JWTs, private key blocks, or a long word of letters and digits that keep switching, such as a Cloudflare token), SelfChat asks first: "This looks like a password or key. Save it as a message?" "Don't save" has the focus, so Enter or Escape keep the text in the composer (or the edit box) and nothing is saved; "Save anyway" saves it unchanged. Checked on the device, also offline; shared text asks when it is sent. Ordinary messages, links, hashtags, IDs like BT-88, numbers, file names and code send exactly as before. A draft that looks like a key stays on the device and is not saved to the cloud as a draft.
 - SC-34 — A batch says whether it was sent (v3.10.0)
   Under each batch divider: "Open", or "Sent 14 Dec" once "Copy batch" was used, and "3 new since sent" when items were written after the last copy. One click on "Sent 14 Dec" marks the batch open again; the copy's toast has Undo, which puts back what it said before. With a receipt (SC-33) it is one row: "Sent 14 Dec · 1 new since sent · 22 accounted for". Stored on the divider, so it shows on every device, after reload and offline (marking needs a connection; offline Copy batch still copies and says it was not marked).
 - SC-33 — The receipt comes back: each item shows what it became (v3.9.0)

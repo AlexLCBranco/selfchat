@@ -574,3 +574,89 @@ test("SC-34 sent state: copy stores sentAt on the divider; items written after i
   assert.match(core.sentDayText("2025-03-02T12:00:00Z", new Date(at(9))), /^2 Mar 2025$/);
   assert.equal(core.sentDayText("not a date"), "");
 });
+
+test("SC-35 secret warning: known key shapes and long mixed words ask; ordinary messages never do", () => {
+  const { fake } = require("./fake-keys.js");
+  const asks = [
+    fake.github(), fake.githubFineGrained(), fake.gitlab(), fake.openai(), fake.anthropic(), fake.stripe(),
+    fake.aws(), fake.google(), fake.slack(), fake.npm(), fake.jwt(), fake.cloudflare(), fake.password(),
+    `cloudflare token ${fake.cloudflare()}`,
+    `CLOUDFLARE_API_TOKEN=${fake.cloudflare()}`,
+    `here is the key: "${fake.github()}", keep it safe`,
+    `const client = new Client({ apiKey: "${fake.anthropic()}" });\nawait client.send();`,
+    `${fake.privateKey()}\nb3BlbnNzaC1rZXktdjEAAAAA\n-----END OPENSSH PRIVATE KEY-----`,
+    `aws ${fake.aws()} secret ${fake.cloudflare()}`
+  ];
+  asks.forEach(text => assert.ok(core.needsSecretWarning(text), `should ask: ${text}`));
+  assert.equal(core.findSecrets(fake.github())[0].kind, "github");
+  assert.equal(core.findSecrets(fake.cloudflare())[0].kind, "token");
+  assert.equal(core.findSecrets(`aws ${fake.aws()} secret ${fake.cloudflare()}`).length, 2);
+
+  const never = [
+    "", "   ", "ok", "LeBron 40 pts 12 reb 9 ast in 38 min, Lakers 118-112 over the Nuggets",
+    "Tatum shot 11/24 from the field, 4/10 from three",
+    "https://www.nba.com/game/lal-vs-den-0022600412/box-score",
+    "https://github.com/AlexLCBranco/selfchat/commit/87d22d9a1c0b3f4e5d6c7b8a9f0e1d2c3b4a5f6e",
+    "https://youtu.be/dQw4w9WgXcQ?t=42",
+    "https://claude.ai/chat/3f2b9c1e-8d4a-4b7e-9c2f-1a6d5e8b7c40",
+    "github.com/AlexLCBranco/calendarkit/pull/55",
+    "www.espn.com/soccer/match/_/gameId/704512",
+    "#NBAFinals2026GameSevenRecap",
+    "#ChampionsLeague2026QuarterFinalSecondLeg2",
+    "@AlexLCBranco", "someone.like.me2026@example.com",
+    "BT-88", "CK-55, FK-113 and I-11", "SC-35", "v3.10.0", "v3.11.0-rc1",
+    "3", "118-112", "+55 11 98765-4321", "2026-12-14T09:30:00.000Z", "1234567890123456789",
+    "87d22d9", "87d22d9a1c0b3f4e5d6c7b8a9f0e1d2c3b4a5f6e",
+    "sha256 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "3f2b9c1e-8d4a-4b7e-9c2f-1a6d5e8b7c40",
+    "IMG_20261214_153012.jpg", "Screenshot 2026-12-14 at 09.30.12.png",
+    "SelfChat backup 2026-12-14 09-30-00.json", "selfchat-backup-2026-12-14.json",
+    "C:\\Users\\owner\\Documents\\SelfChat Cloud Copy\\attachments\\a1b2c3d4e5f6.png",
+    "src/build-info.ts", "cloud/test/phone.test.mjs",
+    "claude-opus-5-5", "gpt-5.5-turbo-2026-11-01", "LeBronJames2026", "Messi10Ronaldo7",
+    "```js\nconst total = items.reduce((sum, item) => sum + item.price * 2, 0);\nconsole.log(`total ${total}`);\n```",
+    "\"integrity\": \"sha512-oqVuAfXRKap7fdgcCY5uykM6R9GqQ8Kuxy9rx7HNQlGYl1kPzQho1wx4JwY8wC==\"",
+    "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
+    "1. [Gauntlet] [question] should the timer pause on the 2nd half?",
+    "Real Madrid 3-1 Barcelona, Vinicius 2 goals 1 assist (23', 67', 81')"
+  ];
+  never.forEach(text => assert.equal(core.needsSecretWarning(text), false, `should not ask: ${text}`));
+
+  // Word-and-number passwords read like names, so they do not ask (fewer false alarms):
+  assert.equal(core.needsSecretWarning("Summer2026Blue7"), false);
+  // Random tokens of letters and digits: every 40-character one asks, alone or in a sentence; a
+  // 20-character one in a sentence asks almost always (a few read like words).
+  const { filler } = require("./fake-keys.js");
+  let asked20 = 0;
+  for (let seed = 1; seed <= 300; seed += 1) {
+    assert.ok(core.needsSecretWarning(filler(40, seed)), "40 " + seed);
+    assert.ok(core.needsSecretWarning("key " + filler(40, seed + 1000) + " for later"), "40 in a sentence " + seed);
+    if (core.needsSecretWarning("key " + filler(20, seed + 2000) + " for later")) asked20 += 1;
+  }
+  assert.ok(asked20 >= 290, `20-character tokens asked ${asked20}/300`);
+
+  // An edit asks only for a key the message did not already have.
+  const withKey = `token ${fake.github()}`;
+  assert.equal(core.needsSecretWarning(`${withKey} (old)`, withKey), false);
+  assert.equal(core.needsSecretWarning(`${withKey} and ${fake.npm()}`, withKey), true);
+  assert.equal(core.needsSecretWarning(withKey, "token"), true);
+  assert.deepEqual(core.SECRET_WARNING, {
+    title: "This looks like a password or key",
+    message: "Save it as a message?",
+    confirmLabel: "Save anyway",
+    cancelLabel: "Don't save"
+  });
+});
+
+test("SC-35 drafts: a draft that turns key-like keeps the stored draft (or none); ordinary drafts pass unchanged", () => {
+  const { fake } = require("./fake-keys.js");
+  const key = fake.github();
+  const drafts = { nba: "half typed", soccer: `token ${key}`, ai: `notes ${key} more` };
+  const out = core.draftsWithoutSecrets(drafts, { nba: "half", ai: `notes ${key}` });
+  assert.deepEqual(out, { nba: "half typed", ai: `notes ${key} more` }, "a new key is not saved; one already stored is not new");
+  assert.equal(drafts.soccer, `token ${key}`, "the input is not changed");
+  assert.deepEqual(core.draftsWithoutSecrets({ soccer: `token ${key}` }, { soccer: "token" }), { soccer: "token" });
+  const plain = { nba: "Lakers 118-112" };
+  assert.equal(core.draftsWithoutSecrets(plain, {}), plain, "nothing to change returns the same object");
+  assert.deepEqual(core.draftsWithoutSecrets({}, undefined), {});
+});

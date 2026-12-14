@@ -710,5 +710,130 @@
     return { attachments, messages };
   }
 
-  return { isBatchDivider, looksLikeDashDivider, batchNumbers, batchCopyText, batchImages, DEFAULT_PROJECTS, normalizeProjectName, parseProjectList, lastUsedProject, projectChoices, setMessageProject, ITEM_KINDS, normalizeKind, nextKind, setMessageKind, parseReceipt, normalizeReceiptOutcome, receiptTags, applyReceipt, batchReceiptStatus, receiptStatusText, batchSentStatus, sentDayText, setBatchSent, createTextSendController, sortChatsByPinAndActivity, groupGlobalMessages, reorderChat, moveChatByOffset, setChatPinned, setMessageFlag, messageMatchesFilters, normalizeMessageTags, setChatNote, resolveSplitChatId, duplicateMessage, parseFencedCode, moveMessages, moveMessagesToTrash, undoMessagesToTrash, messagePlainText, copySelectedText, chatSections, normalizeSectionName, addSection, renameSection, removeSection, sectionTimeBefore, buildTimeline, messagesBelowSection, sectionCopyText, resolveReply, createAttachmentBatch };
+  // SC-35: does this text look like a password or key? Runs on the device only, before a message,
+  // caption or edit is saved; it never changes the text. Two kinds of match:
+  // - a known key shape anywhere in the text (GitHub, GitLab, OpenAI/Anthropic, Stripe, AWS, Google,
+  //   Slack, npm, Hugging Face, a JWT, a private key block);
+  // - a long word of letters and digits that keep switching (Cloudflare and most other tokens have no
+  //   prefix). Links, e-mail addresses, hashtags, file names, UUIDs, git/sha hashes and numbers are not
+  //   such words. A message that is only that word may be shorter than a word inside a sentence.
+  const SECRET_SHAPES = [
+    { kind: "github", pattern: /\bgh[pousr]_[A-Za-z0-9]{36,}/g },
+    { kind: "github", pattern: /\bgithub_pat_[A-Za-z0-9_]{50,}/g },
+    { kind: "gitlab", pattern: /\bglpat-[A-Za-z0-9_-]{20,}/g },
+    { kind: "openai", pattern: /\bsk-(?:proj-|ant-)?[A-Za-z0-9_-]{32,}/g },
+    { kind: "stripe", pattern: /\b(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{16,}/g },
+    { kind: "stripe", pattern: /\bwhsec_[A-Za-z0-9]{24,}/g },
+    { kind: "aws", pattern: /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/g },
+    { kind: "google", pattern: /\bAIza[0-9A-Za-z_-]{35}/g },
+    { kind: "slack", pattern: /\bxox[abposr]-[A-Za-z0-9-]{10,}/g },
+    { kind: "npm", pattern: /\bnpm_[A-Za-z0-9]{36,}/g },
+    { kind: "huggingface", pattern: /\bhf_[A-Za-z0-9]{30,}/g },
+    { kind: "jwt", pattern: /\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g },
+    { kind: "private-key", pattern: /-----BEGIN (?:[A-Z]+ )*PRIVATE KEY-----/g }
+  ];
+  const SECRET_WORD_MIN = 16;
+  const SECRET_ONLY_WORD_MIN = 12;
+  const SECRET_RANDOM_MIN = 5;
+
+  function letterDigitSwitches(word) {
+    let switches = 0;
+    let last = "";
+    for (const char of word) {
+      const kind = /[0-9]/.test(char) ? "d" : /[A-Za-z]/.test(char) ? "l" : "";
+      if (!kind) continue;
+      if (last && kind !== last) switches += 1;
+      last = kind;
+    }
+    return switches;
+  }
+
+  // Letter pieces of one or two letters, cutting at every case change the way camelCase is cut:
+  // "getUserById" has one (By), a random token has many.
+  function shortCaseFragments(word) {
+    return (word.match(/[A-Z]+(?![a-z])|[A-Z]?[a-z]+|[A-Z]/g) || []).filter(piece => piece.length <= 2).length;
+  }
+
+  // Letter/digit switches plus short case pieces: 5 or more in about 96% of random 16-character
+  // tokens and every random 40-character one, and in almost no name or word ("LeBronJames2026" 2,
+  // "iPhone15ProMaxCase" 3, "Summer2026Blue7" 3).
+  // A long word in mixed case with few vowels is random letters too (names and camelCase words have
+  // about a third vowels, random letters about a fifth).
+  function looksRandom(word) {
+    if (letterDigitSwitches(word) + shortCaseFragments(word) >= SECRET_RANDOM_MIN) return true;
+    const letters = (word.match(/[A-Za-z]/g) || []).length;
+    const vowels = (word.match(/[aeiouAEIOU]/g) || []).length;
+    return word.length >= 24 && /[a-z]/.test(word) && /[A-Z]/.test(word) && vowels / letters < 0.25;
+  }
+
+  function isOrdinaryWord(word) {
+    return /:\/\//.test(word) || /^www\./i.test(word) || /data:|base64,/i.test(word)
+      || /^[#@]/.test(word)
+      || /^[^@\s]+@[^@\s]+\.[A-Za-z]{2,}$/.test(word)
+      || /^[\w-]+(?:\.[\w-]+)+\//.test(word)
+      || /[/\\]/.test(word) && word.split(/[/\\]/).every(part => part.length < SECRET_WORD_MIN || isOrdinaryWord(part) || !looksRandom(part))
+      || /^[\w.-]+\.[A-Za-z][A-Za-z0-9]{0,4}$/.test(word) && !/^[\w-]+$/.test(word)
+      || /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(word)
+      || /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/i.test(word)
+      || /^sha(?:1|256|384|512)-/i.test(word)
+      || word.split(/[-_.]+/).every(part => /^(?:[A-Za-z]*|[0-9]*)$/.test(part) || part.length <= 4)
+      || (word.match(/[A-Za-z]+/g) || []).every(run => run.length >= 3 && /^(?:[a-z]+|[A-Z]+|[A-Z][a-z]+)$/.test(run))
+      || (word.match(/[A-Za-z]/g) || []).length < 4;
+  }
+
+  // The parts of `text` that look like a password or key, each once, in order.
+  function findSecrets(text) {
+    const value = String(text || "");
+    const found = [];
+    const add = (kind, match) => { if (!found.some(item => item.match === match)) found.push({ kind, match }); };
+    SECRET_SHAPES.forEach(({ kind, pattern }) => {
+      for (const match of value.matchAll(pattern)) add(kind, match[0]);
+    });
+    const words = value.split(/\s+/).filter(Boolean);
+    const onlyWord = words.length === 1;
+    words.forEach(raw => {
+      const word = raw.replace(/^[("'`[{<]+|[)"'`\]}>.,;:!?]+$/g, "");
+      if (isOrdinaryWord(word)) return;
+      word.split("=").forEach(part => {
+        const clean = part.replace(/^[("'`[{<]+|[)"'`\]}>.,;:!?]+$/g, "");
+        const min = onlyWord && !word.includes("=") ? SECRET_ONLY_WORD_MIN : SECRET_WORD_MIN;
+        if (clean.length < min || isOrdinaryWord(clean)) return;
+        if (!looksRandom(clean)) return;
+        if (found.some(item => item.match.includes(clean) || clean.includes(item.match))) return;
+        add("token", clean);
+      });
+    });
+    return found;
+  }
+
+  // Whether saving `text` (replacing `previousText`, for an edit) should ask first: only for a
+  // password- or key-like part that the previous text did not already have.
+  function needsSecretWarning(text, previousText = "") {
+    const before = new Set(findSecrets(previousText).map(item => item.match));
+    return findSecrets(text).some(item => !before.has(item.match));
+  }
+
+  // Drafts are saved to the cloud as you type. A draft that has a password- or key-like part its
+  // stored draft did not have stays on this device: the stored draft is kept (or none), so "Don't
+  // save" also means not saved as a draft. Returns the drafts to save (the same object when none).
+  function draftsWithoutSecrets(drafts, storedDrafts) {
+    const stored = storedDrafts || {};
+    let out = drafts;
+    Object.entries(drafts || {}).forEach(([chatId, text]) => {
+      if (typeof text !== "string" || text === (stored[chatId] || "") || !needsSecretWarning(text, stored[chatId] || "")) return;
+      if (out === drafts) out = { ...drafts };
+      if (stored[chatId]) out[chatId] = stored[chatId];
+      else delete out[chatId];
+    });
+    return out;
+  }
+
+  const SECRET_WARNING = Object.freeze({
+    title: "This looks like a password or key",
+    message: "Save it as a message?",
+    confirmLabel: "Save anyway",
+    cancelLabel: "Don't save"
+  });
+
+  return { findSecrets, needsSecretWarning, draftsWithoutSecrets, SECRET_WARNING, isBatchDivider, looksLikeDashDivider, batchNumbers, batchCopyText, batchImages, DEFAULT_PROJECTS, normalizeProjectName, parseProjectList, lastUsedProject, projectChoices, setMessageProject, ITEM_KINDS, normalizeKind, nextKind, setMessageKind, parseReceipt, normalizeReceiptOutcome, receiptTags, applyReceipt, batchReceiptStatus, receiptStatusText, batchSentStatus, sentDayText, setBatchSent, createTextSendController, sortChatsByPinAndActivity, groupGlobalMessages, reorderChat, moveChatByOffset, setChatPinned, setMessageFlag, messageMatchesFilters, normalizeMessageTags, setChatNote, resolveSplitChatId, duplicateMessage, parseFencedCode, moveMessages, moveMessagesToTrash, undoMessagesToTrash, messagePlainText, copySelectedText, chatSections, normalizeSectionName, addSection, renameSection, removeSection, sectionTimeBefore, buildTimeline, messagesBelowSection, sectionCopyText, resolveReply, createAttachmentBatch };
 });

@@ -432,7 +432,7 @@ async function commitChanges(label) {
   rememberActiveChat();
   let ops;
   try {
-    ops = SelfChatStoreCore.operationsForChange(persistedState, stateWithoutQueuedSends(), pendingDeletes);
+    ops = SelfChatStoreCore.operationsForChange(persistedState, withoutSecretDrafts(stateWithoutQueuedSends()), pendingDeletes);
   } catch (error) {
     if (error.code === "QUEUED") showToast(error.message, 6000);
     else console.error(error);
@@ -448,6 +448,13 @@ async function commitChanges(label) {
     rollbackToPersisted();
     throw error;
   }
+}
+
+// SC-35: a draft that looks like a password or key is not saved to the cloud; it stays in this
+// device's composer (the earlier stored draft, if any, stays stored).
+function withoutSecretDrafts(next) {
+  const drafts = SelfChatAppCore.draftsWithoutSecrets(next.drafts, persistedState.drafts);
+  return drafts === next.drafts ? next : { ...next, drafts };
 }
 
 // A message still showing its clock is sent by the send queue, never by an ordinary save; until
@@ -2713,8 +2720,12 @@ function startInlineMessageEdit(messageId) {
     event.preventDefault();
     // Saves and live updates replace the records in `state` with copies, so the record from when the box
     // opened may no longer be the live one. Edit the current record, or nothing would be saved.
+    const current = state.messages.find(item => item.id === messageId);
+    const currentText = current?.type === "image" || current?.type === "file" ? current.caption || "" : current?.text || "";
+    if (current && SelfChatAppCore.needsSecretWarning(input.value, currentText) && !await confirmSecretSave(input)) return;
     const message = state.messages.find(item => item.id === messageId);
     if (!message) { cancelInlineMessageEdit(); return showToast("This message is no longer in the chat", 5000); }
+    if (inlineEditingMessageId !== messageId) return;
     const text = input.value.trim();
     if (!text && message.type !== "image" && message.type !== "file") return;
     const previous = structuredClone(message);
@@ -3191,12 +3202,23 @@ function updateComposerState() {
   elements.messageInput.placeholder = pendingImages.length ? "Add a caption" : "Type a message";
 }
 
+// SC-35: text that looks like a password or key asks first. An ordinary message takes no extra
+// step: the check is a few regular expressions, and the send starts in the same task as the key press.
+async function confirmSecretSave(returnFocus = elements.messageInput) {
+  const ok = await requestConfirmation({ ...SelfChatAppCore.SECRET_WARNING });
+  returnFocus?.focus();
+  return ok;
+}
+
 async function submitComposer() {
   if (pendingImages.length) {
+    if (SelfChatAppCore.needsSecretWarning(elements.messageInput.value) && !await confirmSecretSave()) return;
+    if (!pendingImages.length) return;
     const files = pendingImages.map(image => image.file);
     await sendAttachments(files, elements.messageInput.value.trim());
     return;
   }
+  if (SelfChatAppCore.needsSecretWarning(elements.messageInput.value) && !await confirmSecretSave()) return;
   sendMessage();
 }
 
@@ -3317,11 +3339,12 @@ function showToast(text, duration = 1800, action = null) {
   showToast.timer = setTimeout(() => elements.toast.classList.remove("show", "with-action"), duration);
 }
 
-function requestConfirmation({ title, message, confirmLabel = "Continue" }) {
+function requestConfirmation({ title, message, confirmLabel = "Continue", cancelLabel = "Cancel" }) {
   if (confirmationResolver) confirmationResolver(false);
   elements.confirmationTitle.textContent = title;
   elements.confirmationMessage.textContent = message;
   elements.confirmActionButton.textContent = confirmLabel;
+  $("#cancelConfirmationButton").textContent = cancelLabel;
   elements.confirmationDialog.showModal();
   return new Promise(resolve => { confirmationResolver = resolve; });
 }

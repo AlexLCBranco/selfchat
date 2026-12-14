@@ -496,6 +496,12 @@ Reading a receipt puts what each item became on the item's first message as an o
 
 Reason: like SC-31 and SC-32, extra fields on a message are accepted by every reader of the log, while a new kind of record would not be. A dialog works the same on the PC and the phone and asks for no clipboard permission; only the pasted text is read, nothing is fetched.
 
+## 2026-12-14 — A key-like text asks before it is saved; a key-like draft is not uploaded (SC-35, v3.11.0)
+
+Before a message, caption or edit is saved, the device checks the text (`app-core.js` `findSecrets`): known key shapes anywhere, or a word of 16+ characters (12+ when it is the whole message) whose letters and digits keep switching, or a 24+ character mixed-case word with few vowels; links, e-mail addresses, hashtags, file names, paths, UUIDs, 40/64-hex hashes, `sha512-` integrity values and words that read as names ("LeBronJames2026", "Summer2026Blue7") never count. The warning reuses the confirmation dialog; "Don't save" is the default (focused). An edit asks only for a key the message did not already have. Composer drafts are saved to the cloud log 400 ms after typing; a draft that gained a key-like part is not: the stored draft stays as it was (or none), and the text lives only in this device's composer until sent or cleared.
+
+Reason: the owner approved SC-35 (2026-12-10) after an access key sat in a chat stored in the cloud. Without the draft rule, "Don't save" would still leave the key in the append-only log as a draft. False alarms are kept low by excluding ordinary shapes; a word-and-number password can pass unwarned, which is the accepted trade-off.
+
 ## 2026-12-14 — A batch's send is a time on its divider (SC-34, v3.10.0)
 
 "Copy batch" stores the moment it copied as an optional `sentAt` field (a full time, not only the day) on the divider message; the divider shows its day ("Sent 14 Dec") and counts as "new since sent" every item whose first message was written after that time. Marking is an ordinary message change (needs a connection); offline, Copy batch still copies and says it was not marked. One click on "Sent" deletes the field ("Open"); Undo in the toast puts back the earlier value. The SC-33 receipt count shares the row and drops its "N sent" once a send is stored, so no fact is shown twice; a batch with a receipt but no stored send (read before SC-34) shows no "Open".
