@@ -489,3 +489,9 @@ Reason: a synced list would need a new `meta` setting key, which every older rea
 A batch item's kind is an optional `kind` field on its message record: `idea` or `question`. Build, the start value, is stored as no field, so every existing message is Build and the copied line is unchanged for it. One tap on the chip moves to the next kind (Build → Idea → Question → Build); each tap is an ordinary message change (needs a connection, like every edit and like the SC-31 project chip).
 
 Reason: same as SC-31: an extra field on a message is accepted by every reader of the log (older tabs, the PC copy), while a new kind of record would not be. With three values, cycling keeps it at one tap, as the row asks.
+
+## 2026-12-14 — A receipt is stored as fields on the batch's messages, pasted into a dialog (SC-33, v3.9.0)
+
+Reading a receipt puts what each item became on the item's first message as an optional `became` field (the right side of its receipt line, for example `calendarkit CK-55, footykit FK-113` or `not recorded: question`), and the receipt's day on the divider as `receiptDay`. A newer receipt for the batch replaces every item's `became`; an item with no line loses it. "Accounted for" is worked out from the messages, so an item written or moved into the batch after the receipt counts as not accounted for. Reading a receipt is an ordinary change of those messages (needs a connection, like every edit). The text is pasted into a dialog rather than read from the clipboard by the page.
+
+Reason: like SC-31 and SC-32, extra fields on a message are accepted by every reader of the log, while a new kind of record would not be. A dialog works the same on the PC and the phone and asks for no clipboard permission; only the pasted text is read, nothing is fetched.

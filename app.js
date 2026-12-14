@@ -1582,8 +1582,8 @@ function batchDividerHtml(message, readOnly) {
   const selected = selectedMessageIds.has(message.id);
   return `<article class="message batch-divider${hasSelection() ? " selection-mode" : ""}${selected ? " selected" : ""}${readOnly ? " global-message" : ""}" data-message-id="${id}" aria-selected="${selected}">
     <span class="batch-divider-line" aria-hidden="true"></span>
-    <span class="batch-summary">Batch</span>
-    ${readOnly ? "" : `<button class="batch-action" type="button" data-batch-copy title="Copy every item of this batch as a numbered list">Copy batch</button><button class="batch-action" type="button" data-batch-pictures title="Save this batch's pictures as img 1, img 2, …" hidden>Save pictures</button><button class="message-menu-trigger" type="button" aria-label="Divider options"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg></button>`}
+    <span class="batch-summary">Batch</span><span class="batch-receipt" hidden></span>
+    ${readOnly ? "" : `<button class="batch-action" type="button" data-batch-copy title="Copy every item of this batch as a numbered list">Copy batch</button><button class="batch-action" type="button" data-batch-receipt title="Paste the receipt Claude chat sent back for this batch">Paste receipt</button><button class="batch-action" type="button" data-batch-pictures title="Save this batch's pictures as img 1, img 2, …" hidden>Save pictures</button><button class="message-menu-trigger" type="button" aria-label="Divider options"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg></button>`}
     <span class="batch-divider-line" aria-hidden="true"></span>
     <span class="message-meta">${messageMetaHtml(message)}</span>
     <span class="batch-break" aria-hidden="true"></span>
@@ -1618,7 +1618,7 @@ function messageArticleHtml(message, query = "", activeMatchId = null, readOnly 
     </button>`}
     ${replyQuoteHtml(message)}${title}<div class="message-content">${content}</div>${tags}
     ${long ? `<button class="message-collapse-button" type="button" data-toggle-message-collapse>${expanded ? "Show less" : "Read more"}</button>` : ""}
-    ${projectChipHtml(message, readOnly)}${kindChipHtml(message, readOnly)}<span class="message-meta">${messageMetaHtml(message)}</span>
+    ${projectChipHtml(message, readOnly)}${kindChipHtml(message, readOnly)}${receiptTagsHtml(message)}<span class="message-meta">${messageMetaHtml(message)}</span>
   </article>`;
 }
 
@@ -1663,6 +1663,63 @@ function cycleKind(messageId) {
     }
   });
   return kindSaves;
+}
+
+// SC-33: what the item became, from the receipt pasted on its divider (stored as `became`).
+function receiptTagsHtml(message) {
+  const tags = SelfChatAppCore.receiptTags(message.became);
+  if (!tags.length) return "";
+  return `<span class="receipt-tags" aria-label="Became: ${escapeHtml(SelfChatAppCore.normalizeReceiptOutcome(message.became))}">${tags.map(tag => `<span class="receipt-tag${tag.recorded ? "" : " not-recorded"}" title="${escapeHtml(tag.title)}">${escapeHtml(tag.text)}</span>`).join("")}</span>`;
+}
+
+let receiptDividerId = null;
+function openReceiptDialog(dividerId) {
+  receiptDividerId = dividerId;
+  $("#receiptInput").value = "";
+  $("#receiptError").textContent = "";
+  $("#receiptError").hidden = true;
+  $("#receiptDialog").showModal();
+  $("#receiptInput").focus();
+}
+
+function receiptError(text) {
+  $("#receiptError").textContent = text;
+  $("#receiptError").hidden = false;
+  $("#receiptInput").focus();
+}
+
+// Reads the pasted text; only the RECEIPT block is used. A newer receipt replaces the batch's tags.
+async function readReceipt() {
+  const dividerId = receiptDividerId;
+  const receipt = SelfChatAppCore.parseReceipt($("#receiptInput").value);
+  if (!receipt) return receiptError("This is not a receipt: no \"RECEIPT\" line with a day and numbered lines (\"1 → …\") under it. Nothing changed.");
+  const messages = messagesFor();
+  if (!messages.some(message => message.id === dividerId)) return receiptError("This batch is no longer here. Nothing changed.");
+  const before = new Map(messages.map(message => [message.id, structuredClone(message)]));
+  const result = SelfChatAppCore.applyReceipt(messages, dividerId, receipt);
+  if (!result) return receiptError("This batch is no longer here. Nothing changed.");
+  const now = new Date().toISOString();
+  result.changedIds.forEach(id => { messages.find(message => message.id === id).updatedAt = now; });
+  const status = SelfChatAppCore.receiptStatusText(SelfChatAppCore.batchReceiptStatus(messages, dividerId));
+  const extra = result.extra.length ? ` · ${result.extra.join(", ")} not in this batch` : "";
+  if (!result.changedIds.length) {
+    $("#receiptDialog").close();
+    return showToast(`Receipt already read · ${status}${extra}`, 5000);
+  }
+  try {
+    await saveState();
+    $("#receiptDialog").close();
+    renderMessages({ scroll: "preserve" });
+    showToast(`Receipt read · ${status}${extra}`, 6000);
+  } catch (_) {
+    result.changedIds.forEach(id => {
+      const message = messages.find(item => item.id === id);
+      Object.keys(message).forEach(key => delete message[key]);
+      Object.assign(message, before.get(id));
+    });
+    renderMessages({ scroll: "preserve" });
+    receiptError("The receipt could not be saved (it needs a connection). Nothing changed.");
+  }
 }
 
 function projectList() {
@@ -2045,7 +2102,8 @@ function refreshDayDividers(upTo = null) {
 // SC-30: item numbers, picture numbers and each divider's summary, worked out from the order.
 function refreshBatchNumbers() {
   if (globalViewOpen) return;
-  const { numbers, batches } = SelfChatAppCore.batchNumbers(messagesFor());
+  const chatMessages = messagesFor();
+  const { numbers, batches } = SelfChatAppCore.batchNumbers(chatMessages);
   const setText = (element, text) => {
     if (!element) return;
     if (element.textContent !== text) element.textContent = text;
@@ -2070,6 +2128,14 @@ function refreshBatchNumbers() {
     const items = `${batch.items} item${batch.items === 1 ? "" : "s"}`;
     const pictures = batch.images ? ` · ${batch.images} picture${batch.images === 1 ? "" : "s"}` : "";
     setText(article.querySelector(".batch-summary"), `Batch · ${items}${pictures}`);
+    // SC-33: once a receipt was read, how many items it accounts for, and which numbers it does not.
+    const status = SelfChatAppCore.batchReceiptStatus(chatMessages, article.dataset.messageId);
+    const receipt = article.querySelector(".batch-receipt");
+    setText(receipt, SelfChatAppCore.receiptStatusText(status));
+    if (receipt) {
+      receipt.classList.toggle("complete", Boolean(status) && !status.missing.length);
+      receipt.title = status ? `Receipt ${status.day}` : "";
+    }
     const save = article.querySelector("[data-batch-pictures]");
     if (save) save.hidden = !batch.images;
   });
@@ -4445,6 +4511,13 @@ elements.messageList.addEventListener("click", async event => {
     if (document.activeElement === document.body || !document.activeElement) elements.messageList.querySelector(`[data-message-id="${CSS.escape(messageId)}"] > [data-kind-chip]`)?.focus();
     return;
   }
+  const receiptButton = event.target.closest("[data-batch-receipt]");
+  if (receiptButton) {
+    event.preventDefault();
+    event.stopPropagation();
+    openReceiptDialog(receiptButton.closest("[data-message-id]").dataset.messageId);
+    return;
+  }
   const batchButton = event.target.closest("[data-batch-copy], [data-batch-pictures]");
   if (batchButton) {
     event.preventDefault();
@@ -4631,6 +4704,11 @@ $("#projectsButton").addEventListener("click", () => {
   openProjectsDialog();
 });
 $("#cancelProjectsButton").addEventListener("click", () => $("#projectsDialog").close());
+$("#cancelReceiptButton").addEventListener("click", () => $("#receiptDialog").close());
+$("#receiptForm").addEventListener("submit", event => {
+  event.preventDefault();
+  void readReceipt();
+});
 $("#resetProjectsButton").addEventListener("click", () => { $("#projectsInput").value = SelfChatAppCore.DEFAULT_PROJECTS.join("\n"); });
 $("#projectsForm").addEventListener("submit", event => {
   event.preventDefault();

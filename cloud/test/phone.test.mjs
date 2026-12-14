@@ -403,6 +403,61 @@ test("SC-32: a kind chip tapped on the phone is stored on the message, kept offl
   assert.deepEqual(errors, []);
 });
 
+test("SC-33: a receipt pasted on the phone tags each item, is stored on the messages, and shows offline after reopening; offline it is refused", async () => {
+  const { context, page } = await signedInPhone();
+  await page.click("#dividerButton");
+  await page.waitForFunction(() => [...document.querySelectorAll("#messageList .batch-divider")].at(-1)?.querySelector(".delivery-status.seen"), null, { timeout: 30000 });
+  for (const text of ["receipt item a", "receipt item b", "receipt item c"]) {
+    await page.fill("#messageInput", text);
+    await page.press("#messageInput", "Enter");
+  }
+  await page.waitForFunction(() => document.querySelectorAll("#messageList .delivery-status.pending").length === 0, null, { timeout: 30000 });
+  const ids = await Promise.all(["a", "b", "c"].map(letter => messageIdOf(page, `receipt item ${letter}`)));
+  const dividerId = await page.locator("#messageList .batch-divider").last().getAttribute("data-message-id");
+  const tagsOf = id => page.locator(`#messageList [data-message-id="${id}"] .receipt-tag`).allTextContents();
+  const status = () => page.locator("#messageList .batch-divider").last().locator(".batch-receipt");
+  const paste = async text => {
+    await page.locator("#messageList .batch-divider").last().locator("[data-batch-receipt]").tap();
+    await page.waitForSelector("#receiptDialog[open]");
+    await page.fill("#receiptInput", text);
+    await page.tap('#receiptForm button[type="submit"]');
+  };
+  const stored = async id => (await records()).flatMap(record => record.ops).filter(op => op.op === "put" && op.store === "messages" && op.value.id === id).at(-1)?.value;
+
+  await paste("Done, here is the table.\n\nRECEIPT 2026-12-14\n1 → selfchat SC-40\n3 → not recorded: question");
+  await page.waitForSelector("#receiptDialog", { state: "hidden" });
+  await page.waitForSelector(`#messageList [data-message-id="${ids[2]}"] .receipt-tag`);
+  assert.deepEqual(await tagsOf(ids[0]), ["SC-40"]);
+  assert.deepEqual(await tagsOf(ids[1]), []);
+  assert.deepEqual(await tagsOf(ids[2]), ["question"]);
+  assert.equal(await status().textContent(), "3 sent · 2 accounted for · 2 not accounted for");
+  for (const deadline = Date.now() + 10000; ;) {
+    if ((await stored(ids[0]))?.became === "selfchat SC-40" && (await stored(ids[2]))?.became === "not recorded: question" && (await stored(dividerId))?.receiptDay === "2026-12-14") break;
+    if (Date.now() > deadline) throw new Error("the receipt was not stored on the messages");
+    await new Promise(resolve => setTimeout(resolve, 200));
+  }
+
+  // Offline and reopened: the tags and the count come from this device's copy.
+  await readyForOffline(page);
+  await until(page, async () => (await SelfChatDevice.loadRecords()).some(record => record.ops.some(op => op.op === "put" && op.value?.receiptDay === "2026-12-14")));
+  await context.setOffline(true);
+  await page.reload();
+  await appReady(page);
+  await page.waitForSelector(`#messageList [data-message-id="${ids[0]}"] .receipt-tag`);
+  assert.deepEqual(await tagsOf(ids[2]), ["question"]);
+  assert.equal(await status().textContent(), "3 sent · 2 accounted for · 2 not accounted for");
+  // Offline is send-only: a newer receipt is refused, says so, and nothing changes.
+  await paste("RECEIPT 2026-12-15\n1 → selfchat SC-41\n2 → selfchat SC-42\n3 → selfchat SC-43");
+  await page.waitForSelector("#receiptError:not([hidden])");
+  assert.match(await page.textContent("#receiptError"), /could not be saved/);
+  assert.deepEqual(await tagsOf(ids[0]), ["SC-40"]);
+  assert.deepEqual(await tagsOf(ids[1]), []);
+  await context.setOffline(false);
+  await context.close();
+  assert.equal((await stored(ids[0])).became, "selfchat SC-40");
+  assert.deepEqual(errors, []);
+});
+
 test("ticks (SC-29): a yellow clock until stored, then the yellow double seen tick, on text and pictures; no other tick", async () => {
   const YELLOW = "rgb(255, 213, 79)";
   const { context, page } = await signedInPhone({ serviceWorkers: "block" });

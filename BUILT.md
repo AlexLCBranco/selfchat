@@ -4,6 +4,8 @@ Shipped work only, newest first. Planned work is in `FEATURE_BACKLOG.md`, never 
 Entries before 2026-11-24 were backfilled from the old status table in `FEATURE_BACKLOG.md`.
 
 ## 2026-12-14
+- SC-33 — The receipt comes back: each item shows what it became (v3.9.0)
+  "Paste receipt" on a batch divider takes Claude chat's answer and reads only its RECEIPT block ("RECEIPT 2026-12-10", then "1 → bettracker BT-88", "14 → calendarkit CK-55, footykit FK-113", "4 → not recorded: question"). Each numbered item then shows small tags (CK-55, I-11, or the reason, such as "question"), and the divider says "22 sent · 22 accounted for" or which numbers have no line ("3 not accounted for"); items written after the receipt count as not accounted for. A newer receipt replaces the tags. A text that is not a receipt changes nothing and says so. Nothing is fetched. Stored on the messages, so the tags show on every device, after reload and offline (reading a receipt needs a connection, like every edit).
 - SC-32 — A kind chip on each backlog item: build, idea or question (v3.8.0)
   Next to the project chip, every numbered item has a kind chip. Build is the start value and is not shown (an empty "+ Kind" appears on hover, always on the phone); one tap makes it Idea, the next Question, the next Build again. "Copy batch" writes it after the project: "7. [Gauntlet] [question] ..."; Build writes nothing. Stored on the message, so it shows on every device, after reload and offline (setting it needs a connection, like every edit).
 - SC-31 — A project chip on each backlog item (v3.7.0)

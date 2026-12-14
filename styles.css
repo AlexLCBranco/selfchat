@@ -670,6 +670,17 @@ span.kind-chip { cursor: default; }
 .project-choice.current { border-color: #ffd54f; color: #ffd54f; background: rgba(255,213,79,.14); }
 .project-choice.clear, .project-choice.edit { border-style: dashed; color: #8696a0; }
 #projectsInput { width: 100%; min-height: 180px; resize: vertical; }
+/* SC-33: what each item became, from the pasted receipt; the divider says how many are accounted for. */
+.receipt-tags { display: flex; flex-wrap: wrap; gap: 4px; max-width: calc(100% - 64px); margin: 5px 64px 1px 0; }
+.receipt-tag { max-width: 160px; padding: 0 7px; overflow: hidden; border: 1px solid rgba(37,211,102,.5); border-radius: 4px; color: #4ade80; background: rgba(37,211,102,.1); font-size: 11px; font-weight: 600; line-height: 17px; text-overflow: ellipsis; white-space: nowrap; cursor: default; }
+.receipt-tag.not-recorded { border-style: dashed; border-color: rgba(230,245,241,.3); color: #aebac1; background: transparent; font-weight: 500; }
+.message.batch-divider:has(> .batch-receipt:not([hidden])) { flex-wrap: wrap; row-gap: 4px; }
+.batch-receipt { order: 1; flex-basis: 100%; min-width: 0; color: #ffb74d; text-align: center; overflow-wrap: anywhere; }
+.batch-receipt.complete { color: #4ade80; }
+.batch-receipt[hidden] { display: none; }
+#receiptInput { width: 100%; min-height: 200px; resize: vertical; font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
+.receipt-error { margin: 0 0 12px; color: #ff8a80; font-size: 12px; line-height: 1.5; }
+.receipt-error[hidden] { display: none; }
 @media (max-width: 600px) {
   /* Phone: the line, summary and tick on one row; the buttons centred under it. */
   .message.batch-divider { flex-wrap: wrap; justify-content: center; row-gap: 6px; gap: 8px; }

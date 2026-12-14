@@ -516,6 +516,128 @@
     return true;
   }
 
+  // SC-33: the receipt Claude chat sends back for a batch. It ends with a plain block:
+  //   RECEIPT 2026-12-10
+  //   1 → bettracker BT-88
+  //   14 → calendarkit CK-55, footykit FK-113, gauntlet GT-41
+  //   4 → not recorded: question
+  // Only that block is read; anything else pasted with it (the table above it) is ignored.
+  // Tolerated: Markdown code fences, bullets, bold, "->" or "=>" for the arrow, blank lines in the
+  // block, "\r\n", and the whole block run into one line (text selected from a rendered page).
+  const RECEIPT_HEAD = /^RECEIPT\s*[:–—-]?\s*(\d{4}-\d{2}-\d{2})\b\s*(.*)$/i;
+  const RECEIPT_ARROW = "(?:→|⟶|➔|➜|⇒|-+>|=+>|–>|—>)";
+  const RECEIPT_ITEM = new RegExp(`^(\\d{1,4})\\s*[.)]?\\s*${RECEIPT_ARROW}\\s*(.*)$`);
+  const RECEIPT_SPLIT = new RegExp(`\\s+(?=\\d{1,4}\\s*[.)]?\\s*${RECEIPT_ARROW}\\s)`);
+  function cleanReceiptLine(line) {
+    return String(line || "").replace(/[  ]/g, " ").trim()
+      .replace(/^(?:>\s*)+/, "").replace(/^(?:[-*•+]\s+)/, "")
+      .replace(/^(?:\*\*|__|`)+|(?:\*\*|__|`)+$/g, "").trim();
+  }
+  // The right side of one line, as stored on the message: "calendarkit CK-55, footykit FK-113"
+  // or "not recorded: question".
+  function normalizeReceiptOutcome(value) {
+    const text = cleanReceiptLine(value).replace(/\s+/g, " ").replace(/[.;]+$/, "").trim();
+    if (!text) return "";
+    const skipped = text.match(/^not\s+recorded\b\s*[:,–—-]?\s*(.*)$/i);
+    if (skipped) return skipped[1].trim() ? `not recorded: ${skipped[1].trim()}` : "not recorded";
+    return text.split(/\s*[,;]\s*/).map(part => part.replace(/^(.*?)\s*[/:]\s*([A-Za-z]+-\d+\w*)$/, "$1 $2").trim()).filter(Boolean).join(", ");
+  }
+  // The tags drawn for a stored outcome: one per backlog ID (the repo in its title), or the reason.
+  function receiptTags(value) {
+    const text = normalizeReceiptOutcome(value);
+    if (!text) return [];
+    if (/^not recorded\b/.test(text)) {
+      const reason = text.replace(/^not recorded:?\s*/, "");
+      return [{ text: reason || "not recorded", title: text, recorded: false }];
+    }
+    return text.split(", ").map(part => {
+      const words = part.split(" ");
+      const id = words.pop();
+      return { text: id, title: part, repo: words.join(" "), recorded: true };
+    });
+  }
+  // → { day, items: Map(item number → outcome) }, or null when the text holds no receipt block.
+  function parseReceipt(text) {
+    const lines = String(text || "").split(/\r\n|\r|\n/).map(cleanReceiptLine);
+    let start = -1;
+    lines.forEach((line, index) => { if (RECEIPT_HEAD.test(line)) start = index; });
+    if (start < 0) return null;
+    const [, day, rest] = lines[start].match(RECEIPT_HEAD);
+    const items = new Map();
+    const body = [rest, ...lines.slice(start + 1)];
+    for (let index = 0; index < body.length; index += 1) {
+      const line = body[index];
+      if (!line || /^(?:`{3,}|~{3,})\w*$/.test(line)) continue;
+      const pieces = line.split(RECEIPT_SPLIT).map(cleanReceiptLine);
+      if (!RECEIPT_ITEM.test(pieces[0])) {
+        if (index === 0) continue;
+        break;
+      }
+      pieces.forEach(piece => {
+        const match = piece.match(RECEIPT_ITEM);
+        if (!match) return;
+        const outcome = normalizeReceiptOutcome(match[2]);
+        if (outcome) items.set(Number(match[1]), outcome);
+      });
+    }
+    return items.size ? { day, items } : null;
+  }
+
+  // The first message of each item carries the item's outcome as `became`; the batch's divider
+  // remembers the receipt's day. A newer receipt replaces every tag of the batch: an item with no
+  // line loses its tag. Returns null for an unknown divider.
+  function applyReceipt(messages, dividerId, receipt) {
+    const { numbers, batches } = batchNumbers(messages);
+    const batch = batches.get(dividerId);
+    const divider = (messages || []).find(message => message.id === dividerId);
+    if (!batch || !divider || !receipt) return null;
+    const byId = new Map(messages.map(message => [message.id, message]));
+    const heads = new Map();
+    batch.itemIds.forEach(id => { const { item } = numbers.get(id); if (!heads.has(item)) heads.set(item, id); });
+    const changedIds = [];
+    batch.itemIds.forEach(id => {
+      const message = byId.get(id);
+      const { item } = numbers.get(id);
+      const value = heads.get(item) === id ? receipt.items.get(item) || "" : "";
+      if ((message.became || "") === value) return;
+      if (value) message.became = value;
+      else delete message.became;
+      changedIds.push(id);
+    });
+    if (divider.receiptDay !== receipt.day) {
+      divider.receiptDay = receipt.day;
+      changedIds.push(dividerId);
+    }
+    return {
+      changedIds,
+      items: batch.items,
+      missing: [...heads.keys()].filter(item => !receipt.items.has(item)),
+      extra: [...receipt.items.keys()].filter(item => !heads.has(item)).sort((a, b) => a - b)
+    };
+  }
+
+  // What the divider says once a receipt was read: "22 sent · 21 accounted for", and the item
+  // numbers with no outcome (a line missing from the receipt, or an item written after it).
+  function batchReceiptStatus(messages, dividerId) {
+    const divider = (messages || []).find(message => message.id === dividerId);
+    if (!divider?.receiptDay) return null;
+    const { numbers, batches } = batchNumbers(messages);
+    const batch = batches.get(dividerId);
+    if (!batch) return null;
+    const byId = new Map(messages.map(message => [message.id, message]));
+    const accounted = new Set();
+    batch.itemIds.forEach(id => { if (normalizeReceiptOutcome(byId.get(id)?.became)) accounted.add(numbers.get(id).item); });
+    const missing = [];
+    for (let item = 1; item <= batch.items; item += 1) if (!accounted.has(item)) missing.push(item);
+    return { day: divider.receiptDay, items: batch.items, accounted: accounted.size, missing };
+  }
+  function receiptStatusText(status) {
+    if (!status) return "";
+    const parts = [`${status.items} sent`, `${status.accounted} accounted for`];
+    if (status.missing.length) parts.push(`${status.missing.join(", ")} not accounted for`);
+    return parts.join(" · ");
+  }
+
   // The batch's pictures in order, each with its number.
   function batchImages(messages, dividerId) {
     const { numbers } = batchNumbers(messages);
@@ -548,5 +670,5 @@
     return { attachments, messages };
   }
 
-  return { isBatchDivider, looksLikeDashDivider, batchNumbers, batchCopyText, batchImages, DEFAULT_PROJECTS, normalizeProjectName, parseProjectList, lastUsedProject, projectChoices, setMessageProject, ITEM_KINDS, normalizeKind, nextKind, setMessageKind, createTextSendController, sortChatsByPinAndActivity, groupGlobalMessages, reorderChat, moveChatByOffset, setChatPinned, setMessageFlag, messageMatchesFilters, normalizeMessageTags, setChatNote, resolveSplitChatId, duplicateMessage, parseFencedCode, moveMessages, moveMessagesToTrash, undoMessagesToTrash, messagePlainText, copySelectedText, chatSections, normalizeSectionName, addSection, renameSection, removeSection, sectionTimeBefore, buildTimeline, messagesBelowSection, sectionCopyText, resolveReply, createAttachmentBatch };
+  return { isBatchDivider, looksLikeDashDivider, batchNumbers, batchCopyText, batchImages, DEFAULT_PROJECTS, normalizeProjectName, parseProjectList, lastUsedProject, projectChoices, setMessageProject, ITEM_KINDS, normalizeKind, nextKind, setMessageKind, parseReceipt, normalizeReceiptOutcome, receiptTags, applyReceipt, batchReceiptStatus, receiptStatusText, createTextSendController, sortChatsByPinAndActivity, groupGlobalMessages, reorderChat, moveChatByOffset, setChatPinned, setMessageFlag, messageMatchesFilters, normalizeMessageTags, setChatNote, resolveSplitChatId, duplicateMessage, parseFencedCode, moveMessages, moveMessagesToTrash, undoMessagesToTrash, messagePlainText, copySelectedText, chatSections, normalizeSectionName, addSection, renameSection, removeSection, sectionTimeBefore, buildTimeline, messagesBelowSection, sectionCopyText, resolveReply, createAttachmentBatch };
 });

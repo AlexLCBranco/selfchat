@@ -468,3 +468,77 @@ test("SC-32 kind chips: Build → Idea → Question → Build; the copied line h
   assert.deepEqual(message, { id: "m", text: "x" }, "Build is stored as no field");
   assert.equal(core.setMessageKind(message, "build"), false);
 });
+
+test("SC-33 receipts: only the RECEIPT block is read, in odd formats too; items with no line are not accounted for", () => {
+  const full = [
+    "| # | What | Became |",
+    "|---|---|---|",
+    "| 1 | alpha | BT-88 |",
+    "",
+    "Here is the receipt:",
+    "```",
+    "RECEIPT 2026-12-10",
+    "1 → bettracker BT-88",
+    "2 → calendarkit I-11",
+    "3 → not recorded: question",
+    "4 → calendarkit CK-55, footykit FK-113, gauntlet GT-41",
+    "5 → not recorded: duplicate of 2",
+    "```",
+    "Anything else?"
+  ].join("\r\n");
+  const receipt = core.parseReceipt(full);
+  assert.equal(receipt.day, "2026-12-10");
+  assert.deepEqual([...receipt.items], [
+    [1, "bettracker BT-88"], [2, "calendarkit I-11"], [3, "not recorded: question"],
+    [4, "calendarkit CK-55, footykit FK-113, gauntlet GT-41"], [5, "not recorded: duplicate of 2"]
+  ]);
+  // Odd formats: bold head, bullets, "->", "=>", blank lines in the block, "repo/ID", "not recorded" with a dash.
+  const odd = core.parseReceipt("**RECEIPT 2026-12-11**\n\n- 1 -> bettracker BT-90\n* 2 => calendarkit/CK-56\n\n3 → not recorded — question.\n4) → gauntlet GT-42\nThe end 5 → nothing");
+  assert.equal(odd.day, "2026-12-11");
+  assert.deepEqual([...odd.items], [[1, "bettracker BT-90"], [2, "calendarkit CK-56"], [3, "not recorded: question"], [4, "gauntlet GT-42"]], "reading stops at the first line that is not an item");
+  // The block run into one line (text selected from a rendered page).
+  assert.deepEqual([...core.parseReceipt("RECEIPT 2026-12-12 1 → bettracker BT-1 2 → not recorded: question 3 → footykit FK-9, gauntlet GT-2").items],
+    [[1, "bettracker BT-1"], [2, "not recorded: question"], [3, "footykit FK-9, gauntlet GT-2"]]);
+  // The last block wins when two were pasted; an empty right side is no line.
+  assert.deepEqual([...core.parseReceipt("RECEIPT 2026-12-01\n1 → a A-1\n\nRECEIPT 2026-12-02\n1 → b B-2\n2 → ").items], [[1, "b B-2"]]);
+  // Not receipts: nothing, a numbered batch copy, a head with no lines, lines with no head.
+  for (const text of ["", "hello", "1. one\n2. two", "RECEIPT 2026-12-10", "RECEIPT\n1 → a A-1", "1 → bettracker BT-1"]) assert.equal(core.parseReceipt(text), null, text);
+
+  assert.deepEqual(core.receiptTags("calendarkit CK-55, footykit FK-113").map(tag => [tag.text, tag.title, tag.recorded]), [["CK-55", "calendarkit CK-55", true], ["FK-113", "footykit FK-113", true]]);
+  assert.deepEqual(core.receiptTags("not recorded: question").map(tag => [tag.text, tag.recorded]), [["question", false]]);
+  assert.deepEqual(core.receiptTags(undefined), []);
+
+  // Apply to a 5-item batch: a reply joins item 1 and gets no tag of its own; item 3 has no line.
+  const at = ms => new Date(Date.UTC(2026, 11, 14, 0, 0, 0, ms)).toISOString();
+  const messages = [
+    { id: "old", text: "before", createdAt: at(0) },
+    { id: "d", type: "divider", createdAt: at(1) },
+    { id: "a", text: "one", createdAt: at(10) },
+    { id: "b", text: "two", createdAt: at(20) },
+    { id: "c", text: "three", became: "stale X-1", createdAt: at(30) },
+    { id: "r", text: "more", replyToId: "a", became: "stale X-2", createdAt: at(35) },
+    { id: "e", text: "four", createdAt: at(40) },
+    { id: "f", text: "five", createdAt: at(50) }
+  ];
+  assert.equal(core.batchReceiptStatus(messages, "d"), null, "no receipt read yet");
+  const missing3 = core.parseReceipt("RECEIPT 2026-12-10\n1 → bettracker BT-88\n2 → calendarkit I-11\n4 → not recorded: question\n5 → gauntlet GT-41\n9 → bettracker BT-99");
+  const result = core.applyReceipt(messages, "d", missing3);
+  assert.deepEqual(result.missing, [3]);
+  assert.deepEqual(result.extra, [9]);
+  assert.equal(result.items, 5);
+  assert.deepEqual(messages.map(message => message.became), [undefined, undefined, "bettracker BT-88", "calendarkit I-11", undefined, undefined, "not recorded: question", "gauntlet GT-41"]);
+  assert.equal("became" in messages[4], false, "a stale tag is removed, not left empty");
+  assert.equal(messages[1].receiptDay, "2026-12-10");
+  assert.deepEqual(core.batchReceiptStatus(messages, "d"), { day: "2026-12-10", items: 5, accounted: 4, missing: [3] });
+  assert.equal(core.receiptStatusText(core.batchReceiptStatus(messages, "d")), "5 sent · 4 accounted for · 3 not accounted for");
+  // The same receipt again changes nothing; a newer one replaces every tag.
+  assert.deepEqual(core.applyReceipt(messages, "d", missing3).changedIds, []);
+  const newer = core.parseReceipt("RECEIPT 2026-12-11\n1 → footykit FK-1\n2 → footykit FK-2\n3 → footykit FK-3\n4 → footykit FK-4\n5 → footykit FK-5");
+  assert.deepEqual(core.applyReceipt(messages, "d", newer).missing, []);
+  assert.deepEqual(messages.map(message => message.became), [undefined, undefined, "footykit FK-1", "footykit FK-2", "footykit FK-3", undefined, "footykit FK-4", "footykit FK-5"]);
+  assert.equal(core.receiptStatusText(core.batchReceiptStatus(messages, "d")), "5 sent · 5 accounted for");
+  // An item written after the receipt is not accounted for until a newer receipt is read.
+  messages.push({ id: "g", text: "six", createdAt: at(60) });
+  assert.equal(core.receiptStatusText(core.batchReceiptStatus(messages, "d")), "6 sent · 5 accounted for · 6 not accounted for");
+  assert.equal(core.applyReceipt(messages, "nope", newer), null);
+});
