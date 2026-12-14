@@ -542,3 +542,35 @@ test("SC-33 receipts: only the RECEIPT block is read, in odd formats too; items 
   assert.equal(core.receiptStatusText(core.batchReceiptStatus(messages, "d")), "6 sent · 5 accounted for · 6 not accounted for");
   assert.equal(core.applyReceipt(messages, "nope", newer), null);
 });
+
+test("SC-34 sent state: copy stores sentAt on the divider; items written after it are new since sent; the receipt part says no fact twice", () => {
+  const at = minute => new Date(Date.UTC(2026, 11, 14, 10, minute)).toISOString();
+  const messages = [
+    { id: "d", type: "divider", createdAt: at(0) },
+    { id: "a", text: "one", createdAt: at(1) },
+    { id: "b", text: "two", createdAt: at(2) }
+  ];
+  assert.deepEqual(core.batchSentStatus(messages, "d"), { sentAt: null, items: 2, newItems: [] });
+  assert.equal(core.batchSentStatus(messages, "nope"), null);
+  assert.equal(core.setBatchSent(messages[0], at(3)), true);
+  assert.equal(core.setBatchSent(messages[0], at(3)), false, "the same time again changes nothing");
+  assert.equal(messages[0].sentAt, at(3));
+  // A reply to an item joins it: not a new item. A new item and a picture with it count once.
+  messages.push({ id: "c", text: "follow-up", replyToId: "a", createdAt: at(4) });
+  messages.push({ id: "e", text: "three", createdAt: at(5) });
+  assert.deepEqual(core.batchSentStatus(messages, "d"), { sentAt: at(3), items: 3, newItems: [3] });
+  // With a receipt for the sent items: no "N sent", and the new item is not listed as missing.
+  core.applyReceipt(messages, "d", core.parseReceipt("RECEIPT 2026-12-14\n1 → selfchat SC-40\n2 → selfchat SC-41"));
+  const receipt = core.batchReceiptStatus(messages, "d");
+  assert.equal(core.receiptStatusText(receipt), "3 sent · 2 accounted for · 3 not accounted for", "unchanged without a send");
+  assert.equal(core.receiptStatusText(receipt, core.batchSentStatus(messages, "d")), "2 accounted for");
+  // A sent item with no line is still listed.
+  core.applyReceipt(messages, "d", core.parseReceipt("RECEIPT 2026-12-15\n1 → selfchat SC-40"));
+  assert.equal(core.receiptStatusText(core.batchReceiptStatus(messages, "d"), core.batchSentStatus(messages, "d")), "1 accounted for · 2 not accounted for");
+  assert.equal(core.setBatchSent(messages[0], null), true);
+  assert.equal("sentAt" in messages[0], false);
+  assert.equal(core.setBatchSent(messages[0], null), false);
+  assert.equal(core.sentDayText(at(3), new Date(at(9))), new Date(at(3)).toLocaleDateString("en-GB", { day: "numeric", month: "short" }));
+  assert.match(core.sentDayText("2025-03-02T12:00:00Z", new Date(at(9))), /^2 Mar 2025$/);
+  assert.equal(core.sentDayText("not a date"), "");
+});

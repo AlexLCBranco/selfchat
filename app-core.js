@@ -631,11 +631,51 @@
     for (let item = 1; item <= batch.items; item += 1) if (!accounted.has(item)) missing.push(item);
     return { day: divider.receiptDay, items: batch.items, accounted: accounted.size, missing };
   }
-  function receiptStatusText(status) {
+  // With `sent` (SC-34) the divider already says "Sent 14 Dec" and how many items are new since:
+  // the receipt part then drops "N sent", and items new since the send are not listed again.
+  function receiptStatusText(status, sent = null) {
     if (!status) return "";
-    const parts = [`${status.items} sent`, `${status.accounted} accounted for`];
-    if (status.missing.length) parts.push(`${status.missing.join(", ")} not accounted for`);
+    const newItems = new Set(sent?.newItems || []);
+    const missing = status.missing.filter(item => !newItems.has(item));
+    const parts = sent?.sentAt ? [`${status.accounted} accounted for`] : [`${status.items} sent`, `${status.accounted} accounted for`];
+    if (missing.length) parts.push(`${missing.join(", ")} not accounted for`);
     return parts.join(" · ");
+  }
+
+  // SC-34: "Copy batch" stores the time on the divider as `sentAt`. Items whose first message was
+  // written after it are "new since sent". Null for an unknown divider.
+  function batchSentStatus(messages, dividerId) {
+    const divider = (messages || []).find(message => message.id === dividerId);
+    const { numbers, batches } = batchNumbers(messages);
+    const batch = batches.get(dividerId);
+    if (!divider || !batch) return null;
+    const sentMs = Date.parse(divider.sentAt || "");
+    if (!Number.isFinite(sentMs)) return { sentAt: null, items: batch.items, newItems: [] };
+    const byId = new Map(messages.map(message => [message.id, message]));
+    const firstWritten = new Map();
+    batch.itemIds.forEach(id => {
+      const { item } = numbers.get(id);
+      if (!firstWritten.has(item)) firstWritten.set(item, Date.parse(byId.get(id)?.createdAt || ""));
+    });
+    const newItems = [...firstWritten].filter(([, at]) => at > sentMs).map(([item]) => item);
+    return { sentAt: divider.sentAt, items: batch.items, newItems };
+  }
+  // "14 Dec" (the device's own day), with the year when it is not this year.
+  function sentDayText(sentAt, now = new Date()) {
+    const date = new Date(sentAt);
+    if (Number.isNaN(date.getTime())) return "";
+    const options = { day: "numeric", month: "short" };
+    if (date.getFullYear() !== new Date(now).getFullYear()) options.year = "numeric";
+    return date.toLocaleDateString("en-GB", options);
+  }
+  // Sets or clears `sentAt` on the divider; returns whether it changed.
+  function setBatchSent(divider, sentAt) {
+    if (!divider) return false;
+    const value = sentAt || null;
+    if ((divider.sentAt || null) === value) return false;
+    if (value) divider.sentAt = value;
+    else delete divider.sentAt;
+    return true;
   }
 
   // The batch's pictures in order, each with its number.
@@ -670,5 +710,5 @@
     return { attachments, messages };
   }
 
-  return { isBatchDivider, looksLikeDashDivider, batchNumbers, batchCopyText, batchImages, DEFAULT_PROJECTS, normalizeProjectName, parseProjectList, lastUsedProject, projectChoices, setMessageProject, ITEM_KINDS, normalizeKind, nextKind, setMessageKind, parseReceipt, normalizeReceiptOutcome, receiptTags, applyReceipt, batchReceiptStatus, receiptStatusText, createTextSendController, sortChatsByPinAndActivity, groupGlobalMessages, reorderChat, moveChatByOffset, setChatPinned, setMessageFlag, messageMatchesFilters, normalizeMessageTags, setChatNote, resolveSplitChatId, duplicateMessage, parseFencedCode, moveMessages, moveMessagesToTrash, undoMessagesToTrash, messagePlainText, copySelectedText, chatSections, normalizeSectionName, addSection, renameSection, removeSection, sectionTimeBefore, buildTimeline, messagesBelowSection, sectionCopyText, resolveReply, createAttachmentBatch };
+  return { isBatchDivider, looksLikeDashDivider, batchNumbers, batchCopyText, batchImages, DEFAULT_PROJECTS, normalizeProjectName, parseProjectList, lastUsedProject, projectChoices, setMessageProject, ITEM_KINDS, normalizeKind, nextKind, setMessageKind, parseReceipt, normalizeReceiptOutcome, receiptTags, applyReceipt, batchReceiptStatus, receiptStatusText, batchSentStatus, sentDayText, setBatchSent, createTextSendController, sortChatsByPinAndActivity, groupGlobalMessages, reorderChat, moveChatByOffset, setChatPinned, setMessageFlag, messageMatchesFilters, normalizeMessageTags, setChatNote, resolveSplitChatId, duplicateMessage, parseFencedCode, moveMessages, moveMessagesToTrash, undoMessagesToTrash, messagePlainText, copySelectedText, chatSections, normalizeSectionName, addSection, renameSection, removeSection, sectionTimeBefore, buildTimeline, messagesBelowSection, sectionCopyText, resolveReply, createAttachmentBatch };
 });

@@ -458,6 +458,72 @@ test("SC-33: a receipt pasted on the phone tags each item, is stored on the mess
   assert.deepEqual(errors, []);
 });
 
+test("SC-34: Copy batch on the phone marks the batch sent in the cloud log; offline it shows sent and \"1 new since sent\"; offline marks are refused", async () => {
+  const context = await browser.newContext({ ...PHONE });
+  await context.addInitScript(() => {
+    window.__copied = [];
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async text => { window.__copied.push(text); }, readText: async () => "", write: async () => {} } });
+  });
+  const page = await context.newPage();
+  watch(page);
+  await page.goto(BASE);
+  if (await page.locator("#password").count()) {
+    await page.fill("#password", PASSWORD);
+    await page.press("#password", "Enter");
+  }
+  await appReady(page);
+  await page.click("#dividerButton");
+  await page.waitForFunction(() => [...document.querySelectorAll("#messageList .batch-divider")].at(-1)?.querySelector(".delivery-status.seen"), null, { timeout: 30000 });
+  const last = () => page.locator("#messageList .batch-divider").last();
+  const dividerId = await last().getAttribute("data-message-id");
+  assert.equal(await last().locator(".batch-state").textContent(), "Open");
+  for (const text of ["sent item a", "sent item b"]) {
+    await page.fill("#messageInput", text);
+    await page.press("#messageInput", "Enter");
+  }
+  await page.waitForFunction(() => document.querySelectorAll("#messageList .delivery-status.pending").length === 0, null, { timeout: 30000 });
+  const stored = async () => (await records()).flatMap(record => record.ops).filter(op => op.op === "put" && op.store === "messages" && op.value.id === dividerId).at(-1)?.value;
+  const day = await page.evaluate(() => new Date().toLocaleDateString("en-GB", { day: "numeric", month: "short" }));
+  const stateIs = text => page.waitForFunction(([id, expected]) => document.querySelector(`#messageList [data-message-id="${id}"] .batch-state`)?.textContent === expected, [dividerId, text]);
+
+  await last().locator("[data-batch-copy]").tap();
+  await stateIs(`Sent ${day}`);
+  assert.equal(await page.evaluate(() => window.__copied.at(-1)), "1. sent item a\n2. sent item b");
+  for (const deadline = Date.now() + 10000; ;) {
+    if (Date.parse((await stored())?.sentAt) > 0) break;
+    if (Date.now() > deadline) throw new Error("the send was not stored on the divider");
+    await new Promise(resolve => setTimeout(resolve, 200));
+  }
+  const sentAt = (await stored()).sentAt;
+  await page.fill("#messageInput", "sent item c");
+  await page.press("#messageInput", "Enter");
+  await page.waitForFunction(() => document.querySelectorAll("#messageList .delivery-status.pending").length === 0, null, { timeout: 30000 });
+  await page.waitForFunction(id => document.querySelector(`#messageList [data-message-id="${id}"] .batch-new`)?.textContent === "1 new since sent", dividerId);
+
+  // Offline and reopened: the state comes from this device's copy.
+  await readyForOffline(page);
+  await until(page, async sent => (await SelfChatDevice.loadRecords()).some(record => record.ops.some(op => op.op === "put" && op.value?.sentAt === sent)), sentAt);
+  // The device copy catches up on its own: wait for the item written after the send too.
+  await until(page, async () => (await SelfChatDevice.loadRecords()).some(record => record.ops.some(op => op.op === "put" && op.value?.text === "sent item c")));
+  await context.setOffline(true);
+  await page.reload();
+  await appReady(page);
+  await stateIs(`Sent ${day}`);
+  assert.equal(await last().locator(".batch-new").textContent(), "1 new since sent");
+  // Offline: the batch is still copied, but not marked sent, and says so; "Sent" cannot be undone either.
+  await last().locator("[data-batch-copy]").tap();
+  await page.waitForFunction(() => /not marked sent/.test(document.querySelector("#toast")?.textContent || ""));
+  assert.equal(await page.evaluate(() => window.__copied.at(-1)), "1. sent item a\n2. sent item b\n3. sent item c");
+  assert.equal(await last().locator(".batch-new").textContent(), "1 new since sent");
+  await last().locator("button.batch-state").tap();
+  await page.waitForFunction(() => /Could not be marked open/.test(document.querySelector("#toast")?.textContent || ""));
+  await stateIs(`Sent ${day}`);
+  await context.setOffline(false);
+  await context.close();
+  assert.equal((await stored()).sentAt, sentAt);
+  assert.deepEqual(errors, []);
+});
+
 test("ticks (SC-29): a yellow clock until stored, then the yellow double seen tick, on text and pictures; no other tick", async () => {
   const YELLOW = "rgb(255, 213, 79)";
   const { context, page } = await signedInPhone({ serviceWorkers: "block" });

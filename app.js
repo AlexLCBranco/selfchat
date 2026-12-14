@@ -1582,7 +1582,7 @@ function batchDividerHtml(message, readOnly) {
   const selected = selectedMessageIds.has(message.id);
   return `<article class="message batch-divider${hasSelection() ? " selection-mode" : ""}${selected ? " selected" : ""}${readOnly ? " global-message" : ""}" data-message-id="${id}" aria-selected="${selected}">
     <span class="batch-divider-line" aria-hidden="true"></span>
-    <span class="batch-summary">Batch</span><span class="batch-receipt" hidden></span>
+    <span class="batch-summary">Batch</span><span class="batch-status" hidden>${readOnly ? `<span class="batch-state" hidden></span>` : `<button class="batch-state" type="button" data-batch-state hidden></button>`}<span class="batch-new" hidden></span><span class="batch-receipt" hidden></span></span>
     ${readOnly ? "" : `<button class="batch-action" type="button" data-batch-copy title="Copy every item of this batch as a numbered list">Copy batch</button><button class="batch-action" type="button" data-batch-receipt title="Paste the receipt Claude chat sent back for this batch">Paste receipt</button><button class="batch-action" type="button" data-batch-pictures title="Save this batch's pictures as img 1, img 2, …" hidden>Save pictures</button><button class="message-menu-trigger" type="button" aria-label="Divider options"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg></button>`}
     <span class="batch-divider-line" aria-hidden="true"></span>
     <span class="message-meta">${messageMetaHtml(message)}</span>
@@ -2128,13 +2128,31 @@ function refreshBatchNumbers() {
     const items = `${batch.items} item${batch.items === 1 ? "" : "s"}`;
     const pictures = batch.images ? ` · ${batch.images} picture${batch.images === 1 ? "" : "s"}` : "";
     setText(article.querySelector(".batch-summary"), `Batch · ${items}${pictures}`);
+    // SC-34: "Open", or "Sent 14 Dec" once Copy batch was used, and how many items are new since.
+    const sent = SelfChatAppCore.batchSentStatus(chatMessages, article.dataset.messageId);
     // SC-33: once a receipt was read, how many items it accounts for, and which numbers it does not.
     const status = SelfChatAppCore.batchReceiptStatus(chatMessages, article.dataset.messageId);
+    const stateElement = article.querySelector(".batch-state");
+    // A batch with a receipt but no stored send (read before SC-34) was sent: no "Open".
+    setText(stateElement, sent?.sentAt ? `Sent ${SelfChatAppCore.sentDayText(sent.sentAt)}` : status ? "" : "Open");
+    if (stateElement) {
+      stateElement.classList.toggle("sent", Boolean(sent?.sentAt));
+      stateElement.title = sent?.sentAt ? `Copied ${new Date(sent.sentAt).toLocaleString()}${stateElement.tagName === "BUTTON" ? " · click to mark it not sent" : ""}` : "Not copied yet";
+      if (stateElement.tagName === "BUTTON") stateElement.disabled = !sent?.sentAt;
+    }
+    const newCount = sent?.newItems.length || 0;
+    setText(article.querySelector(".batch-new"), newCount ? `${newCount} new since sent` : "");
     const receipt = article.querySelector(".batch-receipt");
-    setText(receipt, SelfChatAppCore.receiptStatusText(status));
+    const receiptText = SelfChatAppCore.receiptStatusText(status, sent);
+    setText(receipt, receiptText);
     if (receipt) {
-      receipt.classList.toggle("complete", Boolean(status) && !status.missing.length);
+      receipt.classList.toggle("complete", Boolean(status) && !/not accounted for/.test(receiptText));
       receipt.title = status ? `Receipt ${status.day}` : "";
+    }
+    const row = article.querySelector(".batch-status");
+    if (row) {
+      const show = [...row.children].some(child => !child.hidden);
+      if (row.hidden === show) row.hidden = !show;
     }
     const save = article.querySelector("[data-batch-pictures]");
     if (save) save.hidden = !batch.images;
@@ -2166,9 +2184,42 @@ async function copyBatch(dividerId) {
   if (!text) return showToast("Nothing in this batch yet");
   try {
     await navigator.clipboard.writeText(text);
-    const count = SelfChatAppCore.batchNumbers(messagesFor()).batches.get(dividerId)?.items || 0;
-    showToast(`Batch copied · ${count} item${count === 1 ? "" : "s"}`);
-  } catch (_) { showToast("Batch could not be copied", 5000); }
+  } catch (_) { return showToast("Batch could not be copied", 5000); }
+  const count = SelfChatAppCore.batchNumbers(messagesFor()).batches.get(dividerId)?.items || 0;
+  const copied = `Batch copied · ${count} item${count === 1 ? "" : "s"}`;
+  // SC-34: copying marks the batch sent today; Undo puts back what it said before.
+  const previous = messagesFor().find(message => message.id === dividerId)?.sentAt || null;
+  const result = await changeBatchSent(dividerId, new Date().toISOString());
+  if (result === "failed") return showToast(`${copied} · not marked sent (needs a connection)`, 5000);
+  showToast(`${copied} · marked sent`, 6000, { label: "Undo", run: () => changeBatchSent(dividerId, previous, "Undo could not be saved (needs a connection)") });
+}
+
+// SC-34: sets or clears the divider's `sentAt` and saves it; an edit, so it needs a connection.
+async function changeBatchSent(dividerId, sentAt, failureText = "") {
+  const divider = state.messages.find(message => message.id === dividerId);
+  if (!divider) return "failed";
+  const before = structuredClone(divider);
+  if (!SelfChatAppCore.setBatchSent(divider, sentAt)) return "unchanged";
+  divider.updatedAt = new Date().toISOString();
+  try {
+    await saveState();
+    refreshBatchNumbers();
+    return "saved";
+  } catch (_) {
+    Object.keys(divider).forEach(key => delete divider[key]);
+    Object.assign(divider, before);
+    refreshBatchNumbers();
+    if (failureText) showToast(failureText, 5000);
+    return "failed";
+  }
+}
+
+// One click on "Sent 14 Dec" marks the batch not sent; the toast can put it back.
+async function markBatchOpen(dividerId) {
+  const previous = state.messages.find(message => message.id === dividerId)?.sentAt || null;
+  if (!previous) return;
+  const result = await changeBatchSent(dividerId, null, "Could not be marked open (needs a connection)");
+  if (result === "saved") showToast("Batch marked open", 6000, { label: "Undo", run: () => changeBatchSent(dividerId, previous, "Undo could not be saved (needs a connection)") });
 }
 
 // Each picture of the batch downloaded as "img N" (its own file type), in order.
@@ -4509,6 +4560,13 @@ elements.messageList.addEventListener("click", async event => {
     await cycleKind(messageId);
     // Keep the keyboard on the chip after it is drawn again.
     if (document.activeElement === document.body || !document.activeElement) elements.messageList.querySelector(`[data-message-id="${CSS.escape(messageId)}"] > [data-kind-chip]`)?.focus();
+    return;
+  }
+  const stateButton = event.target.closest("[data-batch-state]");
+  if (stateButton) {
+    event.preventDefault();
+    event.stopPropagation();
+    await markBatchOpen(stateButton.closest("[data-message-id]").dataset.messageId);
     return;
   }
   const receiptButton = event.target.closest("[data-batch-receipt]");

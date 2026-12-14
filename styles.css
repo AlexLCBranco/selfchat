@@ -674,10 +674,18 @@ span.kind-chip { cursor: default; }
 .receipt-tags { display: flex; flex-wrap: wrap; gap: 4px; max-width: calc(100% - 64px); margin: 5px 64px 1px 0; }
 .receipt-tag { max-width: 160px; padding: 0 7px; overflow: hidden; border: 1px solid rgba(37,211,102,.5); border-radius: 4px; color: #4ade80; background: rgba(37,211,102,.1); font-size: 11px; font-weight: 600; line-height: 17px; text-overflow: ellipsis; white-space: nowrap; cursor: default; }
 .receipt-tag.not-recorded { border-style: dashed; border-color: rgba(230,245,241,.3); color: #aebac1; background: transparent; font-weight: 500; }
-.message.batch-divider:has(> .batch-receipt:not([hidden])) { flex-wrap: wrap; row-gap: 4px; }
-.batch-receipt { order: 1; flex-basis: 100%; min-width: 0; color: #ffb74d; text-align: center; overflow-wrap: anywhere; }
+/* SC-34: one status row under the divider line: "Open" or "Sent 14 Dec", "3 new since sent", then the receipt count. */
+.message.batch-divider:has(> .batch-status:not([hidden])) { flex-wrap: wrap; row-gap: 4px; }
+.batch-status { order: 1; flex-basis: 100%; min-width: 0; text-align: center; overflow-wrap: anywhere; }
+.batch-status[hidden], .batch-status > [hidden] { display: none; }
+.batch-status > :not([hidden]) ~ :not([hidden])::before { content: " · "; color: #8696a0; }
+.batch-state { padding: 0; border: 0; color: #8696a0; background: none; font: inherit; }
+button.batch-state.sent { color: #7dd3fc; cursor: pointer; }
+button.batch-state.sent:hover, button.batch-state.sent:focus-visible { outline: 0; text-decoration: underline; }
+span.batch-state.sent { color: #7dd3fc; }
+.batch-new { color: #ffd54f; }
+.batch-receipt { color: #ffb74d; }
 .batch-receipt.complete { color: #4ade80; }
-.batch-receipt[hidden] { display: none; }
 #receiptInput { width: 100%; min-height: 200px; resize: vertical; font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
 .receipt-error { margin: 0 0 12px; color: #ff8a80; font-size: 12px; line-height: 1.5; }
 .receipt-error[hidden] { display: none; }
