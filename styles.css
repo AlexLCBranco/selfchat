@@ -219,8 +219,8 @@ body.marquee-selecting { user-select: none; cursor: crosshair; }
 .section-divider.unnamed .section-name { color: var(--muted); background: transparent; box-shadow: none; font-weight: 400; }
 .section-divider:hover .section-name, .section-divider:hover .section-delete, .section-divider:focus-within .section-name, .section-divider:focus-within .section-delete { opacity: 1; }
 .message { --bubble-max: 78%; position: relative; align-self: flex-end; width: fit-content; max-width: min(760px, var(--bubble-max)); margin: 2px 0; padding: 7px 9px 5px; border-radius: 8px 0 8px 8px; background: var(--bubble); box-shadow: 0 1px 1px var(--shadow); }
-/* Bubbles off screen skip layout and paint (SC-36); the clip margin keeps the tail and shadow. */
-.message-list:not(.global-message-list) > .message { content-visibility: auto; contain-intrinsic-size: auto 240px auto 64px; overflow-clip-margin: 12px; }
+/* Bubbles off screen skip layout and paint (SC-36); the clip margin keeps the tail, shadow and batch number. */
+.message-list:not(.global-message-list) > .message { content-visibility: auto; contain-intrinsic-size: auto 240px auto 64px; overflow-clip-margin: 40px; }
 .message:hover { background: var(--bubble-hover); }
 .message::after { content: ""; position: absolute; right: -8px; top: 0; border-top: 8px solid var(--bubble); border-right: 8px solid transparent; }
 .message:hover::after { border-top-color: var(--bubble-hover); }
@@ -332,7 +332,7 @@ body.marquee-selecting { user-select: none; cursor: crosshair; }
 .sticker-image-choice img { width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 2px 2px rgba(0,0,0,.35)); }
 .sticker-choice-fallback { color: var(--muted); }
 
-.composer { min-width: 0; display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; align-items: end; gap: 6px; padding: var(--composer-block-padding) 16px; background: var(--header); }
+.composer { min-width: 0; display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto auto; align-items: end; gap: 6px; padding: var(--composer-block-padding) 16px; background: var(--header); }
 .reply-composer-preview { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 10px; border-left: 3px solid var(--accent); border-radius: 6px; background: #182229; }
 .reply-composer-preview span { min-width: 0; display: grid; gap: 2px; }
 .reply-composer-preview strong { color: var(--accent); font-size: 10px; }
@@ -627,4 +627,27 @@ dialog:has(.chat-notes-card) { width: min(650px, calc(100% - 40px)); }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; transition: none !important; }
+}
+
+/* SC-30: batch dividers (messages drawn as a line), item numbers and picture numbers. */
+.message.batch-divider { align-self: stretch; width: auto; max-width: none; display: flex; align-items: center; gap: 10px; margin: 14px 0 8px; padding: 0; border-radius: 0; color: #8696a0; background: none; box-shadow: none; font-size: 12px; }
+.message.batch-divider:hover { background: none; }
+.message.batch-divider::after { display: none; }
+.message.batch-divider.selected { outline: 1px solid var(--accent); outline-offset: 4px; }
+.batch-divider-line { flex: 1 1 0; min-width: 16px; border-top: 1px solid #3b4a54; }
+.batch-summary { white-space: nowrap; }
+.batch-action { flex: 0 0 auto; padding: 3px 9px; border: 1px solid #3b4a54; border-radius: 6px; color: var(--accent); background: transparent; font: inherit; cursor: pointer; }
+.batch-action:hover, .batch-action:focus-visible { background: rgba(255,255,255,.06); outline: 0; }
+.message.batch-divider .message-menu-trigger { position: static; opacity: .7; background: transparent; }
+.message.batch-divider .message-meta { margin: 0; transform: none; }
+.batch-number { position: absolute; top: 3px; left: -32px; min-width: 22px; height: 22px; padding: 0 5px; border-radius: 11px; color: #aebac1; background: #233138; font-size: 11px; font-weight: 600; line-height: 22px; text-align: center; }
+.batch-img { position: absolute; z-index: 1; bottom: 6px; left: 6px; padding: 1px 6px; border-radius: 4px; color: #ffd54f; background: rgba(11,20,26,.82); font-size: 11px; font-weight: 600; pointer-events: none; }
+.batch-number[hidden], .batch-img[hidden] { display: none; }
+.image-message:has(> .batch-number:not([hidden])) { overflow: visible; }
+.batch-break { display: none; }
+@media (max-width: 600px) {
+  /* Phone: the line, summary and tick on one row; the buttons centred under it. */
+  .message.batch-divider { flex-wrap: wrap; justify-content: center; row-gap: 6px; gap: 8px; }
+  .batch-break { display: block; flex-basis: 100%; height: 0; }
+  .message.batch-divider .batch-action, .message.batch-divider .message-menu-trigger { order: 2; }
 }

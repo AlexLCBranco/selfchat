@@ -471,3 +471,9 @@ Reason: the SC-22 spec items 5, 6 and 13 and the approved SC-26, SC-27 and SC-28
 Replaces the SC-27 rule of 2026-12-10 (clock / one tick = stored in the cloud / two ticks = also in a backup outside it). A message shows a yellow clock until the cloud confirms it stored it, then the standard double "seen" tick in yellow; no grey and no single tick, on desktop and phone, text, pictures, files and stickers. Whether the PC copy or the second backup has a message no longer shows on the message; their state stays in the data status panel and its warnings. A refused send still goes back to the composer (SC-22d).
 
 Reason: the owner approved SC-29 (2026-12-10: "either a yellow clock or the yellow standard tick with seen cause its just me") and asked for it to be built on 2026-12-14; he is the only reader, so delivered and seen are the same.
+
+## 2026-12-14 — A batch divider is a message (SC-30, v3.6.0)
+
+Replaces, for batch dividers only, the SC-18 rule "Dividers are not messages". A batch divider is a message with `type: "divider"` (no text needed; one turned from a typed dash line keeps its text): it is sent like a message (clock, then the seen tick; queued offline), deleted to Trash and restored like one, and moved with a chat like one. Search and message copy skip it; the sidebar preview and Trash call it "Batch divider". Item and picture numbers are worked out from the chat's order every time it is drawn, never stored. SC-18 section dividers stay as they are (chat-record sections, no numbers).
+
+Reason: the owner chose "A message (Recommended)" on 2026-12-14 after a mockup: it works offline and is deleted or moved like everything else, with no second kind of record to sync.

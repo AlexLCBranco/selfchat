@@ -239,6 +239,34 @@ test("share to SelfChat: shared text, link and picture land in the chosen chat's
   assert.deepEqual(errors, []);
 });
 
+test("SC-30: a batch divider sent with no connection waits with a clock, numbers what follows, and is stored once as a message", async () => {
+  const { context, page } = await signedInPhone();
+  await page.fill("#messageInput", "online before the batch");
+  await page.press("#messageInput", "Enter");
+  await page.waitForSelector("#messageList .delivery-status.seen");
+  await readyForOffline(page);
+
+  await context.setOffline(true);
+  await page.click("#dividerButton");
+  await page.waitForSelector("#messageList .batch-divider .delivery-status.pending");
+  await page.fill("#messageInput", "batch item offline");
+  await page.press("#messageInput", "Enter");
+  const id = await messageIdOf(page, "batch item offline");
+  assert.equal(await page.textContent(`#messageList [data-message-id="${id}"] > .batch-number`), "1");
+  assert.equal(await page.textContent("#messageList .batch-divider .batch-summary"), "Batch · 1 item");
+
+  await context.setOffline(false);
+  await page.waitForFunction(() => document.querySelectorAll("#messageList .delivery-status.pending").length === 0, null, { timeout: 30000 });
+  const dividers = (await records()).flatMap(record => record.ops).filter(op => op.op === "put" && op.store === "messages" && op.value.type === "divider");
+  assert.equal(dividers.length, 1, "the divider is stored once");
+  await page.reload();
+  await appReady(page);
+  await page.waitForSelector('#messageList .message-text:text-is("batch item offline")');
+  assert.equal(await page.textContent(`#messageList [data-message-id="${id}"] > .batch-number`), "1");
+  await context.close();
+  assert.deepEqual(errors, []);
+});
+
 test("ticks (SC-29): a yellow clock until stored, then the yellow double seen tick, on text and pictures; no other tick", async () => {
   const YELLOW = "rgb(255, 213, 79)";
   const { context, page } = await signedInPhone({ serviceWorkers: "block" });

@@ -388,3 +388,33 @@ test("attachment batch creates image and file messages with one reply binding", 
     type: "file", attachmentId: "id-3", fileName: "notes.pdf", fileType: "application/pdf", fileSize: 34
   });
 });
+
+test("SC-30 batches: pictures sent together are one item, a reply to an older batch starts a new item, files use their label", () => {
+  const at = ms => new Date(Date.UTC(2026, 0, 1) + ms).toISOString();
+  const messages = [
+    { id: "d1", type: "divider", createdAt: at(0) },
+    { id: "x", text: "first batch item", createdAt: at(1000) },
+    { id: "d2", type: "divider", createdAt: at(2000) },
+    // One send of three pictures: the caption is on the first, each is 1 ms after the one before.
+    { id: "p1", type: "image", imageId: "i1", caption: "three shots", createdAt: at(3000) },
+    { id: "p2", type: "image", imageId: "i2", caption: "", createdAt: at(3001) },
+    { id: "p3", type: "image", imageId: "i3", caption: "", createdAt: at(3002) },
+    // A picture sent on its own a moment later is a new item.
+    { id: "p4", type: "image", imageId: "i4", caption: "", createdAt: at(9000) },
+    { id: "r", text: "about the first batch", replyToId: "x", createdAt: at(10000) },
+    { id: "f", type: "file", attachmentId: "a", fileName: "notes.txt", caption: "", createdAt: at(11000) },
+    { id: "s", text: "   ", createdAt: at(12000) }
+  ];
+  const { numbers, batches } = core.batchNumbers(messages);
+  assert.deepEqual(["p1", "p2", "p3", "p4", "r", "f"].map(id => [numbers.get(id).item, numbers.get(id).img]), [[1, 1], [1, 2], [1, 3], [2, 4], [3, null], [4, null]]);
+  assert.equal(numbers.has("d1"), false);
+  assert.deepEqual({ items: batches.get("d2").items, images: batches.get("d2").images }, { items: 5, images: 4 });
+  assert.equal(core.batchCopyText(messages, "d2"), "1. three shots (img 1, img 2, img 3)\n2. (img 4)\n3. about the first batch\n4. notes.txt\n5.");
+  assert.deepEqual(core.batchImages(messages, "d2").map(item => item.img), [1, 2, 3, 4]);
+  assert.equal(core.batchCopyText(messages, "missing"), "");
+  assert.equal(core.messagePlainText({ type: "divider" }), "");
+  assert.equal(core.looksLikeDashDivider({ text: "----------" }), true);
+  assert.equal(core.looksLikeDashDivider({ text: "— — —" }), false);
+  assert.equal(core.looksLikeDashDivider({ text: "--" }), false);
+  assert.equal(core.looksLikeDashDivider({ text: "-- note" }), false);
+});

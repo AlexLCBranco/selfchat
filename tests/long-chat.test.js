@@ -198,3 +198,21 @@ test("jumping to an old message draws it; a new message still shows at the botto
   assert.equal(await page.locator("#messageList [data-message-id]").count(), 120);
   assert.deepEqual(errors, []);
 });
+
+test("the oldest message of a short chat, restored from Trash, shows again without scrolling (SC-36 regression)", async t => {
+  const { page, errors } = await openApp(t, 3);
+  await page.click(`[data-chat-open-id] .chat-row-name:text-is("Hoops")`);
+  await page.waitForSelector('#messageList [data-message-id="m-0"]');
+  await page.click('#messageList [data-message-id="m-0"]', { button: "right" });
+  await page.click('#messageContextMenu [data-action="delete"]');
+  await page.waitForSelector('#messageList [data-message-id="m-0"]', { state: "detached" });
+  await page.click("#settingsButton");
+  await page.click("#openTrashButton");
+  await page.waitForSelector("#trashDialog[open]");
+  await page.click('.trash-row [data-trash-action="restore"]');
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await page.waitForSelector('#messageList [data-message-id="m-0"]', { timeout: 5000 });
+  assert.deepEqual(await page.$$eval("#messageList [data-message-id]", items => items.map(item => item.dataset.messageId)), ["m-0", "m-1", "m-2"]);
+  assert.deepEqual(errors, []);
+});

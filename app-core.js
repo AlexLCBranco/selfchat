@@ -242,6 +242,7 @@
     if (message.type === "image") return message.caption || message.imageName || "Image";
     if (message.type === "file") return message.caption || message.fileName || "File";
     if (message.type === "sticker") return stickerLabel;
+    if (message.type === "divider") return "";
     return message.text || "";
   }
 
@@ -346,6 +347,85 @@
     };
   }
 
+  // SC-30: batch dividers are messages of type "divider". Every message after one is numbered as
+  // an item, restarting at the next divider; pictures are counted on their own (img 1, img 2, ...).
+  // A reply to an item of the same batch, and the extra pictures of one send (no caption, sent
+  // within a few ms of the previous attachment), share that item's number. Nothing is stored.
+  const DASH_LINE = /^\s*[-‐‑‒–—―_=]{3,}\s*$/;
+  function isBatchDivider(message) {
+    return message?.type === "divider";
+  }
+  function looksLikeDashDivider(message) {
+    return Boolean(message) && !message.type && DASH_LINE.test(String(message.text || ""));
+  }
+  function isAttachment(message) {
+    return message?.type === "image" || message?.type === "file";
+  }
+  function batchNumbers(messages) {
+    const numbers = new Map();
+    const batches = new Map();
+    let batch = null;
+    let previous = null;
+    (messages || []).forEach(message => {
+      if (isBatchDivider(message)) {
+        batch = { dividerId: message.id, items: 0, images: 0, itemIds: [] };
+        batches.set(message.id, batch);
+        previous = null;
+        return;
+      }
+      if (!batch) return;
+      const repliedTo = message.replyToId ? numbers.get(message.replyToId) : null;
+      const sameSend = !repliedTo && previous && isAttachment(message) && isAttachment(previous) && !message.caption && !message.replyToId
+        && Date.parse(message.createdAt) - Date.parse(previous.createdAt) <= 5;
+      const shared = repliedTo?.dividerId === batch.dividerId ? repliedTo : sameSend ? numbers.get(previous.id) : null;
+      const item = shared ? shared.item : ++batch.items;
+      const img = message.type === "image" ? ++batch.images : null;
+      numbers.set(message.id, { item, img, dividerId: batch.dividerId, joined: Boolean(shared) });
+      batch.itemIds.push(message.id);
+      previous = message;
+    });
+    return { numbers, batches };
+  }
+
+  // The text pasted into Claude chat: one numbered line per item; a picture's caption is followed
+  // by "(img N)"; joined messages follow on the same line.
+  function batchCopyText(messages, dividerId, labelForMessage = messagePlainText) {
+    const { numbers, batches } = batchNumbers(messages);
+    const batch = batches.get(dividerId);
+    if (!batch) return "";
+    const byId = new Map((messages || []).map(message => [message.id, message]));
+    const items = new Map();
+    batch.itemIds.forEach(id => {
+      const message = byId.get(id);
+      const { item, img } = numbers.get(id);
+      if (!items.has(item)) items.set(item, { parts: [], imgs: [] });
+      const entry = items.get(item);
+      if (img) {
+        // Pictures sent together collect into one "(img 1, img 2)" after the caption.
+        const caption = String(message.caption || "").trim();
+        if (caption || !entry.pendingImgs) {
+          entry.pendingImgs = [];
+          entry.parts.push({ caption, imgs: entry.pendingImgs });
+        }
+        entry.pendingImgs.push(`img ${img}`);
+        return;
+      }
+      entry.pendingImgs = null;
+      const text = String(message.type ? labelForMessage(message) : message.text || "").trim();
+      if (text) entry.parts.push({ text });
+    });
+    return [...items.entries()].map(([item, entry]) => `${item}. ${entry.parts.map(part => part.imgs
+      ? [part.caption, `(${part.imgs.join(", ")})`].filter(Boolean).join(" ")
+      : part.text).join(" ")}`.trimEnd()).join("\n");
+  }
+
+  // The batch's pictures in order, each with its number.
+  function batchImages(messages, dividerId) {
+    const { numbers } = batchNumbers(messages);
+    return (messages || []).filter(message => message.type === "image" && numbers.get(message.id)?.dividerId === dividerId)
+      .map(message => ({ message, img: numbers.get(message.id).img }));
+  }
+
   function createAttachmentBatch(files, options) {
     const createdAt = Number(options.now());
     const attachments = [];
@@ -371,5 +451,5 @@
     return { attachments, messages };
   }
 
-  return { createTextSendController, sortChatsByPinAndActivity, groupGlobalMessages, reorderChat, moveChatByOffset, setChatPinned, setMessageFlag, messageMatchesFilters, normalizeMessageTags, setChatNote, resolveSplitChatId, duplicateMessage, parseFencedCode, moveMessages, moveMessagesToTrash, undoMessagesToTrash, messagePlainText, copySelectedText, chatSections, normalizeSectionName, addSection, renameSection, removeSection, sectionTimeBefore, buildTimeline, messagesBelowSection, sectionCopyText, resolveReply, createAttachmentBatch };
+  return { isBatchDivider, looksLikeDashDivider, batchNumbers, batchCopyText, batchImages, createTextSendController, sortChatsByPinAndActivity, groupGlobalMessages, reorderChat, moveChatByOffset, setChatPinned, setMessageFlag, messageMatchesFilters, normalizeMessageTags, setChatNote, resolveSplitChatId, duplicateMessage, parseFencedCode, moveMessages, moveMessagesToTrash, undoMessagesToTrash, messagePlainText, copySelectedText, chatSections, normalizeSectionName, addSection, renameSection, removeSection, sectionTimeBefore, buildTimeline, messagesBelowSection, sectionCopyText, resolveReply, createAttachmentBatch };
 });

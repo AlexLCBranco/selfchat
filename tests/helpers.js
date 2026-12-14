@@ -7,14 +7,21 @@ const path = require("path");
 const http = require("http");
 
 const ROOT = path.join(__dirname, "..");
-// Test files run in parallel, one process each, and the test runner numbers the processes that are running at the
-// same time (NODE_TEST_WORKER_ID). Each number gets its own block of ports, so two files can never take each other's
-// port (a restarted server must get its old port back). The blocks stay below the real app's port.
-const PORT_BLOCK = 200;
-function firstPort(workerId) {
-  return 20000 + (Number(workerId) || 0) * PORT_BLOCK;
+// Test files run in parallel, one process each. Each server gets a port the system says is free (in its dynamic range,
+// far from the real app's port 47832), and a restarted server asks for its old port back. Fixed blocks numbered by
+// NODE_TEST_WORKER_ID were used before; the runner can give two files that run at the same time the same number, so one
+// file's restart found its port taken by the other (seen 2026-12-14, "server exited early (0)").
+const net = require("net");
+function freePort() {
+  return new Promise((resolve, reject) => {
+    const probe = net.createServer();
+    probe.once("error", reject);
+    probe.listen(0, "127.0.0.1", () => {
+      const { port } = probe.address();
+      probe.close(() => resolve(port));
+    });
+  });
 }
-let nextPort = firstPort(process.env.NODE_TEST_WORKER_ID);
 
 function tempDir(label) {
   return fs.mkdtempSync(path.join(os.tmpdir(), `selfchat-${label}-`));
@@ -24,7 +31,19 @@ function removeDir(dir) {
   fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 }
 
-function startServer({ dataDir, backupDir, port = nextPort++, env = {} } = {}) {
+// server.js exits with code 0 when its port is taken; another free port is then tried (a port asked for is never changed).
+async function startServer(options = {}) {
+  if (options.port !== undefined) return startServerOnce(options);
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return await startServerOnce({ ...options, port: await freePort() });
+    } catch (error) {
+      if (!error.portInUse || attempt >= 20) throw error;
+    }
+  }
+}
+
+function startServerOnce({ dataDir, backupDir, port, env = {} }) {
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [path.join(ROOT, "server.js")], {
       cwd: ROOT,
@@ -41,7 +60,11 @@ function startServer({ dataDir, backupDir, port = nextPort++, env = {} } = {}) {
     };
     child.stdout.on("data", onData);
     child.stderr.on("data", chunk => { output += chunk; });
-    child.once("exit", code => reject(new Error(`server exited early (${code}): ${output}`)));
+    child.once("exit", code => {
+      const error = new Error(`server on port ${port} exited early (${code}): ${output}`);
+      error.portInUse = code === 0 && !output.trim();
+      reject(error);
+    });
   });
 }
 
@@ -79,4 +102,4 @@ function message(id, chatId = "nba", text = `text ${id}`, createdAt = new Date()
   return { id, chatId, text, createdAt, editedAt: null };
 }
 
-module.exports = { PORT_BLOCK, firstPort, ROOT, tempDir, removeDir, startServer, stopServer, request, message };
+module.exports = { freePort, ROOT, tempDir, removeDir, startServer, stopServer, request, message };

@@ -38,7 +38,7 @@ const elements = {
   splitEmptyState: $("#splitEmptyState"), splitEmptyAvatar: $("#splitEmptyAvatar"), splitEmptyTitle: $("#splitEmptyTitle"),
   imageButton: $("#imageButton"), imageInput: $("#imageInput"), dropOverlay: $("#dropOverlay"),
   imagePreviewTray: $("#imagePreviewTray"), imagePreviewList: $("#imagePreviewList"), imagePreviewTitle: $("#imagePreviewTitle"),
-  stickerButton: $("#stickerButton"), stickerPanel: $("#stickerPanel"), stickerGrid: $("#stickerGrid"),
+  stickerButton: $("#stickerButton"), dividerButton: $("#dividerButton"), stickerPanel: $("#stickerPanel"), stickerGrid: $("#stickerGrid"),
   stickerDialog: $("#stickerDialog"), stickerForm: $("#stickerForm"), stickerImageInput: $("#stickerImageInput"),
   stickerImageDropzone: $("#stickerImageDropzone"), stickerImagePreview: $("#stickerImagePreview"),
   stickerImagePlaceholder: $("#stickerImagePlaceholder"), stickerImageChange: $("#stickerImageChange"),
@@ -1015,7 +1015,7 @@ function renderSplitConversation() {
     const date = formatDay(item.type === "section" ? item.section.at : item.message.createdAt);
     const divider = date !== previousDate ? `<div class="day-divider">${escapeHtml(date)}</div>` : "";
     previousDate = date;
-    return `${divider}${item.type === "section" ? sectionDividerHtml(item.section, true) : messageArticleHtml(item.message)}`;
+    return `${divider}${item.type === "section" ? sectionDividerHtml(item.section, true) : item.message.type === "divider" ? batchDividerHtml(item.message, true) : messageArticleHtml(item.message)}`;
   }).join("");
   hydrateImages(imageRenderToken, null, elements.splitMessageList, false);
   hydrateFileAttachments(imageRenderToken, elements.splitMessageList);
@@ -1106,6 +1106,7 @@ function stickerFor(message) {
 function messageLabel(message) {
   const tags = (message.tags || []).join(" ");
   const prefix = `${message.title || ""} ${tags} `.trimStart();
+  if (message.type === "divider") return "";
   if (message.type === "sticker") return `${prefix}${stickerFor(message)?.label || "Sticker"}`.trim();
   if (message.type === "image") return `${prefix}Image ${message.imageName || ""} ${message.caption || ""}`.trim();
   if (message.type === "file") return `${prefix}${message.fileName || "File"} ${message.caption || ""}`.trim();
@@ -1197,7 +1198,7 @@ function renderChats() {
   const renderChat = chat => {
     const lastMessage = messagesFor(chat.id).at(-1);
     const time = lastMessage ? formatSidebarTime(lastMessage.createdAt) : "";
-    const preview = lastMessage ? (lastMessage.type === "sticker" ? "Sticker" : lastMessage.type === "image" ? `Photo${lastMessage.caption ? ` · ${lastMessage.caption}` : ""}` : lastMessage.text) : "No messages yet";
+    const preview = lastMessage ? (lastMessage.type === "divider" ? "Batch divider" : lastMessage.type === "sticker" ? "Sticker" : lastMessage.type === "image" ? `Photo${lastMessage.caption ? ` · ${lastMessage.caption}` : ""}` : lastMessage.text) : "No messages yet";
     const pin = chat.pinnedAt ? '<svg class="chat-row-pin" viewBox="0 0 24 24" aria-label="Pinned chat"><path d="M8 3h8l-1 6 3 3v2H6v-2l3-3-1-6ZM12 14v7"/></svg>' : "";
     return `<div class="chat-row ${!globalViewOpen && chat.id === state.activeChatId ? "active" : ""}" data-chat-id="${escapeHtml(chat.id)}" draggable="true">
       <button class="chat-row-main" data-chat-open-id="${escapeHtml(chat.id)}" type="button">
@@ -1575,7 +1576,22 @@ async function openLinkedMessageFromLocation() {
   return true;
 }
 
+// SC-30: a batch divider is a message drawn as a line across the chat.
+function batchDividerHtml(message, readOnly) {
+  const id = escapeHtml(message.id);
+  const selected = selectedMessageIds.has(message.id);
+  return `<article class="message batch-divider${hasSelection() ? " selection-mode" : ""}${selected ? " selected" : ""}${readOnly ? " global-message" : ""}" data-message-id="${id}" aria-selected="${selected}">
+    <span class="batch-divider-line" aria-hidden="true"></span>
+    <span class="batch-summary">Batch</span>
+    ${readOnly ? "" : `<button class="batch-action" type="button" data-batch-copy title="Copy every item of this batch as a numbered list">Copy batch</button><button class="batch-action" type="button" data-batch-pictures title="Save this batch's pictures as img 1, img 2, …" hidden>Save pictures</button><button class="message-menu-trigger" type="button" aria-label="Divider options"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg></button>`}
+    <span class="batch-divider-line" aria-hidden="true"></span>
+    <span class="message-meta">${messageMetaHtml(message)}</span>
+    <span class="batch-break" aria-hidden="true"></span>
+  </article>`;
+}
+
 function messageArticleHtml(message, query = "", activeMatchId = null, readOnly = false) {
+  if (message.type === "divider") return batchDividerHtml(message, readOnly);
   const sticker = message.type === "sticker" ? stickerFor(message) : null;
   const image = message.type === "image";
   const file = message.type === "file";
@@ -1583,7 +1599,7 @@ function messageArticleHtml(message, query = "", activeMatchId = null, readOnly 
   const content = file
     ? `<div class="file-card"><span class="file-icon">FILE</span><span class="file-copy"><strong>${escapeHtml(message.fileName || "File")}</strong><small>${escapeHtml(formatFileSize(message.fileSize))}</small></span><span class="file-actions"><a data-file-open data-attachment-id="${escapeHtml(message.attachmentId)}" target="_blank" rel="noopener">Open</a><a data-file-download data-attachment-id="${escapeHtml(message.attachmentId)}" download="${escapeHtml(message.fileName || "download")}">Download</a></span></div>${message.caption ? `<span class="file-caption">${query ? highlightMatch(message.caption, query) : escapeHtml(message.caption)}</span>` : ""}`
     : image
-    ? `<span class="message-media-frame${selectedImageIds.has(message.imageId) ? " selected" : ""}" data-selectable-image-id="${escapeHtml(message.imageId)}" role="option" aria-selected="${selectedImageIds.has(message.imageId)}"><img class="message-media" data-image-id="${escapeHtml(message.imageId)}" alt="${escapeHtml(message.imageName || "Image")}" draggable="false" hidden><span class="image-fallback">Loading image…<small>${escapeHtml(message.imageName || "Image")}</small></span><button class="image-copy-trigger" type="button" data-copy-image-id="${escapeHtml(message.imageId)}" aria-label="Copy image" title="Copy image" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="11" height="11" rx="1.5"/><path d="M16 8V5.5A1.5 1.5 0 0 0 14.5 4h-9A1.5 1.5 0 0 0 4 5.5v9A1.5 1.5 0 0 0 5.5 16H8"/></svg></button></span>${message.caption ? `<span class="image-caption">${query ? highlightMatch(message.caption, query) : escapeHtml(message.caption)}</span>` : ""}`
+    ? `<span class="message-media-frame${selectedImageIds.has(message.imageId) ? " selected" : ""}" data-selectable-image-id="${escapeHtml(message.imageId)}" role="option" aria-selected="${selectedImageIds.has(message.imageId)}"><span class="batch-img" hidden></span><img class="message-media" data-image-id="${escapeHtml(message.imageId)}" alt="${escapeHtml(message.imageName || "Image")}" draggable="false" hidden><span class="image-fallback">Loading image…<small>${escapeHtml(message.imageName || "Image")}</small></span><button class="image-copy-trigger" type="button" data-copy-image-id="${escapeHtml(message.imageId)}" aria-label="Copy image" title="Copy image" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="11" height="11" rx="1.5"/><path d="M16 8V5.5A1.5 1.5 0 0 0 14.5 4h-9A1.5 1.5 0 0 0 4 5.5v9A1.5 1.5 0 0 0 5.5 16H8"/></svg></button></span>${message.caption ? `<span class="image-caption">${query ? highlightMatch(message.caption, query) : escapeHtml(message.caption)}</span>` : ""}`
     : stickerImage
     ? `<img class="sticker-art sticker-image" data-image-id="${escapeHtml(sticker.imageId)}" alt="${escapeHtml(sticker.label)}" hidden><span class="sticker-image-fallback">Loading sticker…</span>`
     : sticker
@@ -1594,7 +1610,7 @@ function messageArticleHtml(message, query = "", activeMatchId = null, readOnly 
   const title = message.title ? `<strong class="message-title">${query ? highlightMatch(message.title, query) : escapeHtml(message.title)}</strong>` : "";
   const tags = (message.tags || []).length ? `<span class="message-tags">${message.tags.map(tag => `<span class="message-tag">#${escapeHtml(tag)}</span>`).join("")}</span>` : "";
   return `<article class="message${sticker ? " sticker-message" : image ? " image-message" : file ? " file-message" : " text-message"}${message.editedAt ? " message-edited" : ""}${message.starredAt || message.pinnedAt ? " message-flagged" : ""}${long ? " message-long" : ""}${expanded ? " message-expanded" : ""}${hasSelection() ? " selection-mode" : ""}${selectedMessageIds.has(message.id) ? " selected" : ""}${message.id === activeMatchId ? " search-match-active" : ""}${message.id === focusedMessageId ? " flash-target" : ""}${readOnly ? " global-message" : ""}" data-message-id="${escapeHtml(message.id)}" aria-selected="${selectedMessageIds.has(message.id)}"${readOnly ? ' tabindex="0" title="Select this message; press Enter to open its chat"' : ""}>
-    ${readOnly ? "" : `<button class="message-copy-trigger" type="button" aria-label="Copy message" title="Copy message">
+    ${readOnly ? "" : `<span class="batch-number" hidden></span><button class="message-copy-trigger" type="button" aria-label="Copy message" title="Copy message">
       <svg class="message-copy-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="11" height="11" rx="1.5"/><path d="M16 8V5.5A1.5 1.5 0 0 0 14.5 4h-9A1.5 1.5 0 0 0 4 5.5v9A1.5 1.5 0 0 0 5.5 16H8"/></svg>
       <svg class="message-copy-feedback" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4 10-10"/></svg>
     </button><button class="message-menu-trigger" type="button" aria-label="Message options">
@@ -1778,6 +1794,7 @@ function refreshMessageSearch() {
   // Once for all redrawn bubbles: per bubble, each image forced a layout of the whole chat.
   hydrateImages(imageRenderToken, activeMatchId);
   hydrateFileAttachments(imageRenderToken);
+  refreshBatchNumbers();
   drawnSearch = { chatId: state.activeChatId, query, activeMatchId };
   elements.searchResultCount.textContent = searchActive ? (matchIds.length ? `${messageSearchIndex + 1} of ${matchIds.length}` : "0 found") : "";
   elements.previousSearchResult.disabled = matchIds.length < 2;
@@ -1907,13 +1924,91 @@ function refreshDayDividers(upTo = null) {
     }
     article.insertAdjacentHTML("beforebegin", html + dayHtml(message.createdAt));
   });
-  if (upTo) return;
+  if (upTo) return refreshBatchNumbers();
   let tail = "";
   while (nextSection < sections.length) {
     tail += dayHtml(sections[nextSection].at) + sectionDividerHtml(sections[nextSection]);
     nextSection += 1;
   }
   if (tail) elements.messageList.insertAdjacentHTML("beforeend", tail);
+  refreshBatchNumbers();
+}
+
+// SC-30: item numbers, picture numbers and each divider's summary, worked out from the order.
+function refreshBatchNumbers() {
+  if (globalViewOpen) return;
+  const { numbers, batches } = SelfChatAppCore.batchNumbers(messagesFor());
+  const setText = (element, text) => {
+    if (!element) return;
+    if (element.textContent !== text) element.textContent = text;
+    element.hidden = !text;
+  };
+  elements.messageList.querySelectorAll("[data-message-id]").forEach(article => {
+    const info = numbers.get(article.dataset.messageId);
+    setText(article.querySelector(":scope > .batch-number"), info ? String(info.item) : "");
+    setText(article.querySelector(".batch-img"), info?.img ? `img ${info.img}` : "");
+    const batch = batches.get(article.dataset.messageId);
+    if (!batch) return;
+    const items = `${batch.items} item${batch.items === 1 ? "" : "s"}`;
+    const pictures = batch.images ? ` · ${batch.images} picture${batch.images === 1 ? "" : "s"}` : "";
+    setText(article.querySelector(".batch-summary"), `Batch · ${items}${pictures}`);
+    const save = article.querySelector("[data-batch-pictures]");
+    if (save) save.hidden = !batch.images;
+  });
+}
+
+async function sendDivider() {
+  if (globalViewOpen) return;
+  const message = { id: uid(), chatId: state.activeChatId, type: "divider", createdAt: new Date().toISOString(), editedAt: null };
+  if (CLOUD_MODE) {
+    await queueSend(message);
+    elements.messageInput.focus();
+    return;
+  }
+  state.messages.push(message);
+  try {
+    await saveState();
+  } catch (_) {
+    state.messages = state.messages.filter(item => item.id !== message.id);
+    return showToast("Divider not saved", 5000);
+  }
+  insertMessageElement(message, { scroll: true });
+  renderChats();
+  elements.messageInput.focus();
+}
+
+async function copyBatch(dividerId) {
+  const text = SelfChatAppCore.batchCopyText(messagesFor(), dividerId, messagePlainText);
+  if (!text) return showToast("Nothing in this batch yet");
+  try {
+    await navigator.clipboard.writeText(text);
+    const count = SelfChatAppCore.batchNumbers(messagesFor()).batches.get(dividerId)?.items || 0;
+    showToast(`Batch copied · ${count} item${count === 1 ? "" : "s"}`);
+  } catch (_) { showToast("Batch could not be copied", 5000); }
+}
+
+// Each picture of the batch downloaded as "img N" (its own file type), in order.
+async function saveBatchPictures(dividerId) {
+  const pictures = SelfChatAppCore.batchImages(messagesFor(), dividerId);
+  if (!pictures.length) return showToast("No pictures in this batch");
+  let saved = 0;
+  for (const { message, img } of pictures) {
+    try {
+      const record = await getImage(message.imageId);
+      if (!record?.blob) continue;
+      const extension = (String(message.imageName || "").match(/\.([a-z0-9]{1,5})$/i)?.[1] || String(record.blob.type || "image/png").split("/")[1] || "png").toLowerCase();
+      const url = URL.createObjectURL(record.blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `img ${img}.${extension}`;
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
+      saved += 1;
+    } catch (_) {}
+  }
+  showToast(saved === pictures.length ? `${saved} picture${saved === 1 ? "" : "s"} saved` : `${saved} of ${pictures.length} pictures saved`, saved === pictures.length ? 1800 : 5000);
 }
 
 // Applies one change to the open chat's dividers and saves it. Messages are never touched.
@@ -1988,7 +2083,8 @@ function insertMessageElement(message, { scroll = false } = {}) {
   const index = ordered.findIndex(item => item.id === message.id);
   // Older than everything drawn: it shows when the older messages are drawn.
   const firstId = elements.messageList.querySelector("[data-message-id]")?.dataset.messageId;
-  if (firstId && index < ordered.findIndex(item => item.id === firstId)) return syncMessageWindow();
+  // Near the top (or a chat too short to scroll) the older ones are drawn straight away, as a scroll up would.
+  if (firstId && index < ordered.findIndex(item => item.id === firstId)) { syncMessageWindow(); loadOlderMessagesNearTop(); return; }
   const next = ordered[index + 1];
   const nextArticle = next && elements.messageList.querySelector(`[data-message-id="${CSS.escape(next.id)}"]`);
   if (nextArticle) nextArticle.insertAdjacentHTML("beforebegin", messageArticleHtml(message));
@@ -3068,6 +3164,7 @@ function trashLabel(item) {
   if (item.entityType === "chat") return payload.chat?.name || "Deleted chat";
   const message = payload.message;
   if (!message) return "Deleted message";
+  if (message.type === "divider") return "Batch divider";
   if (message.type === "image") return message.caption || message.imageName || "Photo";
   if (message.type === "sticker") return "Sticker";
   return message.text || "Message";
@@ -3117,7 +3214,7 @@ elements.messageInput.addEventListener("input", () => {
 });
 elements.messageInput.addEventListener("keydown", event => {
   if (event.key === "ArrowUp" && !elements.messageInput.value && !pendingImages.length && !event.isComposing) {
-    const lastEditable = [...messagesFor()].reverse().find(message => message.type !== "sticker");
+    const lastEditable = [...messagesFor()].reverse().find(message => message.type !== "sticker" && message.type !== "divider");
     if (lastEditable) {
       event.preventDefault();
       startInlineMessageEdit(lastEditable.id);
@@ -3130,6 +3227,7 @@ elements.messageInput.addEventListener("keydown", event => {
   }
 });
 elements.imageButton.addEventListener("click", () => elements.imageInput.click());
+elements.dividerButton.addEventListener("click", () => { void sendDivider(); });
 elements.imageInput.addEventListener("change", () => {
   stageAttachments(elements.imageInput.files);
   elements.imageInput.value = "";
@@ -4141,6 +4239,11 @@ function openMessageContextMenu(messageElement, x, y) {
   elements.contextMenu.querySelector('[data-action="move"]').textContent = selectedActions.length > 1 ? `Move ${selectedActions.length} messages` : "Move";
   elements.contextMenu.style.left = `${Math.min(x, window.innerWidth - 160)}px`;
   elements.contextMenu.querySelector('[data-action="section"]').hidden = globalViewOpen;
+  const divider = selectedMessage?.type === "divider";
+  ["reply", "copy", "star", "pin", "title", "tags", "duplicate", "edit", "section"].forEach(name => {
+    if (divider) elements.contextMenu.querySelector(`[data-action="${name}"]`).hidden = true;
+  });
+  elements.contextMenu.querySelector('[data-action="to-divider"]').hidden = globalViewOpen || !SelfChatAppCore.looksLikeDashDivider(selectedMessage);
   elements.contextMenu.style.top = `${Math.max(6, Math.min(y, window.innerHeight - 465))}px`;
   elements.contextMenu.hidden = false;
   elements.contextMenu.querySelector("button:not([hidden])")?.focus();
@@ -4198,6 +4301,15 @@ elements.messageList.addEventListener("click", async event => {
   if (suppressMessageClick) {
     event.preventDefault();
     event.stopPropagation();
+    return;
+  }
+  const batchButton = event.target.closest("[data-batch-copy], [data-batch-pictures]");
+  if (batchButton) {
+    event.preventDefault();
+    event.stopPropagation();
+    const dividerId = batchButton.closest("[data-message-id]").dataset.messageId;
+    if (batchButton.hasAttribute("data-batch-copy")) await copyBatch(dividerId);
+    else await saveBatchPictures(dividerId);
     return;
   }
   const sectionButton = event.target.closest("[data-section-action]");
@@ -4371,8 +4483,13 @@ elements.contextMenu.addEventListener("click", async event => {
     await addSectionAbove(message.id);
   }
   if (action === "duplicate") await duplicateMessage(message.id);
+  if (action === "to-divider") {
+    closeContextMenu();
+    // The dash text stays on the message; only its type changes.
+    if (SelfChatAppCore.looksLikeDashDivider(message)) await updateMessageMetadata(message.id, { type: "divider" }, "Turned into a divider");
+  }
   if (action === "edit") {
-    if (message.type === "sticker") return;
+    if (message.type === "sticker" || message.type === "divider") return;
     closeContextMenu();
     startInlineMessageEdit(message.id);
   }
