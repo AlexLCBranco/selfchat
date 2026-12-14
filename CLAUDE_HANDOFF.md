@@ -27,6 +27,13 @@ Implementation-continuity record. Keep the states **Implemented**, **Tested**, *
 - **Not measured:** CPU of login, reference checks and stage commits on Cloudflare's machines (PBKDF2 at 5,000 iterations ~2 ms on this PC).
 - **Next (SC-22c, owner's go needed):** serve the app from the Worker (gated by the session); teach `store-core.js` the `staged`/`stageCommit` ops; switch the app's client to the cloud API with clock-then-tick and the close-tab warning; PC copy, second backup, migration verified message by message, switch-over with the owner's approval.
 
+## SC-38 copy the text of a message that also has a big picture (2026-12-14, v3.13.0)
+
+- **Owner's go:** "Build the backlog" (2026-12-14); main's next item matched BacklogKit (SC-38, no batch). Built as the row says.
+- **Cause (reproduced with a 900×3000 picture and two lines of text):** the copy button (`.message-copy-trigger`) is drawn at the top-right of the picture, and `styles.css` hides it (opacity 0) whenever the mouse is over the picture (`.image-message:has(.message-media:hover)`), so it vanished as soon as the mouse moved from the text up to it and only came back if the mouse landed exactly on it. With more messages below, the top of the message (and the button) can also be scrolled out of view while the text is in view.
+- **Implemented:** a picture with text gets a `.caption-copy-trigger` inside `.image-caption` (top-right of the text, `captionCopyButtonHtml()` in `app.js`; also re-added when a caption is edited in place). It shows whenever the message is hovered, also over the picture; it copies `message.caption` only, with the same tick feedback. Hidden in split view, the all-chats list and while marquee-selecting. The old top button and the picture's own copy button are unchanged. The message menu's Copy reads "Copy text" on a picture with text (it already copied just the text). `styles.css?v=55`, `app.js?v=66`, cache `selfchat-v81`.
+- **Tested:** `tests/caption-copy.test.js` (3 tests: tall picture with the top scrolled away, button visible, in view, topmost and copies exactly the text, still visible with the mouse over the picture; survives an edited caption and a reload; text-only messages and pictures without text unchanged; phone width menu says Copy text and copies the text). All 3 fail on v3.12.0 (the phone one only on the label).
+
 ## SC-37 the SelfChat logo where the "S" is (2026-12-14, v3.12.0)
 
 - **Owner's go:** "Build the backlog" (2026-12-14); main's next item matched BacklogKit (SC-37, no batch). Built as the row says.

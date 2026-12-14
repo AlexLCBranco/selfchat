@@ -1597,6 +1597,12 @@ function batchDividerHtml(message, readOnly) {
   </article>`;
 }
 
+// SC-38: a picture with text under it gets its own copy-text button beside the text, so the text
+// can be copied without reaching for the top of a tall picture (where the hover buttons hide).
+function captionCopyButtonHtml() {
+  return `<button class="caption-copy-trigger" type="button" aria-label="Copy text" title="Copy text"><svg class="message-copy-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="11" height="11" rx="1.5"/><path d="M16 8V5.5A1.5 1.5 0 0 0 14.5 4h-9A1.5 1.5 0 0 0 4 5.5v9A1.5 1.5 0 0 0 5.5 16H8"/></svg><svg class="message-copy-feedback" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4 10-10"/></svg></button>`;
+}
+
 function messageArticleHtml(message, query = "", activeMatchId = null, readOnly = false) {
   if (message.type === "divider") return batchDividerHtml(message, readOnly);
   const sticker = message.type === "sticker" ? stickerFor(message) : null;
@@ -1606,7 +1612,7 @@ function messageArticleHtml(message, query = "", activeMatchId = null, readOnly 
   const content = file
     ? `<div class="file-card"><span class="file-icon">FILE</span><span class="file-copy"><strong>${escapeHtml(message.fileName || "File")}</strong><small>${escapeHtml(formatFileSize(message.fileSize))}</small></span><span class="file-actions"><a data-file-open data-attachment-id="${escapeHtml(message.attachmentId)}" target="_blank" rel="noopener">Open</a><a data-file-download data-attachment-id="${escapeHtml(message.attachmentId)}" download="${escapeHtml(message.fileName || "download")}">Download</a></span></div>${message.caption ? `<span class="file-caption">${query ? highlightMatch(message.caption, query) : escapeHtml(message.caption)}</span>` : ""}`
     : image
-    ? `<span class="message-media-frame${selectedImageIds.has(message.imageId) ? " selected" : ""}" data-selectable-image-id="${escapeHtml(message.imageId)}" role="option" aria-selected="${selectedImageIds.has(message.imageId)}"><span class="batch-img" hidden></span><img class="message-media" data-image-id="${escapeHtml(message.imageId)}" alt="${escapeHtml(message.imageName || "Image")}" draggable="false" hidden><span class="image-fallback">Loading image…<small>${escapeHtml(message.imageName || "Image")}</small></span><button class="image-copy-trigger" type="button" data-copy-image-id="${escapeHtml(message.imageId)}" aria-label="Copy image" title="Copy image" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="11" height="11" rx="1.5"/><path d="M16 8V5.5A1.5 1.5 0 0 0 14.5 4h-9A1.5 1.5 0 0 0 4 5.5v9A1.5 1.5 0 0 0 5.5 16H8"/></svg></button></span>${message.caption ? `<span class="image-caption">${query ? highlightMatch(message.caption, query) : escapeHtml(message.caption)}</span>` : ""}`
+    ? `<span class="message-media-frame${selectedImageIds.has(message.imageId) ? " selected" : ""}" data-selectable-image-id="${escapeHtml(message.imageId)}" role="option" aria-selected="${selectedImageIds.has(message.imageId)}"><span class="batch-img" hidden></span><img class="message-media" data-image-id="${escapeHtml(message.imageId)}" alt="${escapeHtml(message.imageName || "Image")}" draggable="false" hidden><span class="image-fallback">Loading image…<small>${escapeHtml(message.imageName || "Image")}</small></span><button class="image-copy-trigger" type="button" data-copy-image-id="${escapeHtml(message.imageId)}" aria-label="Copy image" title="Copy image" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="11" height="11" rx="1.5"/><path d="M16 8V5.5A1.5 1.5 0 0 0 14.5 4h-9A1.5 1.5 0 0 0 4 5.5v9A1.5 1.5 0 0 0 5.5 16H8"/></svg></button></span>${message.caption ? `<span class="image-caption">${readOnly ? "" : captionCopyButtonHtml()}${query ? highlightMatch(message.caption, query) : escapeHtml(message.caption)}</span>` : ""}`
     : stickerImage
     ? `<img class="sticker-art sticker-image" data-image-id="${escapeHtml(sticker.imageId)}" alt="${escapeHtml(sticker.label)}" hidden><span class="sticker-image-fallback">Loading sticker…</span>`
     : sticker
@@ -2644,6 +2650,7 @@ function updateEditedMessageElement(message) {
     }
     if (caption) {
       caption.textContent = message.caption || "";
+      if (message.type === "image" && !article.classList.contains("global-message")) caption.insertAdjacentHTML("afterbegin", captionCopyButtonHtml());
       caption.hidden = !message.caption;
     }
   } else {
@@ -4488,6 +4495,8 @@ function openMessageContextMenu(messageElement, x, y) {
   contextMessageId = messageElement.dataset.messageId;
   const selectedMessage = state.messages.find(item => item.id === contextMessageId);
   elements.contextMenu.querySelector('[data-action="copy"]').hidden = false;
+  // SC-38: on a picture with text, Copy copies the text (the picture has its own copy button).
+  elements.contextMenu.querySelector('[data-action="copy"]').textContent = selectedMessage?.type === "image" && selectedMessage.caption ? "Copy text" : "Copy";
   elements.contextMenu.querySelector('[data-action="edit"]').hidden = selectedMessage?.type === "sticker";
   elements.contextMenu.querySelector('[data-action="edit"]').textContent = selectedMessage?.type === "image" || selectedMessage?.type === "file" ? "Edit caption" : "Edit";
   elements.contextMenu.querySelector('[data-action="star"]').textContent = selectedMessage?.starredAt ? "Unstar message" : "Star message";
@@ -4664,21 +4673,23 @@ elements.messageList.addEventListener("click", async event => {
     return;
   }
   const messageArticle = event.target.closest("[data-message-id]");
-  const copyTrigger = event.target.closest(".message-copy-trigger");
+  const copyTrigger = event.target.closest(".message-copy-trigger, .caption-copy-trigger");
   if (copyTrigger) {
     event.preventDefault();
     event.stopPropagation();
     const message = state.messages.find(item => item.id === messageArticle?.dataset.messageId);
     if (!message) return;
-    navigator.clipboard.writeText(messagePlainText(message)).then(() => {
+    const textOnly = copyTrigger.classList.contains("caption-copy-trigger");
+    const label = textOnly ? "Copy text" : "Copy message";
+    navigator.clipboard.writeText(textOnly ? String(message.caption || "") : messagePlainText(message)).then(() => {
       copyTrigger.classList.add("copied");
-      copyTrigger.setAttribute("aria-label", "Message copied");
+      copyTrigger.setAttribute("aria-label", textOnly ? "Text copied" : "Message copied");
       copyTrigger.title = "Copied";
       setTimeout(() => {
         if (!copyTrigger.isConnected) return;
         copyTrigger.classList.remove("copied");
-        copyTrigger.setAttribute("aria-label", "Copy message");
-        copyTrigger.title = "Copy message";
+        copyTrigger.setAttribute("aria-label", label);
+        copyTrigger.title = label;
       }, 1400);
     }).catch(() => showToast("Message could not be copied", 5000));
     return;

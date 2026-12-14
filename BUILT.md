@@ -4,6 +4,8 @@ Shipped work only, newest first. Planned work is in `FEATURE_BACKLOG.md`, never 
 Entries before 2026-11-24 were backfilled from the old status table in `FEATURE_BACKLOG.md`.
 
 ## 2026-12-14
+- SC-38 — Copy the text of a message that also has a big picture (v3.13.0)
+  A picture with text under it has a copy button right beside the text. It stays visible while the mouse is anywhere on the message, also over the picture, and copies the text only (the picture keeps its own copy button). On the phone the message menu says "Copy text".
 - SC-37 — The SelfChat logo where the "S" was (v3.12.0)
   The top of the chat list shows the SelfChat app icon (the yellow square with the blue chat bubble) instead of the green circle with "S", same size and place, on the PC and the phone.
 - SC-35 — A warning before a password or key is saved as a message (v3.11.0)
