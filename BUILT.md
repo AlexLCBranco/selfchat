@@ -4,6 +4,8 @@ Shipped work only, newest first. Planned work is in `FEATURE_BACKLOG.md`, never 
 Entries before 2026-11-24 were backfilled from the old status table in `FEATURE_BACKLOG.md`.
 
 ## 2026-12-14
+- SC-37 — The SelfChat logo where the "S" was (v3.12.0)
+  The top of the chat list shows the SelfChat app icon (the yellow square with the blue chat bubble) instead of the green circle with "S", same size and place, on the PC and the phone.
 - SC-35 — A warning before a password or key is saved as a message (v3.11.0)
   When a message, a picture's or file's caption, or an edit looks like a password or key (GitHub, GitLab, OpenAI/Anthropic, Stripe, AWS, Google, Slack, npm and Hugging Face keys, JWTs, private key blocks, or a long word of letters and digits that keep switching, such as a Cloudflare token), SelfChat asks first: "This looks like a password or key. Save it as a message?" "Don't save" has the focus, so Enter or Escape keep the text in the composer (or the edit box) and nothing is saved; "Save anyway" saves it unchanged. Checked on the device, also offline; shared text asks when it is sent. Ordinary messages, links, hashtags, IDs like BT-88, numbers, file names and code send exactly as before. A draft that looks like a key stays on the device and is not saved to the cloud as a draft.
 - SC-34 — A batch says whether it was sent (v3.10.0)

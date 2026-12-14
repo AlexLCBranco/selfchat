@@ -27,6 +27,12 @@ Implementation-continuity record. Keep the states **Implemented**, **Tested**, *
 - **Not measured:** CPU of login, reference checks and stage commits on Cloudflare's machines (PBKDF2 at 5,000 iterations ~2 ms on this PC).
 - **Next (SC-22c, owner's go needed):** serve the app from the Worker (gated by the session); teach `store-core.js` the `staged`/`stageCommit` ops; switch the app's client to the cloud API with clock-then-tick and the close-tab warning; PC copy, second backup, migration verified message by message, switch-over with the owner's approval.
 
+## SC-37 the SelfChat logo where the "S" is (2026-12-14, v3.12.0)
+
+- **Owner's go:** "Build the backlog" (2026-12-14); main's next item matched BacklogKit (SC-37, no batch). Built as the row says.
+- **Implemented:** `index.html` `.profile-mark` is now `<img src="icon.svg?v=3" alt="" aria-hidden="true" width=40 height=40>`; `styles.css` drops the green fill and circle for it (the icon keeps its own rounded square). `styles.css?v=54`, cache `selfchat-v80`.
+- **Tested:** `tests/profile-mark.test.js` (desktop 1300 and phone 390 widths: the header mark is the loaded icon image, 40×40, no "S" text, brand text to its right, no page errors); fails on v3.11.0. Screenshot at 2× looked sharp.
+
 ## SC-35 a warning before a password or key is saved (2026-12-14, v3.11.0)
 
 - **Owner's go:** "build SC-35 in a new session" (2026-12-14, relayed by the starting session). Built as the row says.
