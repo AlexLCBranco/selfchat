@@ -4,6 +4,8 @@ Shipped work only, newest first. Planned work is in `FEATURE_BACKLOG.md`, never 
 Entries before 2026-11-24 were backfilled from the old status table in `FEATURE_BACKLOG.md`.
 
 ## 2026-12-14
+- SC-32 — A kind chip on each backlog item: build, idea or question (v3.8.0)
+  Next to the project chip, every numbered item has a kind chip. Build is the start value and is not shown (an empty "+ Kind" appears on hover, always on the phone); one tap makes it Idea, the next Question, the next Build again. "Copy batch" writes it after the project: "7. [Gauntlet] [question] ..."; Build writes nothing. Stored on the message, so it shows on every device, after reload and offline (setting it needs a connection, like every edit).
 - SC-31 — A project chip on each backlog item (v3.7.0)
   Every numbered item of a batch has a small chip: tap it, tap a project (BetTracker, BacklogKit, FootyKit, CalendarKit, Gauntlet, StatMuse Builder, SelfChat, RotationKit, other), done; the one used last is offered first, "No project" clears it, the message menu has "Set project" too. "Copy batch" starts the line with it: "3. [Gauntlet] ..."; no chip, no prefix. Settings → Backlog projects edits the list (kept on that device). The chip is stored on the message, so it shows on every device, after reload and offline.
 - SC-30 — Batch dividers that number what comes after them (v3.6.0)

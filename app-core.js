@@ -423,8 +423,18 @@
       if (!projects.has(item)) projects.set(item, []);
       if (!projects.get(item).includes(project)) projects.get(item).push(project);
     });
+    // SC-32: then the item's kind ("[idea]", "[question]"); Build is the start value and writes nothing.
+    const kinds = new Map();
+    batch.itemIds.forEach(id => {
+      const kind = normalizeKind(byId.get(id)?.kind);
+      if (kind === "build") return;
+      const item = numbers.get(id).item;
+      if (!kinds.has(item)) kinds.set(item, []);
+      if (!kinds.get(item).includes(kind)) kinds.get(item).push(kind);
+    });
     return [...items.entries()].map(([item, entry]) => `${item}. ${[
       ...(projects.get(item) || []).map(project => `[${project}]`),
+      ...(kinds.get(item) || []).map(kind => `[${kind}]`),
       ...entry.parts.map(part => part.imgs
         ? [part.caption, `(${part.imgs.join(", ")})`].filter(Boolean).join(" ")
         : part.text)
@@ -486,6 +496,26 @@
     return true;
   }
 
+  // SC-32: one kind per batch item. Build is the start value: it is never stored (no field).
+  // One tap on the chip moves to the next kind: build → idea → question → build.
+  const ITEM_KINDS = Object.freeze(["build", "idea", "question"]);
+  function normalizeKind(value) {
+    const kind = String(value || "").trim().toLowerCase();
+    return ITEM_KINDS.includes(kind) ? kind : "build";
+  }
+  function nextKind(value) {
+    return ITEM_KINDS[(ITEM_KINDS.indexOf(normalizeKind(value)) + 1) % ITEM_KINDS.length];
+  }
+  // Sets a message's kind (Build removes the field); returns whether anything changed.
+  function setMessageKind(message, kind) {
+    if (!message) return false;
+    const next = normalizeKind(kind);
+    if (next === normalizeKind(message.kind) && (next !== "build" || !("kind" in message))) return false;
+    if (next === "build") delete message.kind;
+    else message.kind = next;
+    return true;
+  }
+
   // The batch's pictures in order, each with its number.
   function batchImages(messages, dividerId) {
     const { numbers } = batchNumbers(messages);
@@ -518,5 +548,5 @@
     return { attachments, messages };
   }
 
-  return { isBatchDivider, looksLikeDashDivider, batchNumbers, batchCopyText, batchImages, DEFAULT_PROJECTS, normalizeProjectName, parseProjectList, lastUsedProject, projectChoices, setMessageProject, createTextSendController, sortChatsByPinAndActivity, groupGlobalMessages, reorderChat, moveChatByOffset, setChatPinned, setMessageFlag, messageMatchesFilters, normalizeMessageTags, setChatNote, resolveSplitChatId, duplicateMessage, parseFencedCode, moveMessages, moveMessagesToTrash, undoMessagesToTrash, messagePlainText, copySelectedText, chatSections, normalizeSectionName, addSection, renameSection, removeSection, sectionTimeBefore, buildTimeline, messagesBelowSection, sectionCopyText, resolveReply, createAttachmentBatch };
+  return { isBatchDivider, looksLikeDashDivider, batchNumbers, batchCopyText, batchImages, DEFAULT_PROJECTS, normalizeProjectName, parseProjectList, lastUsedProject, projectChoices, setMessageProject, ITEM_KINDS, normalizeKind, nextKind, setMessageKind, createTextSendController, sortChatsByPinAndActivity, groupGlobalMessages, reorderChat, moveChatByOffset, setChatPinned, setMessageFlag, messageMatchesFilters, normalizeMessageTags, setChatNote, resolveSplitChatId, duplicateMessage, parseFencedCode, moveMessages, moveMessagesToTrash, undoMessagesToTrash, messagePlainText, copySelectedText, chatSections, normalizeSectionName, addSection, renameSection, removeSection, sectionTimeBefore, buildTimeline, messagesBelowSection, sectionCopyText, resolveReply, createAttachmentBatch };
 });

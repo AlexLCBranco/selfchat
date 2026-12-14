@@ -27,6 +27,13 @@ Implementation-continuity record. Keep the states **Implemented**, **Tested**, *
 - **Not measured:** CPU of login, reference checks and stage commits on Cloudflare's machines (PBKDF2 at 5,000 iterations ~2 ms on this PC).
 - **Next (SC-22c, owner's go needed):** serve the app from the Worker (gated by the session); teach `store-core.js` the `staged`/`stageCommit` ops; switch the app's client to the cloud API with clock-then-tick and the close-tab warning; PC copy, second backup, migration verified message by message, switch-over with the owner's approval.
 
+## SC-32 kind chips (2026-12-14, v3.8.0)
+
+- **Owner's go:** "build SC-32 in a new session" (2026-12-14, relayed by the starting session). Built as the row says; "one tap sets the kind" read as one tap per step through the three kinds (no picker).
+- **Implemented:** `app-core.js` `ITEM_KINDS` (build, idea, question), `normalizeKind` (anything else is build), `nextKind`, `setMessageKind` (build deletes the field); `batchCopyText` writes the item's distinct non-build kinds after its projects (`3. [Gauntlet] [question] three`; a reply's kind joins its item's line). `app.js`: `kindChipHtml` (a `[data-kind-chip]` button right after the project chip; a span in read-only views, only when set), `cycleKind` (taps are chained on `kindSaves`, each saveState with rollback and toast "Kind could not be saved"; focus returns to the chip), `refreshBatchNumbers` shows it on numbered items or when set. `styles.css` SC-32 block: blue Idea, pink Question, dashed empty "+ Kind" on hover (.75 on `hover: none`); the project chip turns inline-block only when a kind chip follows it.
+- **Not built:** a menu entry for the kind (the chip is a button, reachable by keyboard and on touch); searching by kind.
+- **Tested:** `tests/kind-chip.test.js` (each kind and back to Build, Build hidden at rest and shown on hover, same line as the project chip, Copy batch text, export field, reload; keyboard Enter keeps focus, two quick taps both saved, reply joins the line, All Messages shows a label), `tests/app-core.test.js` SC-32 unit test, `cloud/test/phone.test.mjs` SC-32 (taps on a Pixel 7 profile, stored on the message in the cloud log, Build stored as no field, offline reopen keeps and copies, offline tap refused and not shown). All 4 fail on v3.7.0 (detached worktree of `84488c1` with the new test files). Root `npm test` 134/134, `cd cloud; npm test` 65/65, `node --check` list passes. Screenshots at 1300×820 and 412×860 checked by eye.
+
 ## SC-31 project chips (2026-12-14, v3.7.0)
 
 - **Owner's go:** build the backlog in order (relayed by the starting session); SC-31 is next by table order. Built as the row says.

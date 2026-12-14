@@ -442,3 +442,29 @@ test("SC-31 project chips: the copied line starts with the item's projects; choi
   assert.equal(core.setMessageProject(message, "", "t3"), true);
   assert.deepEqual(message, { id: "m", text: "x" });
 });
+
+test("SC-32 kind chips: Build → Idea → Question → Build; the copied line has the kind after the project; Build writes nothing", () => {
+  const at = ms => new Date(Date.UTC(2026, 11, 14, 0, 0, 0, ms)).toISOString();
+  const messages = [
+    { id: "d", type: "divider", createdAt: at(0) },
+    { id: "a", text: "one", kind: "idea", createdAt: at(10) },
+    { id: "b", text: "two", kind: "build", createdAt: at(20) },
+    { id: "c", text: "three", project: "Gauntlet", projectAt: at(50), kind: "question", createdAt: at(30) },
+    { id: "r", text: "more", replyToId: "a", kind: "question", createdAt: at(40) },
+    { id: "x", text: "four", kind: "nonsense", createdAt: at(45) }
+  ];
+  assert.equal(core.batchCopyText(messages, "d"), "1. [idea] [question] one more\n2. two\n3. [Gauntlet] [question] three\n4. four");
+  assert.deepEqual(core.ITEM_KINDS, ["build", "idea", "question"]);
+  assert.equal(core.nextKind(undefined), "idea");
+  assert.equal(core.nextKind("idea"), "question");
+  assert.equal(core.nextKind("question"), "build");
+  assert.equal(core.normalizeKind(" Question "), "question");
+  assert.equal(core.normalizeKind("other"), "build");
+  const message = { id: "m", text: "x" };
+  assert.equal(core.setMessageKind(message, "idea"), true);
+  assert.deepEqual(message, { id: "m", text: "x", kind: "idea" });
+  assert.equal(core.setMessageKind(message, "idea"), false, "the same kind changes nothing");
+  assert.equal(core.setMessageKind(message, "build"), true);
+  assert.deepEqual(message, { id: "m", text: "x" }, "Build is stored as no field");
+  assert.equal(core.setMessageKind(message, "build"), false);
+});

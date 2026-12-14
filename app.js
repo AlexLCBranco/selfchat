@@ -1618,7 +1618,7 @@ function messageArticleHtml(message, query = "", activeMatchId = null, readOnly 
     </button>`}
     ${replyQuoteHtml(message)}${title}<div class="message-content">${content}</div>${tags}
     ${long ? `<button class="message-collapse-button" type="button" data-toggle-message-collapse>${expanded ? "Show less" : "Read more"}</button>` : ""}
-    ${projectChipHtml(message, readOnly)}<span class="message-meta">${messageMetaHtml(message)}</span>
+    ${projectChipHtml(message, readOnly)}${kindChipHtml(message, readOnly)}<span class="message-meta">${messageMetaHtml(message)}</span>
   </article>`;
 }
 
@@ -1629,6 +1629,40 @@ function projectChipHtml(message, readOnly) {
   const project = SelfChatAppCore.normalizeProjectName(message.project);
   if (readOnly) return project ? `<span class="project-chip set">${escapeHtml(project)}</span>` : "";
   return `<button class="project-chip${project ? " set" : ""}" type="button" data-project-chip aria-haspopup="menu" aria-label="${project ? `Project: ${escapeHtml(project)}. Change project` : "Set project"}" title="${project ? "Change or clear the project" : "Set a project for this item"}"${project ? "" : " hidden"}>${project ? escapeHtml(project) : "+ Project"}</button>`;
+}
+
+// SC-32: the kind chip, next to the project chip. Build is the start value and is not shown
+// (an empty chip reads "+ Kind" on hover, like "+ Project"); one tap moves to the next kind.
+const KIND_LABELS = { build: "Build", idea: "Idea", question: "Question" };
+function kindChipHtml(message, readOnly) {
+  const kind = SelfChatAppCore.normalizeKind(message.kind);
+  const set = kind !== "build";
+  if (readOnly) return set ? `<span class="kind-chip set kind-${kind}">${KIND_LABELS[kind]}</span>` : "";
+  const next = KIND_LABELS[SelfChatAppCore.nextKind(kind)];
+  return `<button class="kind-chip${set ? ` set kind-${kind}` : ""}" type="button" data-kind-chip aria-label="Kind: ${KIND_LABELS[kind]}. Change to ${next}" title="Kind: ${KIND_LABELS[kind]} (tap for ${next})"${set ? "" : " hidden"}>${set ? KIND_LABELS[kind] : "+ Kind"}</button>`;
+}
+
+// Taps are saved one after another, each moving on from the kind the last one stored.
+let kindSaves = Promise.resolve();
+function cycleKind(messageId) {
+  kindSaves = kindSaves.then(async () => {
+    const message = state.messages.find(item => item.id === messageId);
+    if (!message) return;
+    const before = structuredClone(message);
+    if (!SelfChatAppCore.setMessageKind(message, SelfChatAppCore.nextKind(message.kind))) return;
+    message.updatedAt = new Date().toISOString();
+    try {
+      await saveState();
+      renderMessages({ scroll: "preserve" });
+      showToast(`Kind: ${KIND_LABELS[SelfChatAppCore.normalizeKind(message.kind)]}`);
+    } catch (_) {
+      Object.keys(message).forEach(key => delete message[key]);
+      Object.assign(message, before);
+      renderMessages({ scroll: "preserve" });
+      showToast("Kind could not be saved", 5000);
+    }
+  });
+  return kindSaves;
 }
 
 function projectList() {
@@ -2025,6 +2059,11 @@ function refreshBatchNumbers() {
     if (chip) {
       const show = Boolean(info) || chip.classList.contains("set");
       if (chip.hidden === show) chip.hidden = !show;
+    }
+    const kindChip = article.querySelector(":scope > [data-kind-chip]");
+    if (kindChip) {
+      const show = Boolean(info) || kindChip.classList.contains("set");
+      if (kindChip.hidden === show) kindChip.hidden = !show;
     }
     const batch = batches.get(article.dataset.messageId);
     if (!batch) return;
@@ -4393,6 +4432,17 @@ elements.messageList.addEventListener("click", async event => {
     const messageId = projectChip.closest("[data-message-id]").dataset.messageId;
     if (projectPickerMessageId === messageId) closeProjectPicker();
     else openProjectPicker(messageId, projectChip);
+    return;
+  }
+  const kindChip = event.target.closest("[data-kind-chip]");
+  if (kindChip) {
+    event.preventDefault();
+    event.stopPropagation();
+    closeProjectPicker();
+    const messageId = kindChip.closest("[data-message-id]").dataset.messageId;
+    await cycleKind(messageId);
+    // Keep the keyboard on the chip after it is drawn again.
+    if (document.activeElement === document.body || !document.activeElement) elements.messageList.querySelector(`[data-message-id="${CSS.escape(messageId)}"] > [data-kind-chip]`)?.focus();
     return;
   }
   const batchButton = event.target.closest("[data-batch-copy], [data-batch-pictures]");

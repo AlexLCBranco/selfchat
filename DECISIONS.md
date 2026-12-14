@@ -483,3 +483,9 @@ Reason: the owner chose "A message (Recommended)" on 2026-12-14 after a mockup: 
 A batch item's project is two optional fields on its message record, `project` (the name) and `projectAt` (when it was set; the latest one is "the last used", offered first). Setting, changing or clearing it is an ordinary message change (needs a connection, like every edit). The editable project list (Settings → Backlog projects) is kept in each device's `localStorage` (`selfchat-projects-v1`), not in the cloud log; the row of choices also includes every project already used on a message, so a project added on one device still shows on the others once used.
 
 Reason: a synced list would need a new `meta` setting key, which every older reader of the log refuses (the PC copy running since sign-in, open tabs on older versions would stop at a "log does not verify" screen). Extra fields on a message are accepted by every version. The owner can ask for a synced list later; it needs that compatibility step first.
+
+## 2026-12-14 — An item's kind is a field on its message; Build is no field (SC-32, v3.8.0)
+
+A batch item's kind is an optional `kind` field on its message record: `idea` or `question`. Build, the start value, is stored as no field, so every existing message is Build and the copied line is unchanged for it. One tap on the chip moves to the next kind (Build → Idea → Question → Build); each tap is an ordinary message change (needs a connection, like every edit and like the SC-31 project chip).
+
+Reason: same as SC-31: an extra field on a message is accepted by every reader of the log (older tabs, the PC copy), while a new kind of record would not be. With three values, cycling keeps it at one tap, as the row asks.

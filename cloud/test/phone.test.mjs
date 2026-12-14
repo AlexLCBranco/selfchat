@@ -327,6 +327,82 @@ test("SC-31: a project chip set on the phone is stored on the message, kept offl
   assert.deepEqual(errors, []);
 });
 
+test("SC-32: a kind chip tapped on the phone is stored on the message, kept offline and after reopening, and copied after the project", async () => {
+  const context = await browser.newContext({ ...PHONE });
+  await context.addInitScript(() => {
+    window.__copied = [];
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async text => { window.__copied.push(text); }, readText: async () => "", write: async () => {} } });
+  });
+  const page = await context.newPage();
+  watch(page);
+  await page.goto(BASE);
+  if (await page.locator("#password").count()) {
+    await page.fill("#password", PASSWORD);
+    await page.press("#password", "Enter");
+  }
+  await appReady(page);
+  await page.click("#dividerButton");
+  await page.waitForFunction(() => [...document.querySelectorAll("#messageList .batch-divider")].at(-1)?.querySelector(".delivery-status.seen"), null, { timeout: 30000 });
+  for (const text of ["kind item a", "kind item b", "kind item c"]) {
+    await page.fill("#messageInput", text);
+    await page.press("#messageInput", "Enter");
+  }
+  await page.waitForFunction(() => document.querySelectorAll("#messageList .delivery-status.pending").length === 0, null, { timeout: 30000 });
+  const a = await messageIdOf(page, "kind item a");
+  const b = await messageIdOf(page, "kind item b");
+  const c = await messageIdOf(page, "kind item c");
+  const kindOf = id => `#messageList [data-message-id="${id}"] > [data-kind-chip]`;
+  const copy = async () => {
+    await page.locator("#messageList .batch-divider").last().locator("[data-batch-copy]").click();
+    return page.evaluate(() => window.__copied.at(-1));
+  };
+  const storedKind = async id => (await records()).flatMap(record => record.ops).filter(op => op.op === "put" && op.store === "messages" && op.value.id === id).at(-1)?.value.kind;
+
+  // Build is the start value: the empty chip is there to tap on a touch screen, and copies as nothing.
+  assert.equal(await page.$eval(kindOf(a), chip => getComputedStyle(chip).opacity !== "0"), true, "the empty kind chip is visible on a phone");
+  assert.equal(await copy(), "1. kind item a\n2. kind item b\n3. kind item c");
+  // One tap each: a → Idea; b → Idea → Question (with a project); c Idea → Question → Build.
+  await page.tap(kindOf(a));
+  await page.waitForSelector(`${kindOf(a)}.set:text-is("Idea")`);
+  await page.tap(`#messageList [data-message-id="${b}"] > [data-project-chip]`);
+  await page.tap('#projectPicker [data-project-choice="Gauntlet"]');
+  await page.waitForSelector(`#messageList [data-message-id="${b}"] > [data-project-chip].set`);
+  await page.tap(kindOf(b));
+  await page.waitForSelector(`${kindOf(b)}.set:text-is("Idea")`);
+  await page.tap(kindOf(b));
+  await page.waitForSelector(`${kindOf(b)}.set:text-is("Question")`);
+  for (const label of ["Idea", "Question"]) {
+    await page.tap(kindOf(c));
+    await page.waitForSelector(`${kindOf(c)}.set:text-is("${label}")`);
+  }
+  await page.tap(kindOf(c));
+  await page.waitForSelector(`${kindOf(c)}:not(.set)`, { state: "attached" });
+  for (const deadline = Date.now() + 10000; ;) {
+    if (await storedKind(a) === "idea" && await storedKind(b) === "question" && (await records()).flatMap(record => record.ops).filter(op => op.op === "put" && op.value?.id === c).length >= 4) break;
+    if (Date.now() > deadline) throw new Error("the kinds were not stored on the messages");
+    await new Promise(resolve => setTimeout(resolve, 200));
+  }
+  assert.equal(await storedKind(c), undefined, "Build is stored as no field");
+  assert.equal(await copy(), "1. [idea] kind item a\n2. [Gauntlet] [question] kind item b\n3. kind item c");
+
+  // Offline and reopened: the kinds come from this device's copy and are still copied.
+  await readyForOffline(page);
+  await until(page, async () => (await SelfChatDevice.loadRecords()).some(record => record.ops.some(op => op.op === "put" && op.value?.kind === "question")));
+  await context.setOffline(true);
+  await page.reload();
+  await appReady(page);
+  await page.waitForSelector(`${kindOf(b)}.set:text-is("Question")`);
+  assert.equal(await page.textContent(kindOf(a)), "Idea");
+  assert.equal(await copy(), "1. [idea] kind item a\n2. [Gauntlet] [question] kind item b\n3. kind item c");
+  // Offline is send-only: a kind cannot be set until the connection returns, and does not pretend it was.
+  await page.tap(kindOf(c));
+  await page.waitForFunction(() => /Kind could not be saved/.test(document.querySelector("#toast")?.textContent || ""));
+  assert.equal(await page.locator(`${kindOf(c)}.set`).count(), 0);
+  await context.setOffline(false);
+  await context.close();
+  assert.deepEqual(errors, []);
+});
+
 test("ticks (SC-29): a yellow clock until stored, then the yellow double seen tick, on text and pictures; no other tick", async () => {
   const YELLOW = "rgb(255, 213, 79)";
   const { context, page } = await signedInPhone({ serviceWorkers: "block" });
