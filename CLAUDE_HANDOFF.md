@@ -27,6 +27,14 @@ Implementation-continuity record. Keep the states **Implemented**, **Tested**, *
 - **Not measured:** CPU of login, reference checks and stage commits on Cloudflare's machines (PBKDF2 at 5,000 iterations ~2 ms on this PC).
 - **Next (SC-22c, owner's go needed):** serve the app from the Worker (gated by the session); teach `store-core.js` the `staged`/`stageCommit` ops; switch the app's client to the cloud API with clock-then-tick and the close-tab warning; PC copy, second backup, migration verified message by message, switch-over with the owner's approval.
 
+## Fix: fast message search in long chats (2026-12-14, v3.4.2)
+
+- **Owner report:** the site is so laggy that message search does not work.
+- **Cause (measured on a scratch copy of the PC copy, 2,721 messages, NBA chat 2,290 with 270 images):** every key in message search redrew the whole chat: 3–5 s a key. Parts: `refreshDayDividers` found each bubble's message with `state.messages.find` (O(bubbles × messages), ~400 ms); `formatTime`/`formatDay` built a new `Intl.DateTimeFormat` per call (~500 ms); `hydrateImages` measured every bubble once per image (`captureScrollAnchor`); plus the HTML, layout and image re-attachment of all 2,290 bubbles. The divider scan also ran on every send and chat open.
+- **Fixed:** formatters built once; dividers look messages up in a `Map`; the scroll anchor is taken once per hydration; search (typing, filters, Enter/Shift+Enter, close) redraws only the bubbles whose highlight or current-match state changes (`refreshMessageSearch`, `drawnSearch` remembers what the list was drawn with), images hydrated once after the swap; keys typed within one frame collapse into one search. Result on the same data: opening NBA 2.9 s → 0.67 s; a search refresh ~200 ms (~135 ms redraw + ~60 ms layout), next match 36 ms.
+- **Not done:** `content-visibility` on bubbles would roughly halve layout of a full redraw (320 → 170 ms) but changes scroll-height estimates; left out.
+- **Tested:** new `tests/message-search.test.js` (2,000-message chat: a non-matching bubble is not redrawn, highlights, count, Enter/Shift+Enter, narrowing, no match, Escape restores every bubble and divider); fails on v3.4.1. Root `npm test` 121/121; `cd cloud; npm test` 62/62 on the second run (first run: `phone.test.mjs` failed at 0.37 s, then passed alone 9/9 and in the full re-run). `node --check` list passes.
+
 ## Fix: faster opening (2026-12-10, v3.4.1)
 
 - **Owner report:** opening and sending each take about a second more since the cloud switch.

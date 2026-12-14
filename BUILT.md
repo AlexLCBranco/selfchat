@@ -3,6 +3,10 @@
 Shipped work only, newest first. Planned work is in `FEATURE_BACKLOG.md`, never here; unplanned ideas are in `IDEAS.md`.
 Entries before 2026-11-24 were backfilled from the old status table in `FEATURE_BACKLOG.md`.
 
+## 2026-12-14
+- Fix — fast message search in long chats (v3.4.2)
+  Every key typed in message search redrew the whole chat (3–5 s a key in the 2,290-message NBA chat). Search now redraws only the bubbles it changes (~0.2 s), and opening a long chat went from 2.9 s to 0.7 s.
+
 ## 2026-12-10
 - Fix — SelfChat opens without waiting for the cloud (v3.4.1)
   Opening waited for three round trips to the cloud before showing anything (about 3 s from Brazil). It now shows the phone's or PC's own copy at once and catches up in the background; app files come from the device cache. Present since v3.3.0.

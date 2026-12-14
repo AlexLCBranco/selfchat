@@ -127,6 +127,7 @@ let viewerObjectUrl = null;
 let viewerLoadToken = 0;
 const tabId = uid();
 let messageSearchIndex = 0;
+let drawnSearch = null; // what the open chat's list was drawn with: { chatId, query, activeMatchId }
 let focusedMessageId = null;
 let recoveryPreviewSnapshot = null;
 let confirmationResolver = null;
@@ -1663,6 +1664,7 @@ function renderMessages({ scroll = "bottom" } = {}) {
   elements.selectionCount.textContent = `${selectionCount()} selected`;
 
   elements.messageList.innerHTML = visibleMessages.map(message => messageArticleHtml(message, query, activeMatchId)).join("");
+  drawnSearch = { chatId: state.activeChatId, query, activeMatchId };
   refreshDayDividers();
 
   const stickToBottom = scroll === "bottom" && !query && !activeMatchId && !focusedMessageId;
@@ -1685,14 +1687,53 @@ function navigateSearch(direction) {
   const matches = messagesFor().filter(messageMatchesCurrentSearch);
   if (!matches.length) return;
   messageSearchIndex = (messageSearchIndex + direction + matches.length) % matches.length;
-  renderMessages({ scroll: "target" });
+  refreshMessageSearch();
+}
+
+// Search changes only highlights and the current match, so it redraws only the bubbles whose
+// highlight or current-match state changes (old or new query text, old or new current match)
+// instead of the whole chat: redrawing every bubble took seconds per key in a long chat.
+function refreshMessageSearch() {
+  const drawn = drawnSearch;
+  if (!drawn || globalViewOpen || drawn.chatId !== state.activeChatId) return renderMessages({ scroll: "target" });
+  const query = elements.messageSearchInput.value.trim().toLocaleLowerCase();
+  const filters = currentMessageSearchFilters();
+  const searchActive = Boolean(query || filters.type !== "all" || filters.tag || filters.dateFrom || filters.dateTo);
+  const allMessages = messagesFor();
+  const matchIds = searchActive ? allMessages.filter(messageMatchesCurrentSearch).map(message => message.id) : [];
+  if (messageSearchIndex >= matchIds.length) messageSearchIndex = Math.max(0, matchIds.length - 1);
+  const activeMatchId = matchIds[messageSearchIndex];
+  const redraw = new Set([drawn.activeMatchId, activeMatchId]);
+  if (query !== drawn.query) {
+    allMessages.forEach(message => {
+      const label = messageLabel(message).toLocaleLowerCase();
+      if ((drawn.query && label.includes(drawn.query)) || (query && label.includes(query))) redraw.add(message.id);
+    });
+  }
+  const articles = new Map([...elements.messageList.querySelectorAll("[data-message-id]")].map(article => [article.dataset.messageId, article]));
+  allMessages.forEach(message => {
+    const article = redraw.has(message.id) && articles.get(message.id);
+    if (!article) return;
+    article.insertAdjacentHTML("afterend", messageArticleHtml(message, query, activeMatchId));
+    article.remove();
+  });
+  // Once for all redrawn bubbles: per bubble, each image forced a layout of the whole chat.
+  hydrateImages(imageRenderToken, activeMatchId);
+  hydrateFileAttachments(imageRenderToken);
+  drawnSearch = { chatId: state.activeChatId, query, activeMatchId };
+  elements.searchResultCount.textContent = searchActive ? (matchIds.length ? `${messageSearchIndex + 1} of ${matchIds.length}` : "0 found") : "";
+  elements.previousSearchResult.disabled = matchIds.length < 2;
+  elements.nextSearchResult.disabled = matchIds.length < 2;
+  if (activeMatchId) requestAnimationFrame(() => scrollMessageIntoView(activeMatchId));
 }
 
 async function hydrateImages(renderToken, anchoredMessageId = null, root = elements.messageList, stickToBottom = false) {
   const images = [...root.querySelectorAll("[data-image-id]:not([src])")];
+  if (!images.length) return;
+  // Taken once: it measures every bubble, and every image would take the same one anyway.
+  const anchor = captureScrollAnchor();
   await Promise.all(images.map(async image => {
     try {
-      const anchor = captureScrollAnchor();
       let url = imageUrlCache.get(image.dataset.imageId);
       const record = url ? null : await getImage(image.dataset.imageId);
       if (renderToken !== imageRenderToken || !image.isConnected) return;
@@ -1779,8 +1820,9 @@ function refreshDayDividers() {
     previousDate = date;
     return `<div class="day-divider">${escapeHtml(date)}</div>`;
   };
+  const byId = new Map(state.messages.map(item => [item.id, item]));
   [...elements.messageList.querySelectorAll("[data-message-id]")].forEach(article => {
-    const message = state.messages.find(item => item.id === article.dataset.messageId);
+    const message = byId.get(article.dataset.messageId);
     if (!message) return;
     const time = Date.parse(message.createdAt);
     let html = "";
@@ -2359,8 +2401,13 @@ function isLongTextMessage(message) {
   return text.length > 1000 || text.split("\n").length > 14;
 }
 
+// Built once: creating an Intl.DateTimeFormat per message made long chats slow to draw.
+const timeFormat = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
+const dayFormat = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" });
+const dayYearFormat = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", year: "numeric" });
+
 function formatTime(value) {
-  return new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" }).format(new Date(value));
+  return timeFormat.format(new Date(value));
 }
 
 function formatDay(value) {
@@ -2370,14 +2417,14 @@ function formatDay(value) {
   yesterday.setDate(today.getDate() - 1);
   if (date.toDateString() === today.toDateString()) return "Today";
   if (date.toDateString() === yesterday.toDateString()) return "Yesterday";
-  return new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", year: date.getFullYear() !== today.getFullYear() ? "numeric" : undefined }).format(date);
+  return (date.getFullYear() !== today.getFullYear() ? dayYearFormat : dayFormat).format(date);
 }
 
 function formatSidebarTime(value) {
   const date = new Date(value);
   return date.toDateString() === new Date().toDateString()
     ? formatTime(value)
-    : new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" }).format(date);
+    : dayFormat.format(date);
 }
 
 function scrollToBottom() {
@@ -3333,10 +3380,17 @@ $("#closeMessageSearch").addEventListener("click", () => {
   elements.messageDateTo.value = "";
   elements.messageSearchPanel.hidden = true;
   messageSearchIndex = 0;
-  renderMessages({ scroll: "preserve" });
+  cancelAnimationFrame(messageSearchFrame);
+  refreshMessageSearch();
   elements.messageInput.focus();
 });
-function updateMessageSearch() { messageSearchIndex = 0; renderMessages({ scroll: "target" }); }
+// Keys typed faster than a redraw collapse into one search per frame.
+let messageSearchFrame = 0;
+function updateMessageSearch() {
+  messageSearchIndex = 0;
+  cancelAnimationFrame(messageSearchFrame);
+  messageSearchFrame = requestAnimationFrame(refreshMessageSearch);
+}
 elements.messageSearchInput.addEventListener("input", updateMessageSearch);
 elements.messageTypeFilter.addEventListener("change", updateMessageSearch);
 elements.messageTagFilter.addEventListener("change", updateMessageSearch);
