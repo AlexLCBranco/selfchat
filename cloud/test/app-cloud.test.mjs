@@ -88,6 +88,9 @@ test("a new cloud opens with the Unsorted chat; a message shows at once with a c
   assert.equal(await page.inputValue("#messageInput"), "", "the composer is empty at once");
   assert.equal(await page.locator("#messageList .delivery-status.pending").count(), 1, "clock while not stored");
   await page.waitForSelector("#messageList .delivery-status.pending", { state: "detached" });
+  // SC-29: on the desktop too, once stored it shows the yellow double seen tick.
+  assert.equal(await page.locator("#messageList .delivery-status.seen").count(), 1);
+  assert.equal(await page.$eval("#messageList .delivery-status.seen", item => getComputedStyle(item).color), "rgb(255, 213, 79)");
   await page.unroute("**/api/commit");
   const head = await api.head();
   const stored = (await api.loadAll()).records.at(-1);

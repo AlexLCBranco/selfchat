@@ -465,3 +465,9 @@ Reason: everything else on it was already in the cloud, matched message by messa
 - **Phone layout:** the keyboard resizes the page (`interactive-widget=resizes-content`), text fields are 16px on touch screens (no zoom), the composer keeps clear of the home bar, and a long press opens the message or chat menu (iPhones have no contextmenu event).
 
 Reason: the SC-22 spec items 5, 6 and 13 and the approved SC-26, SC-27 and SC-28, within the free plan and without a second writer.
+
+## 2026-12-14 — Ticks: a yellow clock or a yellow seen tick, nothing else (SC-29, v3.5.0)
+
+Replaces the SC-27 rule of 2026-12-10 (clock / one tick = stored in the cloud / two ticks = also in a backup outside it). A message shows a yellow clock until the cloud confirms it stored it, then the standard double "seen" tick in yellow; no grey and no single tick, on desktop and phone, text, pictures, files and stickers. Whether the PC copy or the second backup has a message no longer shows on the message; their state stays in the data status panel and its warnings. A refused send still goes back to the composer (SC-22d).
+
+Reason: the owner approved SC-29 (2026-12-10: "either a yellow clock or the yellow standard tick with seen cause its just me") and asked for it to be built on 2026-12-14; he is the only reader, so delivered and seen are the same.

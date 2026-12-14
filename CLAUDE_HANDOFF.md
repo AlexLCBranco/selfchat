@@ -27,6 +27,12 @@ Implementation-continuity record. Keep the states **Implemented**, **Tested**, *
 - **Not measured:** CPU of login, reference checks and stage commits on Cloudflare's machines (PBKDF2 at 5,000 iterations ~2 ms on this PC).
 - **Next (SC-22c, owner's go needed):** serve the app from the Worker (gated by the session); teach `store-core.js` the `staged`/`stageCommit` ops; switch the app's client to the cloud API with clock-then-tick and the close-tab warning; PC copy, second backup, migration verified message by message, switch-over with the owner's approval.
 
+## SC-29 ticks: a yellow clock or a yellow seen tick (2026-12-14, v3.5.0)
+
+- **Owner's go:** "Yes, build SC-29" (2026-12-14). It replaces the SC-27 tick rule; recorded in `DECISIONS.md`.
+- **Implemented:** `messageMetaHtml` has two states: `.delivery-status.pending` (clock, while `pendingSends` has the message) and `.delivery-status.seen` (double tick, aria-label "Seen"), also in the read-only PC copy. Removed: the `stored` and `backed-up` classes, `messageSeqs`/`noteMessageSeqs`, `backedUpSeq`/`isBackedUp` and the tick refresh in `refreshServerStatus` (backup status still feeds the data status panel). CSS: both states `#ffd54f`; the grey clock and `.stored` rules are gone. README ticks line updated.
+- **Tested:** `cloud/test/phone.test.mjs` SC-29 test (clock yellow while the commit is slowed, then the yellow two-path seen tick with aria-label Seen, a picture gets both states, a backup report changes nothing, no other `.delivery-status` element on the page and no other tick selector in the stylesheet) replaces the SC-27 test; `app-cloud.test.mjs` checks the desktop seen tick and its colour; `.stored` waits now wait for `.seen`. On v3.4.3 the SC-29 test fails (and 4 tests that wait for `.seen`). Full results in the commit report.
+
 ## SC-36 SelfChat is laggy: measure, then fix (2026-12-14, v3.4.3)
 
 - **Built before SC-29** because the SC-36 row said "Build this before anything else" (owner chose it on 2026-12-14 after BacklogKit named SC-29).

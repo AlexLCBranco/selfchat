@@ -227,7 +227,7 @@ body.marquee-selecting { user-select: none; cursor: crosshair; }
 .message-text { display: block; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; line-height: 1.4; }
 .message-meta { display: inline-flex; align-items: center; gap: 3px; margin: 0 0 0 10px; color: rgba(230,245,241,.65); font-size: 9px; transform: translateY(2px); }
 .message-meta svg { width: 15px; height: 15px; color: #ffd54f; stroke-width: 2; }
-.message-meta .delivery-status.pending { color: rgba(230,245,241,.65); fill: none; stroke: currentColor; }
+.message-meta .delivery-status.pending { fill: none; stroke: currentColor; }
 .message-meta .message-flag { width: 12px; height: 12px; }
 .message-meta .message-flag.pin { color: #aebac1; transform: rotate(35deg); }
 .text-message .message-text::after { content: ""; display: inline-block; width: 63px; height: 1px; }
@@ -602,8 +602,8 @@ dialog:has(.chat-notes-card) { width: min(650px, calc(100% - 40px)); }
   .emoji-picker { grid-template-columns: repeat(6, 1fr); }
 }
 
-/* SC-27: clock = only on this device; one tick = stored in the cloud; two ticks = also backed up outside it. */
-.message-meta .delivery-status.stored { color: rgba(230,245,241,.8); }
+/* SC-29: a yellow clock until stored, then the yellow double "seen" tick; no other tick style. */
+.message-meta .delivery-status { color: #ffd54f; }
 .local-status.offline .status-dot { background: #ffd54f; box-shadow: 0 0 7px #ffd54f; }
 
 /* SC-26: choosing the chat for something shared from another app. */

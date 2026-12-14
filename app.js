@@ -99,8 +99,6 @@ const pendingRecords = new Map();
 const pendingDeletes = { chats: new Set(), messages: new Set(), customStickers: new Set(), trash: new Set() };
 // SC-22d: files of messages still waiting in this device's send queue (attachment id -> file).
 const outboxFiles = new Map();
-// SC-27: the newest log record that wrote each message, to know when a backup outside the cloud has it.
-const messageSeqs = new Map();
 let deviceCopy = false; // the screen shows this device's copy and the cloud has not answered yet
 let draftSaveTimer = null;
 let selectedEmoji = EMOJIS[0];
@@ -285,7 +283,6 @@ function acceptRecord(record) {
       cloudRecords.push(next);
       localStorage.setItem(CLOUD_HEAD_KEY, JSON.stringify({ seq: next.seq, hash: next.hash }));
       cacheRecords([next]);
-      noteMessageSeqs(next.seq, ops);
       ops.forEach(op => { if (op.op === "put" && op.store === "messages" && pendingSends.has(op.value.id)) markStored(op.value.id); });
     }
     if (serverStatus) {
@@ -624,12 +621,10 @@ async function loadFromCloud() {
 function showCloudRecords(records) {
   cloudRecords = records.slice();
   stagedParts.clear();
-  messageSeqs.clear();
   const index = SelfChatStoreCore.createIndex();
   cloudRecords.forEach(record => {
     const ops = SelfChatStoreCore.recordEffect(record, stagedParts);
     ops.forEach(op => SelfChatStoreCore.applyOpToIndex(index, op));
-    noteMessageSeqs(record.seq, ops);
   });
   const loaded = SelfChatStoreCore.indexToState(index);
   const last = cloudRecords.at(-1);
@@ -650,10 +645,6 @@ function showCloudRecords(records) {
   serverHash = last.hash;
   serverStatus = { cloud: true, ok: true, integrity: { ok: true, records: last.seq }, dataDir: location.host };
   hiddenGlobalChatIds = normalizeGlobalHiddenChatIds(persistedState.meta.globalHiddenChatIds || []);
-}
-
-function noteMessageSeqs(seq, ops) {
-  ops.forEach(op => { if (op.op === "put" && op.store === "messages") messageSeqs.set(op.value.id, seq); });
 }
 
 // This device's copy of the log grows with every record it reads (written in small batches).
@@ -739,13 +730,8 @@ async function loadFromServer() {
 
 async function refreshServerStatus() {
   if (CLOUD_MODE) {
-    const before = backedUpSeq();
     try { cloudBackups = await cloudCall(cloud => cloud.request("/api/backups")); } catch (_) {}
     renderDataStatus();
-    if (backedUpSeq() !== before) {
-      const ids = new Set([...document.querySelectorAll("[data-message-id] .message-meta")].map(meta => meta.closest("[data-message-id]").dataset.messageId));
-      ids.forEach(updateMessageMeta);
-    }
     return;
   }
   try {
@@ -1387,24 +1373,12 @@ function messageFlagIconsHtml(message) {
 }
 
 function messageMetaHtml(message) {
-  // SC-27: clock = only on this device; one tick = stored in the cloud; two ticks = also in a
-  // backup outside the cloud (the PC copy or the second backup has the record that wrote it).
+  // SC-29: two states only, both yellow: a clock until the cloud confirms it stored the message,
+  // then the double "seen" tick (the owner is the only reader, so delivered and seen are the same).
   const status = pendingSends.has(message.id)
-    ? `<svg class="delivery-status pending" viewBox="0 0 24 24" role="img" aria-label="Only on this device"><title>Only on this device — waiting to be stored in the cloud</title><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg>`
-    : !CLOUD_MODE || isBackedUp(message.id)
-      ? `<svg class="delivery-status backed-up" viewBox="0 0 24 24" role="img" aria-label="Stored and backed up"><title>${CLOUD_MODE ? "Stored in the cloud and in a backup outside it" : "In this copy outside the cloud"}</title><path d="m2 13 4 4L16 7"/><path d="m9 16 2 2L22 7"/></svg>`
-      : `<svg class="delivery-status stored" viewBox="0 0 24 24" role="img" aria-label="Stored in the cloud"><title>Stored in the cloud — not in a backup outside it yet</title><path d="m5 13 4 4L19 7"/></svg>`;
+    ? `<svg class="delivery-status pending" viewBox="0 0 24 24" role="img" aria-label="Waiting to be stored"><title>Waiting to be stored in the cloud</title><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg>`
+    : `<svg class="delivery-status seen" viewBox="0 0 24 24" role="img" aria-label="Seen"><title>${CLOUD_MODE ? "Stored in the cloud" : "In this copy"}</title><path d="m2 13 4 4L16 7"/><path d="m9 16 2 2L22 7"/></svg>`;
   return `${messageFlagIconsHtml(message)}${message.editedAt ? "edited · " : ""}${formatTime(message.createdAt)}${status}`;
-}
-
-// The furthest record either copy outside the cloud has confirmed (and that matches this log).
-function backedUpSeq() {
-  return Math.max(0, ...(cloudBackups?.readers || []).filter(reader => Object.hasOwn(BACKUP_NAMES, reader.name)).map(reader => Number(reader.seq) || 0));
-}
-
-function isBackedUp(messageId) {
-  const seq = messageSeqs.get(messageId);
-  return Boolean(seq) && seq <= backedUpSeq();
 }
 
 function pinnedMessagesForActiveChat() {

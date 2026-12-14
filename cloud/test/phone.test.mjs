@@ -109,7 +109,7 @@ test("offline: messages and pictures sent with no connection show a clock, survi
   const { context, page } = await signedInPhone();
   await page.fill("#messageInput", "before going offline");
   await page.press("#messageInput", "Enter");
-  await page.waitForSelector("#messageList .delivery-status.stored");
+  await page.waitForSelector("#messageList .delivery-status.seen");
   await readyForOffline(page);
 
   await context.setOffline(true);
@@ -166,7 +166,7 @@ test("background send: with SelfChat closed, the service worker sends what waits
   watch(reopened);
   await reopened.goto(BASE);
   await appReady(reopened);
-  await reopened.waitForSelector(`#messageList [data-message-id="${id}"] .delivery-status.stored`);
+  await reopened.waitForSelector(`#messageList [data-message-id="${id}"] .delivery-status.seen`);
   await context.close();
   assert.deepEqual(errors, []);
 });
@@ -239,19 +239,44 @@ test("share to SelfChat: shared text, link and picture land in the chosen chat's
   assert.deepEqual(errors, []);
 });
 
-test("safety ticks: one tick once stored in the cloud, two once a backup outside the cloud has it", async () => {
+test("ticks (SC-29): a yellow clock until stored, then the yellow double seen tick, on text and pictures; no other tick", async () => {
+  const YELLOW = "rgb(255, 213, 79)";
   const { context, page } = await signedInPhone({ serviceWorkers: "block" });
+  // Slow the cloud down so the clock can be seen before the cloud confirms.
+  await page.route("**/api/commit", async route => { await new Promise(resolve => setTimeout(resolve, 800)); await route.continue(); });
   await page.fill("#messageInput", "tick check");
   await page.press("#messageInput", "Enter");
   const id = await messageIdOf(page, "tick check");
   const meta = `#messageList [data-message-id="${id}"] .delivery-status`;
-  await page.waitForSelector(`${meta}.stored`);
+  await page.waitForSelector(`${meta}.pending`);
+  assert.equal(await page.$eval(`${meta}.pending`, item => getComputedStyle(item).color), YELLOW, "the clock is yellow");
+  await page.waitForSelector(`${meta}.seen`);
+  assert.equal(await page.$eval(`${meta}.seen`, item => getComputedStyle(item).color), YELLOW, "the seen tick is yellow");
+  assert.equal(await page.$eval(`${meta}.seen`, item => item.querySelectorAll("path").length), 2, "a double tick");
+  assert.equal(await page.getAttribute(`${meta}.seen`, "aria-label"), "Seen");
+
+  // A picture gets the same two states.
+  await page.setInputFiles("#imageInput", { name: "dot.png", mimeType: "image/png", buffer: PNG });
+  await page.press("#messageInput", "Enter");
+  await page.waitForSelector("#messageList .image-message .delivery-status.pending");
+  await page.waitForSelector("#messageList .image-message .delivery-status.seen");
+  await page.unroute("**/api/commit");
+
+  // A backup outside the cloud catching up changes nothing: still the same seen tick.
   const head = await api.head();
   const response = await fetch(`${BASE}/api/reader/synced`, { method: "POST", headers: { authorization: `Bearer ${READER_TOKEN}`, "content-type": "application/json" }, body: JSON.stringify({ seq: head.seq, hash: head.hash }) });
   assert.equal(response.status, 200);
   await page.evaluate(() => refreshServerStatus());
-  await page.waitForSelector(`${meta}.backed-up`);
-  assert.match(await page.getAttribute(`${meta}.backed-up`, "aria-label"), /backed up/);
+  await page.waitForTimeout(300);
+  assert.equal(await page.locator(`${meta}.seen`).count(), 1);
+
+  // No other tick style anywhere: on the page, and in the stylesheet.
+  assert.equal(await page.locator("#messageList .delivery-status:not(.pending):not(.seen)").count(), 0);
+  const selectors = await page.evaluate(() => [...document.styleSheets].flatMap(sheet => [...sheet.cssRules].flatMap(function walk(rule) {
+    return [rule.selectorText || "", ...[...(rule.cssRules || [])].flatMap(walk)];
+  })).filter(selector => selector.includes("delivery-status")));
+  assert.ok(selectors.length > 0);
+  selectors.forEach(selector => assert.match(selector, /^\.message-meta \.delivery-status(\.pending|\.seen)?$/, `unexpected tick style: ${selector}`));
   await context.close();
   assert.deepEqual(errors, []);
 });
@@ -299,7 +324,7 @@ test("the phone layout fits: nothing wider than the screen, the composer above t
   if (shots) {
     await page.fill("#messageInput", "A message on the phone, long enough to wrap onto a second line in the bubble");
     await page.press("#messageInput", "Enter");
-    await page.waitForSelector("#messageList .delivery-status.stored");
+    await page.waitForSelector("#messageList .delivery-status.seen");
     await page.screenshot({ path: path.join(shots, "phone-conversation.png") });
     await page.click("#backToChatsButton");
     await page.screenshot({ path: path.join(shots, "phone-chats.png") });
@@ -311,7 +336,7 @@ test("with a slow cloud (1 s per request) a sent message shows at once and a reo
   const { context, page } = await signedInPhone({ serviceWorkers: "block" });
   await page.fill("#messageInput", "warm up");
   await page.press("#messageInput", "Enter");
-  await page.waitForSelector("#messageList .delivery-status.stored");
+  await page.waitForSelector("#messageList .delivery-status.seen");
   await until(page, async () => (await SelfChatDevice.loadRecords()).length >= (await (await fetch("/api/head")).json()).seq);
   await page.route("**/api/**", async route => { await new Promise(resolve => setTimeout(resolve, 1000)); await route.continue().catch(() => {}); });
 

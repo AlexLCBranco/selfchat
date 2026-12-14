@@ -4,6 +4,8 @@ Shipped work only, newest first. Planned work is in `FEATURE_BACKLOG.md`, never 
 Entries before 2026-11-24 were backfilled from the old status table in `FEATURE_BACKLOG.md`.
 
 ## 2026-12-14
+- SC-29 — Ticks: a yellow clock or a yellow seen tick (v3.5.0)
+  A message shows a yellow clock until the cloud has stored it, then the yellow double "seen" tick, on desktop and phone, for text, pictures, files and stickers. No grey or single tick any more: this replaces SC-27's one tick / two ticks.
 - SC-36 — SelfChat is laggy: measured, then fixed (v3.4.3)
   A chat now draws only its newest 120 messages and adds older ones (40 at a time) as you scroll up, like WhatsApp; a search match, reply quote or search result further back is drawn when you go to it. Bubbles off screen skip layout. Measured on a copy of the owner's data (NBA, 2,298 messages, 271 pictures), PC / phone-speed CPU: opening NBA 0.55 s → 0.03 s / 1.5–2.4 s → 0.15 s; a key 56 ms → 16 ms / 184 ms → 16 ms; send 58 ms → 13 ms / 264 ms → 40 ms; slow frames while scrolling up 0 → 0 / 38 → 5.
 - Fix — fast message search in long chats (v3.4.2)
