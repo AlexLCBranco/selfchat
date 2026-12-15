@@ -697,7 +697,7 @@
   }
 
   // SC-40: every picture of one send (pasted, dropped or picked together) is ONE message, with the
-  // caption and the reply; it is stored with all its pictures in one change, so
+  // caption, the reply and the sticker (SC-41); it is stored with all its pictures in one change, so
   // it is all or nothing. Other files are one message each, after it.
   function createAttachmentBatch(files, options) {
     const createdAt = Number(options.now());
@@ -727,6 +727,8 @@
       const images = pictures.map(entry => ({ imageId: entry.id, imageName: entry.name, imageType: entry.file.type }));
       const message = { ...common(), type: "image", imageId: images[0].imageId, imageName: images[0].imageName, imageType: images[0].imageType };
       if (images.length > 1) message.images = images;
+      // SC-41: a sticker picked while pictures wait in the tray sits on their message.
+      if (options.stickerId) message.stickerId = String(options.stickerId);
       messages.push(message);
     }
     others.forEach(entry => {

@@ -27,6 +27,13 @@ Implementation-continuity record. Keep the states **Implemented**, **Tested**, *
 - **Not measured:** CPU of login, reference checks and stage commits on Cloudflare's machines (PBKDF2 at 5,000 iterations ~2 ms on this PC).
 - **Next (SC-22c, owner's go needed):** serve the app from the Worker (gated by the session); teach `store-core.js` the `staged`/`stageCommit` ops; switch the app's client to the cloud API with clock-then-tick and the close-tab warning; PC copy, second backup, migration verified message by message, switch-over with the owner's approval.
 
+## SC-41 stickers on messages with pictures (2026-12-15, v3.16.0)
+
+- **Checked first (as the row asked):** before, picking a sticker while pictures waited in the tray sent the sticker at once as its own message; the pictures stayed in the tray.
+- **Implemented:** `createAttachmentBatch` takes `stickerId` and puts it on the pictures message. app.js: `pendingPictureSticker` (a pick while the tray has a picture; shown in the tray as `.pending-sticker` with ×; cleared with the tray, put back by `returnRefusedFiles`), `stickerTargetMessageId` + `openStickerPanelFor` (message menu "Add sticker" / "Change sticker" opens the panel titled "Sticker for this picture"), `setPictureSticker` (edit via `saveState`, reverted with "Sticker not added (it needs a connection)"; refused while the message has its clock), `pickSticker` routes a pick; "Remove sticker" in the menu. `stickerArtHtml` is shared by sticker messages and `pictureStickerHtml` (`.picture-sticker`, 92px, bottom-left of `.message-media-block`). The context menu is kept on screen by its measured height.
+- **Tested:** `tests/picture-sticker.test.js` (4: the message shape; tray pick → one message with the sticker, no sticker message, × removes, reload keeps, no picture → sticker message as before; added afterwards → stored, Change, caption edit, Trash and restore keep it, Remove; phone width 390: tray pick and menu add, sticker inside the bubble). All 4 fail on v3.15.0. `cloud/test/sc40.test.mjs` SC-41 (2: picture + sticker offline → one message, survives a reload, stored with `stickerId`; added afterwards online → stored, kept after reload; offline add refused and nothing changes).
+- **Not covered:** the owner's own check that this is what he meant (the reading was not confirmed in chat).
+
 ## SC-40 several pictures in one message (2026-12-15, v3.15.0)
 
 - **Cause of the old behaviour:** `createAttachmentBatch` (app-core.js) made one message per file, the caption and reply on the first only, so N pictures became N messages.

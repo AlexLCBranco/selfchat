@@ -519,3 +519,9 @@ Reason: like SC-31–SC-34, extra fields on a message or a chat are accepted by 
 The pictures of one send are one message of type `image` with an optional `images` list (`[{ imageId, imageName, imageType }]`, in the order they were added); its first entry is also the message's `imageId`, `imageName` and `imageType`. A single picture keeps the old shape (no `images`). Other files of the same send stay one message each, after the pictures. The message and all its attachment records go in one change (one queue item, one cloud record), so it is stored all or nothing; `attachmentRefs` (store-core) and the integrity check (storage-core) count every picture of the list. Old messages are not merged.
 
 Reason: an extra field on a message is accepted by every reader of the log (the PC copy, the GitHub backup, an older tab), and keeping the first picture in `imageId` means an older copy of the app still shows one picture instead of none. One change per message is what already makes a send all or nothing.
+
+## 2026-12-15 — A sticker on a picture message is a `stickerId` on that message (SC-41, v3.16.0)
+
+An image message may carry an optional `stickerId` (the same ids as sticker messages). A sticker picked while pictures wait in the tray goes on their message instead of being sent on its own; with no picture in the tray the sticker panel still sends a sticker message. Adding, changing or removing it on a sent message is an edit (needs a connection, refused while the message has its clock). Built on the reading written in the backlog row, which the owner had not confirmed.
+
+Reason: like SC-31–SC-40, an extra field on a message is accepted by every reader of the log, and it keeps the sticker with the message through edits, Trash and restore. An older copy of the app shows the pictures without the sticker.

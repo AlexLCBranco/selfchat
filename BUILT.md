@@ -4,6 +4,8 @@ Shipped work only, newest first. Planned work is in `FEATURE_BACKLOG.md`, never 
 Entries before 2026-11-24 were backfilled from the old status table in `FEATURE_BACKLOG.md`.
 
 ## 2026-12-15
+- SC-41 — Stickers on messages with pictures (v3.16.0)
+  With pictures waiting to send, picking a sticker puts it on them (it shows in the tray with an × to take it off) instead of sending it as its own message; the message arrives with the sticker on the corner of its pictures. A picture message already sent gets one from its menu: Add sticker, Change sticker, Remove sticker. The sticker stays through caption edits, Trash and restore, on the PC and the phone. Adding one afterwards needs a connection, like every edit; sending pictures with a sticker also works offline.
 - SC-40 — Several pictures in one message (v3.15.0)
   Pictures pasted, dropped or picked together, with or without text, now arrive as one message: two side by side, three or more as a tiled block, each opening full size (the viewer's arrows walk through them, "2 of 3"). One clock and one tick for the whole message, and it is stored all or nothing, also from the offline queue. Reply, copy text, Trash and restore act on the whole message; in a batch each picture keeps its own "img n" and Save pictures keeps their order. Older messages stay as they were.
 

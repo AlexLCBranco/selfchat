@@ -283,6 +283,21 @@ body.marquee-selecting { user-select: none; cursor: crosshair; }
 /* SC-40: several pictures in one message: two side by side, more as a tiled block (an odd first one spans the row). */
 .message-media-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; }
 .image-message:has(.message-media-grid) { width: min(360px, 80%); }
+/* SC-41: a sticker on a picture message sits on the bottom-left corner of its pictures. */
+.message-media-block { position: relative; display: block; }
+.picture-sticker { position: absolute; z-index: 2; left: 6px; bottom: 6px; display: block; width: 92px; height: 92px; pointer-events: none; }
+.picture-sticker .sticker-art, .picture-sticker .sticker-image-fallback { width: 92px; height: 92px; }
+.picture-sticker .sticker-art:not(.sticker-image) { border-width: 3px; }
+.picture-sticker .sticker-emoji { font-size: 46px; }
+.picture-sticker .sticker-art:has(.sticker-caption) .sticker-emoji { margin-top: 6px; font-size: 38px; }
+.picture-sticker .sticker-caption { font-size: 9px; }
+.pending-sticker { position: relative; flex: 0 0 auto; display: grid; place-items: center; width: 82px; height: 82px; }
+.pending-sticker .sticker-art, .pending-sticker .sticker-image-fallback { width: 72px; height: 72px; }
+.pending-sticker .sticker-art:not(.sticker-image) { border-width: 3px; }
+.pending-sticker .sticker-emoji { font-size: 36px; }
+.pending-sticker .sticker-caption { display: none; }
+.pending-sticker button { position: absolute; right: 0; top: 0; display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 50%; color: white; background: rgba(11,20,26,.82); cursor: pointer; font-size: 15px; line-height: 1; }
+.pending-sticker button:hover { background: var(--danger); }
 .message-media-grid .message-media-frame { min-width: 0; }
 .message-media-grid .message-media { aspect-ratio: 1; height: 100%; max-height: none; object-fit: cover; }
 .message-media-grid .image-fallback { min-width: 0; height: 100%; aspect-ratio: 1; min-height: 0; padding: 8px; }

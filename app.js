@@ -64,6 +64,7 @@ const elements = {
   storageDiagnostics: $("#storageDiagnostics"), recoveryPreviewDialog: $("#recoveryPreviewDialog"), recoveryPreviewSummary: $("#recoveryPreviewSummary"),
   trashDialog: $("#trashDialog"), trashList: $("#trashList"), trashCount: $("#trashCount"),
   moveDialog: $("#moveMessagesDialog"), moveForm: $("#moveMessagesForm"), moveTitle: $("#moveMessagesTitle"), moveDestination: $("#moveDestinationSelect"), confirmMoveButton: $("#confirmMoveButton"),
+  stickerPanelTitle: $("#stickerPanelTitle"),
   imageViewerDialog: $("#imageViewerDialog"), imageViewerImage: $("#imageViewerImage"), imageViewerTitle: $("#imageViewerTitle"),
   imageViewerTime: $("#imageViewerTime"), imageViewerCaption: $("#imageViewerCaption"),
   dataFolderStatus: $("#dataFolderStatus"), integrityStatus: $("#integrityStatus"), messageCountStatus: $("#messageCountStatus"),
@@ -122,6 +123,10 @@ let pendingStickerImage = null;
 let pendingStickerUrl = null;
 let viewerMessageId = null;
 let viewerImageId = null;
+// SC-41: a sticker picked while pictures wait in the tray goes on their message; the sticker panel
+// can also be opened for one picture message already sent.
+let pendingPictureSticker = null;
+let stickerTargetMessageId = null;
 let viewerObjectUrl = null;
 let viewerLoadToken = 0;
 const tabId = uid();
@@ -1626,21 +1631,30 @@ function mediaFrameHtml(picture) {
   return `<span class="message-media-frame${selected ? " selected" : ""}" data-selectable-image-id="${id}" role="option" aria-selected="${selected}"><span class="batch-img" hidden></span><img class="message-media" data-image-id="${id}" alt="${name}" draggable="false" hidden><span class="image-fallback">Loading image…<small>${name}</small></span><button class="image-copy-trigger" type="button" data-copy-image-id="${id}" aria-label="Copy image" title="Copy image" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="11" height="11" rx="1.5"/><path d="M16 8V5.5A1.5 1.5 0 0 0 14.5 4h-9A1.5 1.5 0 0 0 4 5.5v9A1.5 1.5 0 0 0 5.5 16H8"/></svg></button></span>`;
 }
 
+function stickerArtHtml(sticker) {
+  return sticker.imageId
+    ? `<img class="sticker-art sticker-image" data-image-id="${escapeHtml(sticker.imageId)}" alt="${escapeHtml(sticker.label)}" hidden><span class="sticker-image-fallback">Loading sticker…</span>`
+    : `<span class="sticker-art sticker-${sticker.tone}" role="img" aria-label="${escapeHtml(sticker.label)}"><span class="sticker-emoji">${escapeHtml(sticker.emoji)}</span>${sticker.caption ? `<span class="sticker-caption">${escapeHtml(sticker.caption)}</span>` : ""}</span>`;
+}
+
+// SC-41: the sticker on a picture message sits on the corner of its pictures.
+function pictureStickerHtml(message) {
+  const sticker = message.stickerId ? allStickers().find(item => item.id === message.stickerId) : null;
+  return sticker ? `<span class="picture-sticker" data-picture-sticker="${escapeHtml(sticker.id)}" title="${escapeHtml(sticker.label)}">${stickerArtHtml(sticker)}</span>` : "";
+}
+
 function messageArticleHtml(message, query = "", activeMatchId = null, readOnly = false) {
   if (message.type === "divider") return batchDividerHtml(message, readOnly);
   const sticker = message.type === "sticker" ? stickerFor(message) : null;
   const image = message.type === "image";
   const file = message.type === "file";
-  const stickerImage = sticker?.imageId;
   const pictures = image ? SelfChatAppCore.messageImages(message) : [];
   const content = file
     ? `<div class="file-card"><span class="file-icon">FILE</span><span class="file-copy"><strong>${escapeHtml(message.fileName || "File")}</strong><small>${escapeHtml(formatFileSize(message.fileSize))}</small></span><span class="file-actions"><a data-file-open data-attachment-id="${escapeHtml(message.attachmentId)}" target="_blank" rel="noopener">Open</a><a data-file-download data-attachment-id="${escapeHtml(message.attachmentId)}" download="${escapeHtml(message.fileName || "download")}">Download</a></span></div>${message.caption ? `<span class="file-caption">${query ? highlightMatch(message.caption, query) : escapeHtml(message.caption)}</span>` : ""}`
     : image
-    ? `${pictures.length > 1 ? `<span class="message-media-grid" data-count="${Math.min(pictures.length, 4)}">${pictures.map(mediaFrameHtml).join("")}</span>` : pictures.map(mediaFrameHtml).join("")}${message.caption ? `<span class="image-caption">${readOnly ? "" : captionCopyButtonHtml()}${query ? highlightMatch(message.caption, query) : escapeHtml(message.caption)}</span>` : ""}`
-    : stickerImage
-    ? `<img class="sticker-art sticker-image" data-image-id="${escapeHtml(sticker.imageId)}" alt="${escapeHtml(sticker.label)}" hidden><span class="sticker-image-fallback">Loading sticker…</span>`
+    ? `<span class="message-media-block">${pictures.length > 1 ? `<span class="message-media-grid" data-count="${Math.min(pictures.length, 4)}">${pictures.map(mediaFrameHtml).join("")}</span>` : pictures.map(mediaFrameHtml).join("")}${pictureStickerHtml(message)}</span>${message.caption ? `<span class="image-caption">${readOnly ? "" : captionCopyButtonHtml()}${query ? highlightMatch(message.caption, query) : escapeHtml(message.caption)}</span>` : ""}`
     : sticker
-    ? `<span class="sticker-art sticker-${sticker.tone}" role="img" aria-label="${escapeHtml(sticker.label)}"><span class="sticker-emoji">${escapeHtml(sticker.emoji)}</span>${sticker.caption ? `<span class="sticker-caption">${escapeHtml(sticker.caption)}</span>` : ""}</span>`
+    ? stickerArtHtml(sticker)
     : `<div class="message-text">${renderMessageText(message, query)}</div>`;
   const long = isLongTextMessage(message);
   const expanded = expandedMessageIds.has(message.id);
@@ -3091,6 +3105,7 @@ async function returnRefusedFiles() {
       outboxFiles.delete(file.id);
       pendingImages.push({ id: uid(), file: new File([file.blob], file.name || "file", { type: file.type || file.blob.type }), url: String(file.type || "").startsWith("image/") ? URL.createObjectURL(file.blob) : null });
     });
+    if (message?.stickerId) pendingPictureSticker = message.stickerId;
     if (message?.caption && !elements.messageInput.value.includes(message.caption)) {
       elements.messageInput.value = elements.messageInput.value ? `${message.caption}\n${elements.messageInput.value}` : message.caption;
       resizeComposer();
@@ -3150,7 +3165,7 @@ async function sendSticker(stickerId) {
 async function sendAttachments(files, caption = "") {
   if (globalViewOpen) return;
   const batch = SelfChatAppCore.createAttachmentBatch(files, {
-    chatId: state.activeChatId, caption, reply: replyFields(), createId: uid, now: Date.now
+    chatId: state.activeChatId, caption, reply: replyFields(), createId: uid, now: Date.now, stickerId: pendingPictureSticker
   });
   if (!batch.messages.length) return showToast("Choose a file");
   const tie = rambleFields();
@@ -3218,18 +3233,29 @@ function stageAttachments(files) {
   elements.messageInput.focus();
 }
 
+const pendingHasPicture = () => pendingImages.some(item => String(item.file.type || "").startsWith("image/"));
+
 function renderPendingImages() {
+  if (!pendingHasPicture()) pendingPictureSticker = null;
   elements.imagePreviewTray.hidden = pendingImages.length === 0;
   elements.imagePreviewTitle.textContent = pendingImages.length === 1 ? "File ready to send" : `${pendingImages.length} files ready to send`;
   elements.imagePreviewList.innerHTML = pendingImages.map(item => item.url
     ? `<div class="pending-image"><img src="${item.url}" alt="${escapeHtml(item.file.name || "Pasted image")}"><button type="button" data-remove-pending-image="${item.id}" aria-label="Remove file" title="Remove file">×</button></div>`
-    : `<div class="pending-file"><strong>${escapeHtml(item.file.name || "Pasted file")}</strong><small>${escapeHtml(formatFileSize(item.file.size))}</small><button type="button" data-remove-pending-image="${item.id}" aria-label="Remove file" title="Remove file">×</button></div>`).join("");
+    : `<div class="pending-file"><strong>${escapeHtml(item.file.name || "Pasted file")}</strong><small>${escapeHtml(formatFileSize(item.file.size))}</small><button type="button" data-remove-pending-image="${item.id}" aria-label="Remove file" title="Remove file">×</button></div>`).join("")
+    + pendingStickerHtml();
+  hydrateImages(imageRenderToken, null, elements.imagePreviewList);
   updateComposerState();
+}
+
+function pendingStickerHtml() {
+  const sticker = pendingPictureSticker ? allStickers().find(item => item.id === pendingPictureSticker) : null;
+  return sticker ? `<div class="pending-sticker" title="Sticker on these pictures: ${escapeHtml(sticker.label)}">${stickerArtHtml(sticker)}<button type="button" data-remove-pending-sticker aria-label="Remove sticker" title="Remove sticker">×</button></div>` : "";
 }
 
 function clearPendingImages() {
   pendingImages.forEach(image => { if (image.url) URL.revokeObjectURL(image.url); });
   pendingImages = [];
+  pendingPictureSticker = null;
   renderPendingImages();
 }
 
@@ -3262,6 +3288,62 @@ async function submitComposer() {
 function closeStickerPanel() {
   elements.stickerPanel.hidden = true;
   elements.stickerButton.setAttribute("aria-expanded", "false");
+  stickerTargetMessageId = null;
+  elements.stickerPanelTitle.textContent = "Stickers";
+}
+
+// SC-41: the sticker panel opened from a picture message's menu puts the pick on that message.
+function openStickerPanelFor(messageId) {
+  stickerTargetMessageId = messageId;
+  elements.stickerPanel.hidden = false;
+  elements.stickerButton.setAttribute("aria-expanded", "true");
+  elements.stickerPanelTitle.textContent = "Sticker for this picture";
+  elements.stickerGrid.querySelector("button")?.focus();
+}
+
+// Puts a sticker on a picture message, changes it, or (null) takes it off. An edit: it needs a
+// connection and a stored message (no clock).
+async function setPictureSticker(messageId, stickerId) {
+  const message = state.messages.find(item => item.id === messageId);
+  if (message?.type !== "image") return false;
+  if (pendingSends.has(messageId)) {
+    showToast("This message is still waiting to be stored (clock). Add the sticker once it has its tick.", 5000);
+    return false;
+  }
+  if ((message.stickerId || null) === (stickerId || null)) return true;
+  const before = structuredClone(message);
+  if (stickerId) message.stickerId = stickerId;
+  else delete message.stickerId;
+  message.updatedAt = new Date().toISOString();
+  try {
+    await saveState();
+  } catch (_) {
+    Object.keys(message).forEach(key => delete message[key]);
+    Object.assign(message, before);
+    showToast(stickerId ? "Sticker not added (it needs a connection)" : "Sticker not removed (it needs a connection)", 5000);
+    return false;
+  }
+  renderMessages({ scroll: "preserve" });
+  showToast(stickerId ? "Sticker added" : "Sticker removed", 1800);
+  return true;
+}
+
+async function pickSticker(stickerId) {
+  if (stickerTargetMessageId) {
+    const target = stickerTargetMessageId;
+    closeStickerPanel();
+    await setPictureSticker(target, stickerId);
+    return;
+  }
+  // Pictures wait in the tray: the sticker goes with them (SC-41); before, it was sent on its own.
+  if (pendingHasPicture() && allStickers().some(sticker => sticker.id === stickerId)) {
+    pendingPictureSticker = stickerId;
+    closeStickerPanel();
+    renderPendingImages();
+    elements.messageInput.focus();
+    return;
+  }
+  await sendSticker(stickerId);
 }
 
 function renderStickerGrid() {
@@ -3542,6 +3624,12 @@ document.addEventListener("paste", event => {
   stageAttachments(files);
 });
 elements.imagePreviewList.addEventListener("click", event => {
+  if (event.target.closest("[data-remove-pending-sticker]")) {
+    pendingPictureSticker = null;
+    renderPendingImages();
+    elements.messageInput.focus();
+    return;
+  }
   const button = event.target.closest("[data-remove-pending-image]");
   if (!button) return;
   const image = pendingImages.find(item => item.id === button.dataset.removePendingImage);
@@ -3671,13 +3759,17 @@ elements.chatFilterInput.addEventListener("keydown", event => {
 
 renderStickerGrid();
 elements.stickerButton.addEventListener("click", () => {
+  if (stickerTargetMessageId) {
+    closeStickerPanel();
+    return;
+  }
   const willOpen = elements.stickerPanel.hidden;
   elements.stickerPanel.hidden = !willOpen;
   elements.stickerButton.setAttribute("aria-expanded", String(willOpen));
 });
 elements.stickerGrid.addEventListener("click", event => {
   const choice = event.target.closest("[data-sticker-id]");
-  if (choice) sendSticker(choice.dataset.stickerId);
+  if (choice) void pickSticker(choice.dataset.stickerId);
 });
 
 $("#createStickerButton").addEventListener("click", () => {
@@ -4553,8 +4645,13 @@ function openMessageContextMenu(messageElement, x, y) {
   projectAction.hidden = globalViewOpen || divider || !selectedMessage
     || !(selectedMessage.project || SelfChatAppCore.batchNumbers(messagesFor()).numbers.has(selectedMessage.id));
   projectAction.textContent = selectedMessage?.project ? "Change project" : "Set project";
-  elements.contextMenu.style.top = `${Math.max(6, Math.min(y, window.innerHeight - 465))}px`;
+  const pictureMessage = !globalViewOpen && selectedMessage?.type === "image";
+  const stickerAction = elements.contextMenu.querySelector('[data-action="sticker"]');
+  stickerAction.hidden = !pictureMessage;
+  stickerAction.textContent = selectedMessage?.stickerId ? "Change sticker" : "Add sticker";
+  elements.contextMenu.querySelector('[data-action="remove-sticker"]').hidden = !pictureMessage || !selectedMessage?.stickerId;
   elements.contextMenu.hidden = false;
+  elements.contextMenu.style.top = `${Math.max(6, Math.min(y, window.innerHeight - Math.max(465, elements.contextMenu.offsetHeight + 6)))}px`;
   elements.contextMenu.querySelector("button:not([hidden])")?.focus();
 }
 
@@ -4898,6 +4995,16 @@ elements.contextMenu.addEventListener("click", async event => {
       chip.hidden = false;
       openProjectPicker(message.id, chip);
     }
+    return;
+  }
+  if (action === "sticker") {
+    closeContextMenu();
+    openStickerPanelFor(message.id);
+    return;
+  }
+  if (action === "remove-sticker") {
+    closeContextMenu();
+    await setPictureSticker(message.id, null);
     return;
   }
   if (action === "edit") {

@@ -13,7 +13,7 @@
   <link rel="icon" href="icon.svg?v=3" type="image/svg+xml">
   <link rel="apple-touch-icon" href="apple-touch-icon.png?v=1">
   <link rel="manifest" href="manifest.webmanifest" crossorigin="use-credentials">
-  <link rel="stylesheet" href="styles.css?v=57">
+  <link rel="stylesheet" href="styles.css?v=58">
 </head>
 <body>
   <div class="app" id="app" inert>
@@ -47,7 +47,7 @@
       </div>
       <div class="sidebar-foot">
         <span class="local-status"><span class="status-dot" aria-hidden="true"></span>Saved on this PC</span>
-        <span class="app-version" title="SelfChat version">v3.15.0</span>
+        <span class="app-version" title="SelfChat version">v3.16.0</span>
       </div>
     </aside>
 
@@ -132,7 +132,7 @@
 
       <div class="sticker-panel" id="stickerPanel" hidden>
         <div class="sticker-panel-header">
-          <strong>Stickers</strong>
+          <strong id="stickerPanelTitle">Stickers</strong>
           <button class="sticker-create-button" id="createStickerButton" type="button">+ Create</button>
         </div>
         <div class="sticker-grid" id="stickerGrid" role="group" aria-label="Stickers"></div>
@@ -562,6 +562,8 @@
     <button type="button" data-action="tags">Edit tags</button>
     <button type="button" data-action="duplicate">Duplicate message</button>
     <button type="button" data-action="edit">Edit</button>
+    <button type="button" data-action="sticker" hidden>Add sticker</button>
+    <button type="button" data-action="remove-sticker" hidden>Remove sticker</button>
     <button type="button" data-action="to-divider" hidden>Turn into divider</button>
     <button type="button" data-action="project" hidden>Set project</button>
     <button type="button" data-action="section">Add section above</button>
@@ -580,7 +582,7 @@
   <script src="store-core.js?v=3"></script>
   <script src="cloud-client.js?v=2"></script>
   <script src="device-store.js?v=1"></script>
-  <script src="app-core.js?v=24"></script>
-  <script src="app.js?v=68"></script>
+  <script src="app-core.js?v=25"></script>
+  <script src="app.js?v=69"></script>
 </body>
 </html>

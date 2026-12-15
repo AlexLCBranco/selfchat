@@ -206,3 +206,75 @@ test("SC-40 all or nothing: an upload cut after the first picture leaves the who
   await context.close();
   assert.deepEqual(errors, []);
 });
+
+// SC-41: a sticker on a picture message.
+const storedMessage = async caption => {
+  const puts = allOps(await records()).filter(op => op.op === "put" && op.store === "messages" && op.value.caption === caption);
+  return puts.at(-1)?.value || null;
+};
+
+test("SC-41 offline: a picture + sticker sent together waits as one message, survives a reload, and is stored with its sticker", async () => {
+  const { context, page } = await signedInPhone();
+  await page.fill("#messageInput", "online first");
+  await page.press("#messageInput", "Enter");
+  await page.waitForSelector("#messageList .delivery-status.seen");
+  await readyForOffline(page);
+  await context.setOffline(true);
+  const [one] = await pictures(page);
+  await page.setInputFiles("#imageInput", [one]);
+  await page.click("#stickerButton");
+  const stickerId = await page.locator("#stickerGrid [data-sticker-id]").first().getAttribute("data-sticker-id");
+  await page.locator("#stickerGrid [data-sticker-id]").first().click();
+  await page.waitForSelector("#imagePreviewList .pending-sticker");
+  await page.fill("#messageInput", "sticker offline");
+  await page.press("#messageInput", "Enter");
+  await page.waitForSelector(`#messageList .image-message:has(.image-caption:text-is("sticker offline")) .picture-sticker[data-picture-sticker="${stickerId}"]`);
+  assert.equal(await page.locator("#messageList .sticker-message").count(), 0, "no separate sticker message");
+  await page.reload();
+  await appReady(page);
+  await page.waitForSelector(`#messageList .image-message:has(.image-caption:text-is("sticker offline")) .picture-sticker[data-picture-sticker="${stickerId}"]`);
+  await context.setOffline(false);
+  await page.waitForFunction(() => document.querySelectorAll("#messageList .delivery-status.pending").length === 0, null, { timeout: 30000 });
+  assert.equal((await storedMessage("sticker offline")).stickerId, stickerId);
+  await page.reload();
+  await appReady(page);
+  await page.waitForSelector(`#messageList .image-message:has(.image-caption:text-is("sticker offline")) .picture-sticker[data-picture-sticker="${stickerId}"]`);
+  await context.close();
+  assert.deepEqual(errors, []);
+});
+
+test("SC-41 afterwards: a sticker added to a stored picture message is stored on it; offline the add is refused and nothing changes", async () => {
+  const { context, page } = await signedInPhone();
+  const [one] = await pictures(page);
+  await page.setInputFiles("#imageInput", [one]);
+  await page.fill("#messageInput", "sticker later");
+  await page.press("#messageInput", "Enter");
+  const message = page.locator('#messageList .image-message:has(.image-caption:text-is("sticker later"))');
+  await message.locator(".delivery-status.seen").waitFor({ timeout: 30000 });
+  await readyForOffline(page);
+
+  // Offline: an edit, so it is refused and the message stays as it was.
+  await context.setOffline(true);
+  await message.locator(".message-menu-trigger").click({ force: true });
+  await page.click('#messageContextMenu [data-action="sticker"]');
+  await page.locator("#stickerGrid [data-sticker-id]").first().click();
+  await page.waitForFunction(() => /Sticker not added/.test(document.body.textContent));
+  assert.equal(await message.locator(".picture-sticker").count(), 0);
+  await context.setOffline(false);
+  await page.waitForFunction(() => !/Offline/.test(document.querySelector(".local-status")?.textContent || ""), null, { timeout: 30000 });
+
+  await message.locator(".message-menu-trigger").click({ force: true });
+  await page.click('#messageContextMenu [data-action="sticker"]');
+  const stickerId = await page.locator("#stickerGrid [data-sticker-id]").nth(1).getAttribute("data-sticker-id");
+  await page.locator("#stickerGrid [data-sticker-id]").nth(1).click();
+  await message.locator(`.picture-sticker[data-picture-sticker="${stickerId}"]`).waitFor();
+  for (const deadline = Date.now() + 15000; (await storedMessage("sticker later"))?.stickerId !== stickerId;) {
+    if (Date.now() > deadline) throw new Error("the sticker was not stored");
+    await new Promise(resolve => setTimeout(resolve, 200));
+  }
+  await page.reload();
+  await appReady(page);
+  await page.locator(`#messageList .image-message:has(.image-caption:text-is("sticker later")) .picture-sticker[data-picture-sticker="${stickerId}"]`).waitFor();
+  await context.close();
+  assert.deepEqual(errors, []);
+});
