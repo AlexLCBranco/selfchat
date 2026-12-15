@@ -173,6 +173,15 @@
         missingAttachments.push({ entityType: "message", entityId: message.id, imageId: message.imageId || null });
         if (!allowMissingAttachments) errors.push(`Message ${message.id} has an unavailable image`);
       }
+      if (message.type === "image" && Array.isArray(message.images)) {
+        message.images.forEach(image => {
+          if (!image?.imageId || image.imageId === message.imageId) return;
+          if (attachmentIds && !attachmentIds.has(image.imageId)) {
+            missingAttachments.push({ entityType: "message", entityId: message.id, imageId: image.imageId });
+            if (!allowMissingAttachments) errors.push(`Message ${message.id} has an unavailable image`);
+          }
+        });
+      }
       if (message.type === "file" && (!message.attachmentId || (attachmentIds && !attachmentIds.has(message.attachmentId)))) {
         missingAttachments.push({ entityType: "message", entityId: message.id, attachmentId: message.attachmentId || null });
         if (!allowMissingAttachments) errors.push(`Message ${message.id} has an unavailable file`);
@@ -192,22 +201,20 @@
 
   function referencedAttachmentIds(state, recoveryStates = []) {
     const ids = new Set();
+    const addMessage = message => {
+      if (message?.imageId) ids.add(message.imageId);
+      if (message?.attachmentId) ids.add(message.attachmentId);
+      (Array.isArray(message?.images) ? message.images : []).forEach(image => { if (image?.imageId) ids.add(image.imageId); });
+    };
     const collect = value => {
       (value.chats || []).forEach(chat => { if (chat.avatarImageId) ids.add(chat.avatarImageId); });
-      (value.messages || []).forEach(message => {
-        if (message.imageId) ids.add(message.imageId);
-        if (message.attachmentId) ids.add(message.attachmentId);
-      });
+      (value.messages || []).forEach(addMessage);
       (value.customStickers || []).forEach(sticker => { if (sticker.imageId) ids.add(sticker.imageId); });
       (value.trash || []).forEach(item => {
         const payload = item.payload || {};
         if (payload.chat?.avatarImageId) ids.add(payload.chat.avatarImageId);
-        if (payload.message?.imageId) ids.add(payload.message.imageId);
-        if (payload.message?.attachmentId) ids.add(payload.message.attachmentId);
-        (payload.messages || []).forEach(message => {
-          if (message.imageId) ids.add(message.imageId);
-          if (message.attachmentId) ids.add(message.attachmentId);
-        });
+        addMessage(payload.message);
+        (payload.messages || []).forEach(addMessage);
       });
     };
     collect(state || {});

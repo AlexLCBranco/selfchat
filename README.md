@@ -1,12 +1,14 @@
 # SelfChat
 
-SelfChat v3.14.0 is a private message stream organized into multiple chats containing only you, at <https://selfchat.alexlcb.workers.dev> (signed in with your password).
+SelfChat v3.15.0 is a private message stream organized into multiple chats containing only you, at <https://selfchat.alexlcb.workers.dev> (signed in with your password).
 
 It supports fast text entry, a derived chronological All Messages view with per-chat visibility controls, chat-specific notes, a two-chat desktop split view, pinned and manually ordered chats, titled/tagged/duplicated messages, direct message links, named section dividers with one-click copy of everything below a divider, starred and permanently pinned messages, collapsible long messages, fenced code blocks with copy controls, media/link/file galleries, type and date-filtered search, keyboard chat switching, custom chat avatars, replies with quoted context, images, stickers, generic file attachments, File Explorer-style message selection and drag-to-move, recoverable Trash, daily recovery points, dated automatic backups, and backup import/export. It has no recipients, other users, AI replies or analytics.
 
 Settings → Keyboard shortcuts (or `?` when you are not typing) lists every shortcut.
 
 Backlog batches (SC-30–SC-34): the divider button next to Send starts a batch; every message after it is numbered. Tap an item's project chip to give it a project (Settings → Backlog projects edits the list on that device); tap its kind chip to move it from Build (not shown) to Idea, then Question, then back. "Copy batch" copies the numbered list, each line starting with its project, then its kind: "7. [Gauntlet] [question] ...". Build writes nothing. "Paste receipt" on the divider takes Claude chat's answer: only its block starting "RECEIPT 2026-12-10" with lines like "14 → calendarkit CK-55, footykit FK-113" or "4 → not recorded: question" is read; each item then shows what it became, and the divider says how many are accounted for. Under each divider the batch says "Open", or "Sent 14 Dec" once Copy batch was used, and how many items are new since ("3 new since sent"); one click on "Sent 14 Dec" marks it open again.
+
+Several pictures (SC-40): pictures pasted, dropped or picked together, with or without text, are one message, drawn as a grid; click one to open it full size and use the arrows to go through them.
 
 Passwords and keys (SC-35): a message, caption or edit that looks like a password or key (a GitHub, Cloudflare or similar token, or one long word of mixed letters and digits) asks first: "This looks like a password or key. Save it as a message?" "Don't save" (also Enter or Escape) keeps the text where it was and saves nothing, not even as a draft; "Save anyway" saves it unchanged. The check runs on the device only.
 

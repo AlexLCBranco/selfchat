@@ -280,6 +280,16 @@ body.marquee-selecting { user-select: none; cursor: crosshair; }
 .image-copy-trigger svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 2; }
 .image-message .image-fallback { display: grid; min-width: min(220px, 100%); min-height: 120px; place-content: center; gap: 5px; padding: 24px; color: #c5d0d5; text-align: center; }
 .image-message .image-fallback small { color: var(--muted); }
+/* SC-40: several pictures in one message: two side by side, more as a tiled block (an odd first one spans the row). */
+.message-media-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; }
+.image-message:has(.message-media-grid) { width: min(360px, 80%); }
+.message-media-grid .message-media-frame { min-width: 0; }
+.message-media-grid .message-media { aspect-ratio: 1; height: 100%; max-height: none; object-fit: cover; }
+.message-media-grid .image-fallback { min-width: 0; height: 100%; aspect-ratio: 1; min-height: 0; padding: 8px; }
+.message-media-grid[data-count="3"] .message-media-frame:first-child { grid-column: 1 / -1; }
+.message-media-grid[data-count="3"] .message-media-frame:first-child .message-media, .message-media-grid[data-count="3"] .message-media-frame:first-child .image-fallback { aspect-ratio: 2 / 1; }
+.message-media-grid:has(> .message-media-frame:nth-child(5)):has(> .message-media-frame:last-child:nth-child(odd)) .message-media-frame:first-child { grid-column: 1 / -1; }
+.message-media-grid:has(> .message-media-frame:nth-child(5)):has(> .message-media-frame:last-child:nth-child(odd)) .message-media-frame:first-child .message-media { aspect-ratio: 2 / 1; }
 .image-message .image-caption { display: block; padding: 7px 7px 17px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; line-height: 1.4; }
 /* SC-38: copy-text beside the text under a picture; it shows whenever the message is hovered, also over the picture. */
 .image-message .image-caption:has(.caption-copy-trigger) { position: relative; padding-right: 38px; }

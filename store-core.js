@@ -234,6 +234,10 @@
     if (typeof value.imageId === "string") ids.push(value.imageId);
     if (typeof value.attachmentId === "string") ids.push(value.attachmentId);
     if (typeof value.avatarImageId === "string") ids.push(value.avatarImageId);
+    // SC-40: a message with several pictures lists them all in `images` (the first is also `imageId`).
+    if (Array.isArray(value.images)) value.images.forEach(image => {
+      if (typeof image?.imageId === "string" && !ids.includes(image.imageId)) ids.push(image.imageId);
+    });
     return ids;
   }
 

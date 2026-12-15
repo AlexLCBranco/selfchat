@@ -121,6 +121,7 @@ let pendingImages = [];
 let pendingStickerImage = null;
 let pendingStickerUrl = null;
 let viewerMessageId = null;
+let viewerImageId = null;
 let viewerObjectUrl = null;
 let viewerLoadToken = 0;
 const tabId = uid();
@@ -1216,7 +1217,7 @@ function renderChats() {
   const renderChat = chat => {
     const lastMessage = messagesFor(chat.id).at(-1);
     const time = lastMessage ? formatSidebarTime(lastMessage.createdAt) : "";
-    const preview = lastMessage ? (lastMessage.type === "divider" ? "Batch divider" : lastMessage.type === "sticker" ? "Sticker" : lastMessage.type === "image" ? `Photo${lastMessage.caption ? ` · ${lastMessage.caption}` : ""}` : lastMessage.text) : "No messages yet";
+    const preview = lastMessage ? (lastMessage.type === "divider" ? "Batch divider" : lastMessage.type === "sticker" ? "Sticker" : lastMessage.type === "image" ? `${SelfChatAppCore.messageImages(lastMessage).length > 1 ? `${SelfChatAppCore.messageImages(lastMessage).length} photos` : "Photo"}${lastMessage.caption ? ` · ${lastMessage.caption}` : ""}` : lastMessage.text) : "No messages yet";
     const pin = chat.pinnedAt ? '<svg class="chat-row-pin" viewBox="0 0 24 24" aria-label="Pinned chat"><path d="M8 3h8l-1 6 3 3v2H6v-2l3-3-1-6ZM12 14v7"/></svg>' : "";
     return `<div class="chat-row ${!globalViewOpen && chat.id === state.activeChatId ? "active" : ""}" data-chat-id="${escapeHtml(chat.id)}" draggable="true">
       <button class="chat-row-main" data-chat-open-id="${escapeHtml(chat.id)}" type="button">
@@ -1480,7 +1481,7 @@ function renderMediaGallery() {
     return;
   }
   if (galleryTab === "image") {
-    elements.mediaGalleryContent.innerHTML = `<div class="gallery-media-grid">${items.map(message => `<button class="gallery-image" type="button" data-gallery-message-id="${escapeHtml(message.id)}"><img data-image-id="${escapeHtml(message.imageId)}" alt="${escapeHtml(message.imageName || "Image")}" hidden><span class="gallery-image-fallback">Loading image…</span><span class="gallery-image-caption">${escapeHtml(message.caption || message.imageName || formatDay(message.createdAt))}</span></button>`).join("")}</div>`;
+    elements.mediaGalleryContent.innerHTML = `<div class="gallery-media-grid">${items.flatMap(message => SelfChatAppCore.messageImages(message).map(picture => ({ message, picture }))).map(({ message, picture }) => `<button class="gallery-image" type="button" data-gallery-message-id="${escapeHtml(message.id)}" data-gallery-image-id="${escapeHtml(picture.imageId)}"><img data-image-id="${escapeHtml(picture.imageId)}" alt="${escapeHtml(picture.imageName || "Image")}" hidden><span class="gallery-image-fallback">Loading image…</span><span class="gallery-image-caption">${escapeHtml(message.caption || picture.imageName || formatDay(message.createdAt))}</span></button>`).join("")}</div>`;
     hydrateImages(++imageRenderToken, null, elements.mediaGalleryContent);
     return;
   }
@@ -1617,16 +1618,25 @@ function captionCopyButtonHtml() {
   return `<button class="caption-copy-trigger" type="button" aria-label="Copy text" title="Copy text"><svg class="message-copy-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="11" height="11" rx="1.5"/><path d="M16 8V5.5A1.5 1.5 0 0 0 14.5 4h-9A1.5 1.5 0 0 0 4 5.5v9A1.5 1.5 0 0 0 5.5 16H8"/></svg><svg class="message-copy-feedback" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4 10-10"/></svg></button>`;
 }
 
+// One picture of an image message (SC-40: a message can hold several, each in its own frame).
+function mediaFrameHtml(picture) {
+  const id = escapeHtml(picture.imageId);
+  const name = escapeHtml(picture.imageName || "Image");
+  const selected = selectedImageIds.has(picture.imageId);
+  return `<span class="message-media-frame${selected ? " selected" : ""}" data-selectable-image-id="${id}" role="option" aria-selected="${selected}"><span class="batch-img" hidden></span><img class="message-media" data-image-id="${id}" alt="${name}" draggable="false" hidden><span class="image-fallback">Loading image…<small>${name}</small></span><button class="image-copy-trigger" type="button" data-copy-image-id="${id}" aria-label="Copy image" title="Copy image" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="11" height="11" rx="1.5"/><path d="M16 8V5.5A1.5 1.5 0 0 0 14.5 4h-9A1.5 1.5 0 0 0 4 5.5v9A1.5 1.5 0 0 0 5.5 16H8"/></svg></button></span>`;
+}
+
 function messageArticleHtml(message, query = "", activeMatchId = null, readOnly = false) {
   if (message.type === "divider") return batchDividerHtml(message, readOnly);
   const sticker = message.type === "sticker" ? stickerFor(message) : null;
   const image = message.type === "image";
   const file = message.type === "file";
   const stickerImage = sticker?.imageId;
+  const pictures = image ? SelfChatAppCore.messageImages(message) : [];
   const content = file
     ? `<div class="file-card"><span class="file-icon">FILE</span><span class="file-copy"><strong>${escapeHtml(message.fileName || "File")}</strong><small>${escapeHtml(formatFileSize(message.fileSize))}</small></span><span class="file-actions"><a data-file-open data-attachment-id="${escapeHtml(message.attachmentId)}" target="_blank" rel="noopener">Open</a><a data-file-download data-attachment-id="${escapeHtml(message.attachmentId)}" download="${escapeHtml(message.fileName || "download")}">Download</a></span></div>${message.caption ? `<span class="file-caption">${query ? highlightMatch(message.caption, query) : escapeHtml(message.caption)}</span>` : ""}`
     : image
-    ? `<span class="message-media-frame${selectedImageIds.has(message.imageId) ? " selected" : ""}" data-selectable-image-id="${escapeHtml(message.imageId)}" role="option" aria-selected="${selectedImageIds.has(message.imageId)}"><span class="batch-img" hidden></span><img class="message-media" data-image-id="${escapeHtml(message.imageId)}" alt="${escapeHtml(message.imageName || "Image")}" draggable="false" hidden><span class="image-fallback">Loading image…<small>${escapeHtml(message.imageName || "Image")}</small></span><button class="image-copy-trigger" type="button" data-copy-image-id="${escapeHtml(message.imageId)}" aria-label="Copy image" title="Copy image" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="11" height="11" rx="1.5"/><path d="M16 8V5.5A1.5 1.5 0 0 0 14.5 4h-9A1.5 1.5 0 0 0 4 5.5v9A1.5 1.5 0 0 0 5.5 16H8"/></svg></button></span>${message.caption ? `<span class="image-caption">${readOnly ? "" : captionCopyButtonHtml()}${query ? highlightMatch(message.caption, query) : escapeHtml(message.caption)}</span>` : ""}`
+    ? `${pictures.length > 1 ? `<span class="message-media-grid" data-count="${Math.min(pictures.length, 4)}">${pictures.map(mediaFrameHtml).join("")}</span>` : pictures.map(mediaFrameHtml).join("")}${message.caption ? `<span class="image-caption">${readOnly ? "" : captionCopyButtonHtml()}${query ? highlightMatch(message.caption, query) : escapeHtml(message.caption)}</span>` : ""}`
     : stickerImage
     ? `<img class="sticker-art sticker-image" data-image-id="${escapeHtml(sticker.imageId)}" alt="${escapeHtml(sticker.label)}" hidden><span class="sticker-image-fallback">Loading sticker…</span>`
     : sticker
@@ -2139,7 +2149,7 @@ function refreshBatchNumbers() {
   elements.messageList.querySelectorAll("[data-message-id]").forEach(article => {
     const info = numbers.get(article.dataset.messageId);
     setText(article.querySelector(":scope > .batch-number"), info ? String(info.item) : "");
-    setText(article.querySelector(".batch-img"), info?.img ? `img ${info.img}` : "");
+    article.querySelectorAll(".batch-img").forEach((label, index) => setText(label, info?.imgs?.[index] ? `img ${info.imgs[index]}` : ""));
     const chip = article.querySelector(":scope > [data-project-chip]");
     if (chip) {
       const show = Boolean(info) || chip.classList.contains("set");
@@ -2254,11 +2264,11 @@ async function saveBatchPictures(dividerId) {
   const pictures = SelfChatAppCore.batchImages(messagesFor(), dividerId);
   if (!pictures.length) return showToast("No pictures in this batch");
   let saved = 0;
-  for (const { message, img } of pictures) {
+  for (const { image, img } of pictures) {
     try {
-      const record = await getImage(message.imageId);
+      const record = await getImage(image.imageId);
       if (!record?.blob) continue;
-      const extension = (String(message.imageName || "").match(/\.([a-z0-9]{1,5})$/i)?.[1] || String(record.blob.type || "image/png").split("/")[1] || "png").toLowerCase();
+      const extension = (String(image.imageName || "").match(/\.([a-z0-9]{1,5})$/i)?.[1] || String(record.blob.type || "image/png").split("/")[1] || "png").toLowerCase();
       const url = URL.createObjectURL(record.blob);
       const link = document.createElement("a");
       link.href = url;
@@ -3169,10 +3179,11 @@ async function sendAttachments(files, caption = "") {
   addedMessageIds.map(id => state.messages.find(message => message.id === id)).filter(Boolean).forEach(message => insertMessageElement(message, { scroll: true }));
   renderChats();
   elements.messageInput.focus();
-  showToast(batch.messages.length === 1 ? "File sent" : `${batch.messages.length} files sent`);
+  showToast(batch.attachments.length === 1 ? "File sent" : `${batch.attachments.length} files sent`);
 }
 
-// Cloud mode: each file becomes its own message in the send queue, shown at once with a clock.
+// Cloud mode: the pictures of one send are one message (SC-40), every other file its own message;
+// each goes in the send queue with all its files and shows at once with a clock.
 async function queueAttachments(batch) {
   let files;
   try {
@@ -3191,8 +3202,8 @@ async function queueAttachments(batch) {
   closeStickerPanel();
   cancelReply();
   for (const message of batch.messages) {
-    const fileId = message.imageId || message.attachmentId;
-    await queueSend(message, files.filter(file => file.id === fileId));
+    const fileIds = new Set(message.type === "image" ? SelfChatAppCore.messageImages(message).map(picture => picture.imageId) : [message.attachmentId]);
+    await queueSend(message, files.filter(file => fileIds.has(file.id)));
   }
   elements.messageInput.focus();
 }
@@ -3991,7 +4002,7 @@ elements.mediaGalleryTabs.addEventListener("click", event => {
 });
 elements.mediaGalleryContent.addEventListener("click", event => {
   const image = event.target.closest("[data-gallery-message-id]");
-  if (image) openImageViewer(image.dataset.galleryMessageId);
+  if (image) openImageViewer(image.dataset.galleryMessageId, image.dataset.galleryImageId);
 });
 function openMessageTitleDialog(message) {
   metadataMessageId = message.id;
@@ -4479,20 +4490,28 @@ async function importIntoCloud(text) {
     : `Backup merged, but some items are missing: ${found.messages}/${plan.backup.messages} messages, ${found.attachments}/${plan.backup.attachments} attachments`, 8000);
 }
 
-async function openImageViewer(messageId) {
+// Every picture of the chat in order; a message with several pictures (SC-40) gives one entry each.
+function viewerPictures() {
+  return messagesFor().filter(message => message.type === "image")
+    .flatMap(message => SelfChatAppCore.messageImages(message).map((picture, index, all) => ({ message, picture, index, count: all.length })));
+}
+
+async function openImageViewer(messageId, imageId = null) {
   const loadToken = ++viewerLoadToken;
-  const images = messagesFor().filter(message => message.type === "image");
-  const index = images.findIndex(message => message.id === messageId);
-  const message = images[index];
-  if (!message) return;
-  const record = await getImage(message.imageId).catch(() => null);
+  const images = viewerPictures();
+  const index = images.findIndex(entry => entry.message.id === messageId && (!imageId || entry.picture.imageId === imageId));
+  const entry = images[index];
+  if (!entry) return;
+  const { message, picture } = entry;
+  const record = await getImage(picture.imageId).catch(() => null);
   if (loadToken !== viewerLoadToken || !record?.blob) return;
   if (viewerObjectUrl) URL.revokeObjectURL(viewerObjectUrl);
   viewerObjectUrl = URL.createObjectURL(record.blob);
   viewerMessageId = messageId;
+  viewerImageId = picture.imageId;
   elements.imageViewerImage.src = viewerObjectUrl;
-  elements.imageViewerImage.alt = message.imageName || "Image";
-  elements.imageViewerTitle.textContent = message.imageName || "Image";
+  elements.imageViewerImage.alt = picture.imageName || "Image";
+  elements.imageViewerTitle.textContent = `${picture.imageName || "Image"}${entry.count > 1 ? ` · ${entry.index + 1} of ${entry.count}` : ""}`;
   elements.imageViewerTime.textContent = `${activeChat().name} · ${formatDay(message.createdAt)} at ${formatTime(message.createdAt)}`;
   elements.imageViewerCaption.textContent = message.caption || "";
   elements.imageViewerCaption.hidden = !message.caption;
@@ -4502,10 +4521,10 @@ async function openImageViewer(messageId) {
 }
 
 function navigateViewer(direction) {
-  const images = messagesFor().filter(message => message.type === "image");
-  const index = images.findIndex(message => message.id === viewerMessageId);
+  const images = viewerPictures();
+  const index = images.findIndex(entry => entry.message.id === viewerMessageId && entry.picture.imageId === viewerImageId);
   const next = images[index + direction];
-  if (next) openImageViewer(next.id);
+  if (next) openImageViewer(next.message.id, next.picture.imageId);
 }
 
 function openMessageContextMenu(messageElement, x, y) {
@@ -4582,7 +4601,7 @@ elements.splitMessageList.addEventListener("click", async event => {
   if (image) {
     const id = image.closest("[data-message-id]")?.dataset.messageId;
     await openSplitAsPrimary(id);
-    if (id) openImageViewer(id);
+    if (id) openImageViewer(id, image.dataset.imageId);
     return;
   }
   const quote = event.target.closest(".reply-quote");
@@ -4741,7 +4760,7 @@ elements.messageList.addEventListener("click", async event => {
       selectMessageFromClick(messageElement?.dataset.messageId, event);
       return;
     }
-    openImageViewer(messageElement?.dataset.messageId);
+    openImageViewer(messageElement?.dataset.messageId, clickedImage.dataset.imageId);
     return;
   }
   if (messageArticle && !event.target.closest(".message-menu-trigger")) {

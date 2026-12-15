@@ -239,11 +239,21 @@
 
   function messagePlainText(message, stickerLabel = "Sticker") {
     if (!message) return "";
-    if (message.type === "image") return message.caption || message.imageName || "Image";
+    if (message.type === "image") return message.caption || (messageImages(message).length > 1 ? `${messageImages(message).length} pictures` : message.imageName || "Image");
     if (message.type === "file") return message.caption || message.fileName || "File";
     if (message.type === "sticker") return stickerLabel;
     if (message.type === "divider") return "";
     return message.text || "";
+  }
+
+  // SC-40: the pictures of an image message, in order. A message with several pictures lists them
+  // in `images` (the first is also its `imageId`, so older copies of the app still show one);
+  // an older message has only `imageId`.
+  function messageImages(message) {
+    if (message?.type !== "image") return [];
+    const list = Array.isArray(message.images) ? message.images.filter(image => image && typeof image.imageId === "string" && image.imageId) : [];
+    if (list.length) return list.map(image => ({ imageId: image.imageId, imageName: image.imageName || "", imageType: image.imageType || "" }));
+    return message.imageId ? [{ imageId: message.imageId, imageName: message.imageName || "", imageType: message.imageType || "" }] : [];
   }
 
   function copySelectedText(messages, selectedIds, labelForMessage = messagePlainText) {
@@ -379,8 +389,9 @@
         && Date.parse(message.createdAt) - Date.parse(previous.createdAt) <= 5;
       const shared = repliedTo?.dividerId === batch.dividerId ? repliedTo : sameSend ? numbers.get(previous.id) : null;
       const item = shared ? shared.item : ++batch.items;
-      const img = message.type === "image" ? ++batch.images : null;
-      numbers.set(message.id, { item, img, dividerId: batch.dividerId, joined: Boolean(shared) });
+      const imgs = messageImages(message).map(() => ++batch.images);
+      const img = imgs.length ? imgs[0] : null;
+      numbers.set(message.id, { item, img, imgs, dividerId: batch.dividerId, joined: Boolean(shared) });
       batch.itemIds.push(message.id);
       previous = message;
     });
@@ -397,7 +408,7 @@
     const items = new Map();
     batch.itemIds.forEach(id => {
       const message = byId.get(id);
-      const { item, img } = numbers.get(id);
+      const { item, img, imgs } = numbers.get(id);
       if (!items.has(item)) items.set(item, { parts: [], imgs: [] });
       const entry = items.get(item);
       if (img) {
@@ -407,7 +418,7 @@
           entry.pendingImgs = [];
           entry.parts.push({ caption, imgs: entry.pendingImgs });
         }
-        entry.pendingImgs.push(`img ${img}`);
+        imgs.forEach(number => entry.pendingImgs.push(`img ${number}`));
         return;
       }
       entry.pendingImgs = null;
@@ -678,34 +689,48 @@
     return true;
   }
 
-  // The batch's pictures in order, each with its number.
+  // The batch's pictures in order, each with its number (several per message since SC-40).
   function batchImages(messages, dividerId) {
     const { numbers } = batchNumbers(messages);
     return (messages || []).filter(message => message.type === "image" && numbers.get(message.id)?.dividerId === dividerId)
-      .map(message => ({ message, img: numbers.get(message.id).img }));
+      .flatMap(message => messageImages(message).map((image, index) => ({ message, image, img: numbers.get(message.id).imgs[index] })));
   }
 
+  // SC-40: every picture of one send (pasted, dropped or picked together) is ONE message, with the
+  // caption and the reply; it is stored with all its pictures in one change, so
+  // it is all or nothing. Other files are one message each, after it.
   function createAttachmentBatch(files, options) {
     const createdAt = Number(options.now());
     const attachments = [];
     const messages = [];
-    [...(files || [])].filter(Boolean).forEach((file, index) => {
-      const attachmentId = options.createId();
-      const messageId = options.createId();
-      const isImage = String(file.type || "").startsWith("image/");
-      const name = file.name || `Pasted file ${index + 1}`;
-      attachments.push({ id: attachmentId, blob: file, name });
-      const common = {
-        id: messageId,
+    const list = [...(files || [])].filter(Boolean).map((file, index) => ({
+      file, index, id: options.createId(), name: file.name || `Pasted file ${index + 1}`, isImage: String(file.type || "").startsWith("image/")
+    }));
+    list.forEach(entry => attachments.push({ id: entry.id, blob: entry.file, name: entry.name }));
+    const pictures = list.filter(entry => entry.isImage);
+    const others = list.filter(entry => !entry.isImage);
+    let order = 0;
+    const common = () => {
+      const first = order === 0;
+      const value = {
+        id: options.createId(),
         chatId: options.chatId,
-        caption: index === 0 ? options.caption || "" : "",
-        createdAt: new Date(createdAt + index).toISOString(),
+        caption: first ? options.caption || "" : "",
+        createdAt: new Date(createdAt + order).toISOString(),
         editedAt: null,
-        ...(index === 0 ? options.reply || {} : {})
+        ...(first ? options.reply || {} : {})
       };
-      messages.push(isImage
-        ? { ...common, type: "image", imageId: attachmentId, imageName: name, imageType: file.type }
-        : { ...common, type: "file", attachmentId, fileName: name, fileType: file.type || "application/octet-stream", fileSize: Number(file.size) || 0 });
+      order += 1;
+      return value;
+    };
+    if (pictures.length) {
+      const images = pictures.map(entry => ({ imageId: entry.id, imageName: entry.name, imageType: entry.file.type }));
+      const message = { ...common(), type: "image", imageId: images[0].imageId, imageName: images[0].imageName, imageType: images[0].imageType };
+      if (images.length > 1) message.images = images;
+      messages.push(message);
+    }
+    others.forEach(entry => {
+      messages.push({ ...common(), type: "file", attachmentId: entry.id, fileName: entry.name, fileType: entry.file.type || "application/octet-stream", fileSize: Number(entry.file.size) || 0 });
     });
     return { attachments, messages };
   }
@@ -950,5 +975,5 @@
     return "";
   }
 
-  return { RAMBLE_DAY_START_HOUR, rambleDayOf, normalizeRambleList, normalizeRamble, rambleFieldFor, rambleTagText, parseRambleAddress, rambleBetGames, rambleViewMatcher, rambleViewTitle, findSecrets, needsSecretWarning, draftsWithoutSecrets, SECRET_WARNING, isBatchDivider, looksLikeDashDivider, batchNumbers, batchCopyText, batchImages, DEFAULT_PROJECTS, normalizeProjectName, parseProjectList, lastUsedProject, projectChoices, setMessageProject, ITEM_KINDS, normalizeKind, nextKind, setMessageKind, parseReceipt, normalizeReceiptOutcome, receiptTags, applyReceipt, batchReceiptStatus, receiptStatusText, batchSentStatus, sentDayText, setBatchSent, createTextSendController, sortChatsByPinAndActivity, groupGlobalMessages, reorderChat, moveChatByOffset, setChatPinned, setMessageFlag, messageMatchesFilters, normalizeMessageTags, setChatNote, resolveSplitChatId, duplicateMessage, parseFencedCode, moveMessages, moveMessagesToTrash, undoMessagesToTrash, messagePlainText, copySelectedText, chatSections, normalizeSectionName, addSection, renameSection, removeSection, sectionTimeBefore, buildTimeline, messagesBelowSection, sectionCopyText, resolveReply, createAttachmentBatch };
+  return { RAMBLE_DAY_START_HOUR, rambleDayOf, normalizeRambleList, normalizeRamble, rambleFieldFor, rambleTagText, parseRambleAddress, rambleBetGames, rambleViewMatcher, rambleViewTitle, findSecrets, needsSecretWarning, draftsWithoutSecrets, SECRET_WARNING, isBatchDivider, looksLikeDashDivider, batchNumbers, batchCopyText, batchImages, DEFAULT_PROJECTS, normalizeProjectName, parseProjectList, lastUsedProject, projectChoices, setMessageProject, ITEM_KINDS, normalizeKind, nextKind, setMessageKind, parseReceipt, normalizeReceiptOutcome, receiptTags, applyReceipt, batchReceiptStatus, receiptStatusText, batchSentStatus, sentDayText, setBatchSent, createTextSendController, sortChatsByPinAndActivity, groupGlobalMessages, reorderChat, moveChatByOffset, setChatPinned, setMessageFlag, messageMatchesFilters, normalizeMessageTags, setChatNote, resolveSplitChatId, duplicateMessage, parseFencedCode, moveMessages, moveMessagesToTrash, undoMessagesToTrash, messagePlainText, copySelectedText, chatSections, normalizeSectionName, addSection, renameSection, removeSection, sectionTimeBefore, buildTimeline, messagesBelowSection, sectionCopyText, resolveReply, createAttachmentBatch, messageImages };
 });
