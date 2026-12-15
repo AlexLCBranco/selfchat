@@ -5273,15 +5273,16 @@ function rambleShownGames() {
   return { date, list, pick, games };
 }
 
-function rambleChipHtml({ on, attrs, label, show, settled = false }) {
-  return `<span class="ramble-chip-group${on ? " on" : ""}${settled ? " settled" : ""}"><button class="ramble-chip" type="button" ${attrs} aria-pressed="${on}">${label}</button>${on ? `<button class="ramble-show" type="button" data-ramble-show="${show}" title="Show only these messages">show</button>` : ""}</span>`;
+function rambleChipHtml({ on, attrs, label, show, settled = false, noBet = false }) {
+  return `<span class="ramble-chip-group${on ? " on" : ""}${settled ? " settled" : ""}${noBet ? " no-bet" : ""}"><button class="ramble-chip" type="button" ${attrs} aria-pressed="${on}">${label}</button>${on ? `<button class="ramble-show" type="button" data-ramble-show="${show}" title="Show only these messages">show</button>` : ""}</span>`;
 }
 
 function drawRambleChips() {
   const { list, pick, games } = rambleShownGames();
-  const status = rambleLoading ? "Loading today's games…" : rambleStatus || (list && !list.games.length ? "No games with a bet today" : !list ? "No list yet" : "");
+  const status = rambleLoading ? "Loading today's games…" : rambleStatus || (list && !list.games.length ? (list.nbaSchedule === "ok" ? "No games today" : "No games with a bet today") : !list ? "No list yet" : "");
+  // SC-43: games with a bet first, then the day's other NBA games in a quieter style (by tip-off).
   $("#rambleGames").innerHTML = `<button class="ramble-refresh" type="button" data-ramble-refresh aria-label="Refresh today's games" title="Refresh today's games">⟳</button>`
-    + games.map(game => rambleChipHtml({ on: pick?.game.key === game.key, attrs: `data-ramble-game="${escapeHtml(game.key)}" title="${escapeHtml(game.name)}"`, label: escapeHtml(game.name), show: "game" })).join("")
+    + games.map(game => rambleChipHtml({ on: pick?.game.key === game.key, noBet: game.hasBet === false, attrs: `data-ramble-game="${escapeHtml(game.key)}" title="${escapeHtml(game.hasBet === false ? `${game.name} · no bet` : game.name)}"`, label: escapeHtml(game.name), show: "game" })).join("")
     + (status ? `<span class="ramble-status">${escapeHtml(status)}</span>` : "");
   const active = pick && games.find(game => game.key === pick.game.key);
   const bets = $("#rambleBets");

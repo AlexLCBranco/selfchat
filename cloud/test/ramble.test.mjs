@@ -46,7 +46,7 @@ test("SC-39: the list comes from bettracker with SelfChat's key; the browser get
   assert.equal(response.status, 200);
   assert.equal(response.headers.get("cache-control"), "no-store");
   const text = await response.text();
-  assert.deepEqual(JSON.parse(text), { date: "2026-12-14", games: [{ key: "nba|nuggets|lakers", sport: "Basketball", name: "Nuggets @ Lakers", bets: [{ id: "b-1", kind: "bet", text: "Jokic 10+ assists", odds: "1.90", settled: false }] }] });
+  assert.deepEqual(JSON.parse(text), { date: "2026-12-14", games: [{ key: "nba|nuggets|lakers", sport: "Basketball", name: "Nuggets @ Lakers", hasBet: true, bets: [{ id: "b-1", kind: "bet", text: "Jokic 10+ assists", odds: "1.90", settled: false }] }] });
   assert.ok(!text.includes(KEY), "the key is not in the answer");
   assert.ok(![...response.headers.values()].some(value => value.includes(KEY)), "the key is not in a header");
   assert.doesNotMatch(text, /stake|Bet365|gut feeling|profit/);
@@ -100,4 +100,15 @@ test("SC-39: RAMBLE_URL points the server at another bettracker (tests, a previe
   const { client } = await signedIn({ RAMBLE_KEY: KEY, RAMBLE_URL: "http://127.0.0.1:9/bets/api/ramble" });
   assert.equal((await client.request("/api/ramble?date=2026-12-14")).status, 200);
   assert.equal(calls[0].url, "http://127.0.0.1:9/bets/api/ramble?date=2026-12-14");
+});
+
+test("SC-43: bettracker's whole NBA slate (BT-113) passes through: hasBet and nbaSchedule kept, games with a bet first", async () => {
+  bettracker(() => Response.json({ date: "2026-12-14", nbaSchedule: "ok", games: [
+    { key: "nba|raptors|hornets", sport: "NBA", name: "Raptors @ Hornets", hasBet: false, bets: [] },
+    { ...DAY.games[0], hasBet: true }
+  ] }));
+  const { client } = await signedIn();
+  const body = await (await client.request("/api/ramble?date=2026-12-14")).json();
+  assert.equal(body.nbaSchedule, "ok");
+  assert.deepEqual(body.games.map(game => [game.name, game.hasBet]), [["Nuggets @ Lakers", true], ["Raptors @ Hornets", false]]);
 });

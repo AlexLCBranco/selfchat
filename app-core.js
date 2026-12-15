@@ -887,9 +887,14 @@
         const id = cleanText(bet?.id, 200);
         return id ? { id, kind: bet.kind === "dutch" ? "dutch" : "bet", text: cleanText(bet.text, 200) || "Bet", odds: cleanText(bet.odds, 20), settled: bet.settled === true } : null;
       }).filter(Boolean);
-      return { key, sport: cleanText(game.sport, 40), name: cleanText(game.name, 120) || key, bets };
+      // SC-43 (bettracker BT-113): hasBet false = a game from the NBA schedule nobody bet on. An
+      // older feed has no hasBet: every game it lists has a bet.
+      return { key, sport: cleanText(game.sport, 40), name: cleanText(game.name, 120) || key, hasBet: game.hasBet !== false, bets };
     }).filter(Boolean);
-    return { date: value.date, games };
+    // Games with a bet first, then the rest, each group in the feed's order (the rest by tip-off).
+    const ordered = [...games.filter(game => game.hasBet), ...games.filter(game => !game.hasBet)];
+    const schedule = value.nbaSchedule === "ok" || value.nbaSchedule === "missing" ? { nbaSchedule: value.nbaSchedule } : {};
+    return { date: value.date, games: ordered, ...schedule };
   }
 
   function normalizeRamble(value) {

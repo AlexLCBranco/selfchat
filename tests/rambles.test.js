@@ -249,3 +249,49 @@ test("SC-39: phone width: the chips are one thumb-sized row that scrolls sideway
   assert.ok(after <= sizes.viewport);
   assert.deepEqual(errors, []);
 });
+
+// SC-43 (bettracker BT-113): the feed carries the whole NBA slate. Games with a bet first, then the
+// others in tip-off order and a quieter style; a ramble can be tied to any of them; one row.
+test("SC-43: 2 games with a bet and 9 others show 11 chips in that order, the 9 quieter; a message ties to a game with no bet; an old feed still works", async t => {
+  const server = await startApp(t);
+  const others = ["Raptors @ Hornets", "Heat @ Knicks", "Bulls @ Pistons", "Hawks @ Magic", "Bucks @ Pacers", "Jazz @ Suns", "Kings @ Clippers", "Spurs @ Thunder", "Nets @ Wizards"];
+  const slate = date => ({
+    date, nbaSchedule: "ok",
+    games: [
+      // bettracker sends the bet games first; one other is put first here to prove the app orders them too
+      { key: "nba|raptors|hornets", sport: "NBA", name: others[0], hasBet: false, bets: [] },
+      ...listFor(date).games.map(game => ({ ...game, hasBet: true })),
+      ...others.slice(1).map(name => ({ key: `nba|${name}`, sport: "NBA", name, hasBet: false, bets: [] }))
+    ]
+  });
+  const { page, errors } = await openDevice(t, server, { list: slate });
+  await openChat(page, "NBA");
+  await makeBetsChat(page, "NBA");
+  await page.waitForSelector("#rambleGames [data-ramble-game]");
+  const chips = await page.$$eval("#rambleGames .ramble-chip-group", groups => groups.map(group => ({
+    name: group.querySelector(".ramble-chip").textContent, quiet: group.classList.contains("no-bet"),
+    top: Math.round(group.getBoundingClientRect().top), color: getComputedStyle(group.querySelector(".ramble-chip")).color
+  })));
+  assert.deepEqual(chips.map(chip => chip.name), ["Nuggets @ Lakers", "Celtics @ Warriors", ...others]);
+  assert.deepEqual(chips.map(chip => chip.quiet), [false, false, ...others.map(() => true)]);
+  assert.notEqual(chips[0].color, chips[2].color, "a game with no bet is drawn quieter");
+  assert.equal(new Set(chips.map(chip => chip.top)).size, 1, "one row");
+  assert.equal(await page.evaluate(() => { const row = document.querySelector("#rambleGames"); return row.scrollWidth > row.clientWidth; }), true, "the row scrolls sideways");
+
+  await tapChip(page, '[data-ramble-game="nba|Heat @ Knicks"]');
+  assert.equal(await page.isVisible("#rambleBets"), false, "a game with no bet has no bets row");
+  assert.equal(await page.getAttribute("#messageInput", "placeholder"), "About Heat @ Knicks");
+  await send(page, "knicks look tired");
+  assert.equal((await shown(page)).find(item => item.text === "knicks look tired").tag, "GameHeat @ Knicks");
+  const stored = await page.evaluate(() => state.messages.find(message => message.text === "knicks look tired").ramble);
+  assert.equal(stored.game, "nba|Heat @ Knicks");
+  assert.deepEqual(errors, []);
+
+  // The feed before BT-113: no hasBet, no nbaSchedule: the row is what it was (every chip a bet game).
+  const old = await openDevice(t, server, { list: listFor });
+  await openChat(old.page, "NBA");
+  await old.page.waitForSelector("#rambleGames [data-ramble-game]");
+  assert.deepEqual(await old.page.$$eval("#rambleGames .ramble-chip-group", groups => groups.map(group => [group.textContent, group.classList.contains("no-bet")])),
+    [["Nuggets @ Lakers", false], ["Celtics @ Warriors", false]]);
+  assert.deepEqual(old.errors, []);
+});

@@ -4,6 +4,8 @@ Shipped work only, newest first. Planned work is in `FEATURE_BACKLOG.md`, never 
 Entries before 2026-11-24 were backfilled from the old status table in `FEATURE_BACKLOG.md`.
 
 ## 2026-12-15
+- SC-43 — Bets chat: every NBA game of the day in the games row (v3.18.0)
+  The Bets chat's games row now lists the day's games with a bet first, then every other NBA game of the day in tip-off order as quieter outlined chips, and a message can be tied to any of them.
 - SC-42 — Chat powers: the batch tools belong to the Backlog chat only (v3.17.0)
   The divider button, numbering, project and kind chips, Copy batch, Save pictures, Paste receipt and the sent / open row are now only in the Backlog chat; every other chat loses the divider button and its typing box is that much wider. The chat that already holds the batch dividers is the Backlog chat without doing anything; the chat menu has "Make Backlog chat" / "Not the Backlog chat", next to the Bets chat's entry. A divider left in another chat shows as a plain line.
 - SC-41 — Stickers on messages with pictures (v3.16.0)

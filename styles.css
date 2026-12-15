@@ -744,6 +744,9 @@ span.batch-state.sent { color: #7dd3fc; }
 .ramble-chip-group.on .ramble-chip, .ramble-chip-group.on .ramble-show { color: #0b141a; }
 .ramble-chip-group.on .ramble-chip { font-weight: 650; }
 .ramble-chip-group.settled:not(.on) .ramble-chip { opacity: .6; }
+/* SC-43: a game of the day nobody bet on: outlined, muted text. */
+.ramble-chip-group.no-bet:not(.on) { border-color: var(--border); background: transparent; }
+.ramble-chip-group.no-bet:not(.on) .ramble-chip { color: var(--muted); }
 .ramble-show { flex: 0 0 auto; min-height: 32px; padding: 0 11px 0 2px; border: 0; background: transparent; cursor: pointer; font-size: 12px; text-decoration: underline; }
 .ramble-bets .ramble-chip-group { border-color: var(--border); background: #182229; }
 .ramble-bets .ramble-chip { min-height: 28px; font-size: 12px; }

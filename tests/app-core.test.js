@@ -675,9 +675,23 @@ test("SC-39: the list keeps only what the chips show; anything malformed is drop
     { key: "g1", sport: "Basketball", name: "Nuggets  @ Lakers", stake: 9, bets: [{ id: "b1", kind: "dutch", text: "Jokic", odds: "1.9", settled: true, stake: 20, notes: "x" }, { text: "no id" }] },
     { name: "no key" }, null
   ] });
-  assert.deepEqual(list, { date: "2026-12-14", games: [{ key: "g1", sport: "Basketball", name: "Nuggets @ Lakers", bets: [{ id: "b1", kind: "dutch", text: "Jokic", odds: "1.9", settled: true }] }] });
+  assert.deepEqual(list, { date: "2026-12-14", games: [{ key: "g1", sport: "Basketball", name: "Nuggets @ Lakers", hasBet: true, bets: [{ id: "b1", kind: "dutch", text: "Jokic", odds: "1.9", settled: true }] }] });
   assert.equal(core.normalizeRambleList({ date: "today", games: [] }), null);
   assert.equal(core.normalizeRambleList(null), null);
+});
+
+test("SC-43: the whole NBA slate: hasBet and nbaSchedule kept; games with a bet first, the rest in the feed's order; an old feed's games all have a bet", () => {
+  const list = core.normalizeRambleList({ date: "2026-12-15", nbaSchedule: "ok", games: [
+    { key: "a", sport: "NBA", name: "Raptors @ Hornets", hasBet: false, bets: [] },
+    { key: "b", sport: "Basketball", name: "Nuggets @ Lakers", hasBet: true, bets: [{ id: "b1", text: "Jokic" }] },
+    { key: "c", sport: "NBA", name: "Heat @ Knicks", hasBet: false, bets: [] }
+  ] });
+  assert.deepEqual(list.games.map(game => [game.key, game.hasBet]), [["b", true], ["a", false], ["c", false]]);
+  assert.equal(list.nbaSchedule, "ok");
+  assert.equal(core.normalizeRambleList({ date: "2026-12-15", nbaSchedule: "missing", games: [] }).nbaSchedule, "missing");
+  assert.equal("nbaSchedule" in core.normalizeRambleList({ date: "2026-12-15", nbaSchedule: "weird", games: [] }), false);
+  const old = core.normalizeRambleList({ date: "2026-12-15", games: [{ key: "x", name: "X @ Y", bets: [] }] });
+  assert.deepEqual(old, { date: "2026-12-15", games: [{ key: "x", sport: "", name: "X @ Y", hasBet: true, bets: [] }] });
 });
 
 test("SC-39: bettracker's addresses: bet:<id> and game:<date>:<game key> (a key may hold colons)", () => {
