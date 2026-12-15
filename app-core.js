@@ -835,5 +835,120 @@
     cancelLabel: "Don't save"
   });
 
-  return { findSecrets, needsSecretWarning, draftsWithoutSecrets, SECRET_WARNING, isBatchDivider, looksLikeDashDivider, batchNumbers, batchCopyText, batchImages, DEFAULT_PROJECTS, normalizeProjectName, parseProjectList, lastUsedProject, projectChoices, setMessageProject, ITEM_KINDS, normalizeKind, nextKind, setMessageKind, parseReceipt, normalizeReceiptOutcome, receiptTags, applyReceipt, batchReceiptStatus, receiptStatusText, batchSentStatus, sentDayText, setBatchSent, createTextSendController, sortChatsByPinAndActivity, groupGlobalMessages, reorderChat, moveChatByOffset, setChatPinned, setMessageFlag, messageMatchesFilters, normalizeMessageTags, setChatNote, resolveSplitChatId, duplicateMessage, parseFencedCode, moveMessages, moveMessagesToTrash, undoMessagesToTrash, messagePlainText, copySelectedText, chatSections, normalizeSectionName, addSection, renameSection, removeSection, sectionTimeBefore, buildTimeline, messagesBelowSection, sectionCopyText, resolveReply, createAttachmentBatch };
+  // ---- SC-39: rambles. The Bets chat ties a message to one of the day's games, or to one bet ----
+  // A message's tie is an optional `ramble` field: { date, game, gameName } for a game, plus
+  // { bet, betText } for a bet. The words shown are stored with the ids, so a tag still reads right
+  // after the bet is deleted in bettracker. The list of a day's games and bets comes from
+  // bettracker (BT-105) through SelfChat's own server.
+  const RAMBLE_DAY_START_HOUR = 5;
+  const DAY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+  const cleanText = (value, max) => typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, max) : "";
+
+  // The betting day ends at 05:00, as in bettracker: at 02:00 it is still the day before.
+  function rambleDayOf(now = new Date()) {
+    const day = new Date(new Date(now).getTime() - RAMBLE_DAY_START_HOUR * 3600000);
+    return `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}`;
+  }
+
+  // The list as bettracker sends it, keeping only what the chips show (never trusted as-is).
+  function normalizeRambleList(value) {
+    if (!value || typeof value !== "object" || !DAY_PATTERN.test(value.date || "") || !Array.isArray(value.games)) return null;
+    const games = value.games.map(game => {
+      const key = cleanText(game?.key, 300);
+      if (!key) return null;
+      const bets = (Array.isArray(game.bets) ? game.bets : []).map(bet => {
+        const id = cleanText(bet?.id, 200);
+        return id ? { id, kind: bet.kind === "dutch" ? "dutch" : "bet", text: cleanText(bet.text, 200) || "Bet", odds: cleanText(bet.odds, 20), settled: bet.settled === true } : null;
+      }).filter(Boolean);
+      return { key, sport: cleanText(game.sport, 40), name: cleanText(game.name, 120) || key, bets };
+    }).filter(Boolean);
+    return { date: value.date, games };
+  }
+
+  function normalizeRamble(value) {
+    if (!value || typeof value !== "object" || !DAY_PATTERN.test(value.date || "")) return null;
+    const game = cleanText(value.game, 300);
+    if (!game) return null;
+    const bet = cleanText(value.bet, 200);
+    return { date: value.date, game, gameName: cleanText(value.gameName, 120) || game, ...(bet ? { bet, betText: cleanText(value.betText, 200) || "Bet" } : {}) };
+  }
+
+  // The field a new message gets for the chips that are on: a game, or one of its bets.
+  function rambleFieldFor(date, game, bet = null) {
+    if (!game) return null;
+    return normalizeRamble({ date, game: game.key, gameName: game.name, ...(bet ? { bet: bet.id, betText: bet.text } : {}) });
+  }
+
+  function rambleTagText(ramble) {
+    const tie = normalizeRamble(ramble);
+    if (!tie) return "";
+    return tie.bet ? tie.betText : tie.gameName;
+  }
+
+  // ?ramble=bet:<id> or ?ramble=game:<YYYY-MM-DD>:<game key> (bettracker BT-105 writes these).
+  function parseRambleAddress(value) {
+    const text = String(value || "").trim();
+    if (text.startsWith("bet:")) {
+      const bet = text.slice(4).trim();
+      return bet && bet.length <= 200 ? { kind: "bet", bet } : null;
+    }
+    const match = /^game:(\d{4}-\d{2}-\d{2}):(.+)$/s.exec(text);
+    return match ? { kind: "game", date: match[1], game: match[2] } : null;
+  }
+
+  const gameId = (date, game) => `${date}\n${game}`;
+
+  // The games a bet belongs to: where its messages were tied, and where the day's list puts it.
+  function rambleBetGames(messages, betId, lists = []) {
+    const games = new Map();
+    (messages || []).forEach(message => {
+      const tie = normalizeRamble(message?.ramble);
+      if (tie?.bet === betId) games.set(gameId(tie.date, tie.game), { date: tie.date, game: tie.game, gameName: tie.gameName });
+    });
+    (lists || []).filter(Boolean).forEach(list => list.games.forEach(game => {
+      if (game.bets.some(bet => bet.id === betId)) games.set(gameId(list.date, game.key), { date: list.date, game: game.key, gameName: game.name });
+    }));
+    return [...games.values()];
+  }
+
+  // Which messages a view shows: "own" (tied to the game, or to the bet), "game" (a bet's view
+  // also shows its game's own messages, marked as the game's), or false.
+  function rambleViewMatcher(view, messages, lists = []) {
+    if (view?.kind === "game") return message => {
+      const tie = normalizeRamble(message?.ramble);
+      return tie && tie.date === view.date && tie.game === view.game ? "own" : false;
+    };
+    if (view?.kind === "bet") {
+      const games = new Set(rambleBetGames(messages, view.bet, lists).map(game => gameId(game.date, game.game)));
+      return message => {
+        const tie = normalizeRamble(message?.ramble);
+        if (!tie) return false;
+        if (tie.bet === view.bet) return "own";
+        return !tie.bet && games.has(gameId(tie.date, tie.game)) ? "game" : false;
+      };
+    }
+    return () => false;
+  }
+
+  // The view's heading: the bet's or game's words, from its messages or the list.
+  function rambleViewTitle(view, messages, lists = []) {
+    if (view?.kind === "bet") {
+      const tie = (messages || []).map(message => normalizeRamble(message?.ramble)).find(item => item?.bet === view.bet);
+      if (tie) return tie.betText;
+      for (const list of (lists || []).filter(Boolean)) for (const game of list.games) {
+        const bet = game.bets.find(item => item.id === view.bet);
+        if (bet) return bet.text;
+      }
+      return "Bet";
+    }
+    if (view?.kind === "game") {
+      const tie = (messages || []).map(message => normalizeRamble(message?.ramble)).find(item => item && item.date === view.date && item.game === view.game);
+      if (tie) return tie.gameName;
+      const game = (lists || []).filter(list => list?.date === view.date).flatMap(list => list.games).find(item => item.key === view.game);
+      return game?.name || view.game;
+    }
+    return "";
+  }
+
+  return { RAMBLE_DAY_START_HOUR, rambleDayOf, normalizeRambleList, normalizeRamble, rambleFieldFor, rambleTagText, parseRambleAddress, rambleBetGames, rambleViewMatcher, rambleViewTitle, findSecrets, needsSecretWarning, draftsWithoutSecrets, SECRET_WARNING, isBatchDivider, looksLikeDashDivider, batchNumbers, batchCopyText, batchImages, DEFAULT_PROJECTS, normalizeProjectName, parseProjectList, lastUsedProject, projectChoices, setMessageProject, ITEM_KINDS, normalizeKind, nextKind, setMessageKind, parseReceipt, normalizeReceiptOutcome, receiptTags, applyReceipt, batchReceiptStatus, receiptStatusText, batchSentStatus, sentDayText, setBatchSent, createTextSendController, sortChatsByPinAndActivity, groupGlobalMessages, reorderChat, moveChatByOffset, setChatPinned, setMessageFlag, messageMatchesFilters, normalizeMessageTags, setChatNote, resolveSplitChatId, duplicateMessage, parseFencedCode, moveMessages, moveMessagesToTrash, undoMessagesToTrash, messagePlainText, copySelectedText, chatSections, normalizeSectionName, addSection, renameSection, removeSection, sectionTimeBefore, buildTimeline, messagesBelowSection, sectionCopyText, resolveReply, createAttachmentBatch };
 });

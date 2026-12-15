@@ -4,6 +4,8 @@ Shipped work only, newest first. Planned work is in `FEATURE_BACKLOG.md`, never 
 Entries before 2026-11-24 were backfilled from the old status table in `FEATURE_BACKLOG.md`.
 
 ## 2026-12-14
+- SC-39 — Rambles: a Bets chat that ties each message to a game or a bet (v3.14.0)
+  One chat can be made the Bets chat (right-click or long-press it). Above its typing box: one row of today's games that have a bet in bettracker (the day ends at 05:00), and under the game that is on, its bets. Tap a game and every message sent is tied to it until it is tapped again; tap a bet to tie messages to that bet only. Each tied message shows a small tag; tapping it, or "show" on a chip, shows only that game's or bet's messages in time order (a bet's view also shows its game's own messages, marked). bettracker's links open those views. On the phone the chips are one row that scrolls sideways. The list is read by SelfChat's cloud server with its own key, which never reaches the browser; offline the chips are the last list fetched and tied messages queue like any other. Other chats load none of it.
 - SC-38 — Copy the text of a message that also has a big picture (v3.13.0)
   A picture with text under it has a copy button right beside the text. It stays visible while the mouse is anywhere on the message, also over the picture, and copies the text only (the picture keeps its own copy button). On the phone the message menu says "Copy text".
 - SC-37 — The SelfChat logo where the "S" was (v3.12.0)

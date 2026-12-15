@@ -18,6 +18,8 @@
 //   GET  /api/usage                      storage use, and whether it is half full
 //   GET  /api/live (WebSocket)           { seq } after every append
 //   GET  /api/backups                    the copies outside the cloud and how far they have synced
+//   GET  /api/ramble?date=YYYY-MM-DD     SC-39: the day's games and bets, read from bettracker with
+//                                        the RAMBLE_KEY secret (the key never reaches the browser)
 // Read-only tokens (Authorization: Bearer, for the PC copy and the second backup) may only use
 // GET /api/head, /api/log and /api/att..., and POST /api/reader/synced {seq, hash} to say how far
 // they have stored the log (checked against the chain). They can never change a record.
@@ -28,6 +30,7 @@ import { core, validateChange, validateStageId } from "./ops.js";
 import { D1AttachmentStore, StorageError } from "./storage.js";
 import * as auth from "./auth.js";
 import { loginPage, signedInPage } from "./pages.js";
+import appCore from "../../app-core.js";
 import { MAX_RECORD_BYTES, LOG_PAGE_BYTES, LOG_PAGE_RECORDS, CHUNK_BYTES, MAX_ID } from "./limits.js";
 
 export class ApiError extends Error {
@@ -310,6 +313,30 @@ async function readerRoute(request, env, url, parts, name) {
   return json({ error: { code: "FORBIDDEN", message: "A read-only token cannot do this" } }, 403);
 }
 
+// SC-39: the Bets chat's list of a day's games and bets comes from bettracker (BT-105), which opens
+// it to SelfChat's key only. The key is a Worker secret (RAMBLE_KEY); it is sent to bettracker and
+// to nothing else. Only the fields the chips show are passed on (no stake, money, book or notes).
+export const RAMBLE_SOURCE = "https://gauntlet-home.vercel.app/bets/api/ramble";
+const RAMBLE_KEY_MIN = 24;
+
+async function rambleList(env, url) {
+  const date = url.searchParams.get("date") || "";
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new ApiError(400, "INVALID", "date must be YYYY-MM-DD");
+  const key = typeof env.RAMBLE_KEY === "string" ? env.RAMBLE_KEY.trim() : "";
+  if (key.length < RAMBLE_KEY_MIN) throw new ApiError(503, "RAMBLE_NOT_SET", "The key for reading bettracker is not set in SelfChat yet");
+  let response;
+  try {
+    response = await fetch(`${env.RAMBLE_URL || RAMBLE_SOURCE}?date=${date}`, { headers: { "x-ramble-key": key, accept: "application/json" }, redirect: "manual" });
+  } catch (_) {
+    throw new ApiError(502, "RAMBLE_UNREACHABLE", "bettracker could not be reached");
+  }
+  if (response.status === 401) throw new ApiError(502, "RAMBLE_KEY_REFUSED", "bettracker refused SelfChat's key");
+  if (!response.ok) throw new ApiError(502, "RAMBLE_UNAVAILABLE", `bettracker answered ${response.status}`);
+  const list = appCore.normalizeRambleList(await response.json().catch(() => null));
+  if (!list || list.date !== date) throw new ApiError(502, "RAMBLE_UNAVAILABLE", "bettracker's answer could not be read");
+  return json(list);
+}
+
 async function serveApp(env, request) {
   if (!env.ASSETS) return html(signedInPage());
   const response = await env.ASSETS.fetch(request);
@@ -362,6 +389,7 @@ async function route(request, env, ctx) {
   if (url.pathname === "/api/commit" && method === "POST") return commitChange(env, ctx, request);
   if (url.pathname === "/api/usage" && method === "GET") return json(await new D1AttachmentStore(env.DB).usage());
   if (url.pathname === "/api/backups" && method === "GET") return json(await backups(env));
+  if (url.pathname === "/api/ramble" && method === "GET") return rambleList(env, url);
   if (url.pathname === "/api/live" && method === "GET") {
     if (request.headers.get("upgrade") !== "websocket") throw new ApiError(426, "UPGRADE_REQUIRED", "Open this as a WebSocket");
     const origin = request.headers.get("origin");

@@ -706,3 +706,41 @@ span.batch-state.sent { color: #7dd3fc; }
   .batch-break { display: block; flex-basis: 100%; height: 0; }
   .message.batch-divider .batch-action, .message.batch-divider .message-menu-trigger { order: 2; }
 }
+
+/* SC-39: the Bets chat. One row of today's games above the typing box (it scrolls sideways, the
+   page never does), the bets of the game that is on under it, and a tag on each tied message. */
+.ramble-bar { grid-column: 1 / -1; min-width: 0; display: grid; gap: 6px; }
+.ramble-row { min-width: 0; display: flex; align-items: center; gap: 6px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
+.ramble-row::-webkit-scrollbar { display: none; }
+.ramble-chip-group { flex: 0 0 auto; display: inline-flex; align-items: center; max-width: 260px; border: 1px solid transparent; border-radius: 17px; background: #2a3942; }
+.ramble-chip { min-width: 0; min-height: 32px; padding: 5px 12px; overflow: hidden; border: 0; border-radius: 17px; color: #d1d7db; background: transparent; cursor: pointer; font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
+.ramble-chip small { margin-left: 6px; opacity: .75; font-size: 11px; }
+.ramble-chip-group.on { background: var(--accent); }
+.ramble-chip-group.on .ramble-chip, .ramble-chip-group.on .ramble-show { color: #0b141a; }
+.ramble-chip-group.on .ramble-chip { font-weight: 650; }
+.ramble-chip-group.settled:not(.on) .ramble-chip { opacity: .6; }
+.ramble-show { flex: 0 0 auto; min-height: 32px; padding: 0 11px 0 2px; border: 0; background: transparent; cursor: pointer; font-size: 12px; text-decoration: underline; }
+.ramble-bets .ramble-chip-group { border-color: var(--border); background: #182229; }
+.ramble-bets .ramble-chip { min-height: 28px; font-size: 12px; }
+.ramble-bets .ramble-show { min-height: 28px; }
+.ramble-bets .ramble-chip-group.on { border-color: #ffd54f; background: #ffd54f; }
+.ramble-refresh { flex: 0 0 auto; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; color: var(--muted); background: transparent; cursor: pointer; font-size: 17px; }
+.ramble-refresh:hover, .ramble-chip-group:not(.on):hover { background-color: #34454e; }
+.ramble-status { flex: 0 0 auto; color: var(--muted); font-size: 11px; white-space: nowrap; }
+.ramble-view-status { min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 10px; border-left: 3px solid #ffd54f; border-radius: 6px; background: #182229; }
+.ramble-view-status > span { min-width: 0; overflow: hidden; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.ramble-view-status strong { margin-right: 7px; color: #ffd54f; font-size: 10px; letter-spacing: .05em; text-transform: uppercase; }
+.ramble-view-status small { margin-left: 7px; color: var(--muted); font-size: 11px; }
+.ramble-view-status button { flex: 0 0 auto; padding: 6px 11px; border: 1px solid var(--border); border-radius: 7px; color: #dbe4e7; background: #111b21; cursor: pointer; font-size: 11px; }
+.ramble-view-status button:hover { border-color: var(--accent); }
+.ramble-tag { display: flex; align-items: baseline; gap: 6px; width: fit-content; max-width: 100%; margin-top: 5px; padding: 2px 8px; overflow: hidden; border: 0; border-radius: 10px; color: #d9f2ec; background: rgba(0,0,0,.22); cursor: pointer; font-size: 11px; text-align: left; }
+.ramble-tag span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ramble-tag b { flex: 0 0 auto; color: #8fe3cf; font-size: 9px; letter-spacing: .05em; text-transform: uppercase; }
+.ramble-tag-bet b { color: #ffd54f; }
+button.ramble-tag:hover { background: rgba(0,0,0,.35); }
+.message.ramble-of-game { box-shadow: inset 3px 0 0 #8fe3cf; }
+@media (pointer: coarse) {
+  .ramble-chip, .ramble-show { min-height: 40px; }
+  .ramble-bets .ramble-chip, .ramble-bets .ramble-show { min-height: 36px; }
+  .ramble-refresh { width: 40px; height: 40px; }
+}

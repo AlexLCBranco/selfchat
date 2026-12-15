@@ -132,6 +132,15 @@ const MESSAGE_PAGE = 120;
 const OLDER_MESSAGE_PAGE = 40; // small pages while scrolling up, so each lays out within a frame or two
 const MESSAGE_TARGET_MARGIN = 20;
 let messageWindow = null; // { chatId, size, total }: the newest size of the chat's total messages are drawn
+// SC-39 rambles (the Bets chat); see the SC-39 section below.
+const RAMBLE_LISTS_KEY = "selfchat-ramble-lists-v1"; // the last list fetched for each day (7 days)
+const RAMBLE_PICK_KEY = "selfchat-ramble-pick-v1"; // the chips that are on: { date, game: { key, name }, bet: { id, text } | null }
+let rambleView = null; // { chatId, kind: "game", date, game } or { chatId, kind: "bet", bet }
+const rambleGameMarks = new Set(); // in a bet's view: the messages that are its game's own
+let rambleOpenedChatId = null;
+let rambleLoading = false;
+let rambleStatus = "";
+let rambleListsCache = null;
 let olderCheckQueued = false;
 let focusedMessageId = null;
 let recoveryPreviewSnapshot = null;
@@ -1095,8 +1104,10 @@ function switchChatByOffset(offset) {
 // Each message's time is read once per sort, not twice per comparison: comparing new Date objects
 // made this ~20 ms for a 2,300-message chat, and it runs several times per send (SC-36).
 function messagesFor(chatId = state.activeChatId) {
-  return state.messages
-    .filter(message => message.chatId === chatId)
+  let messages = state.messages.filter(message => message.chatId === chatId);
+  // SC-39: while the Bets chat shows one game's or bet's messages, the chat is those messages.
+  if (rambleView && chatId === rambleView.chatId && !globalViewOpen) messages = rambleViewMessages(messages);
+  return messages
     .map(message => ({ message, time: Date.parse(message.createdAt) }))
     .sort((a, b) => a.time - b.time)
     .map(item => item.message);
@@ -1274,11 +1285,14 @@ function renderConversation() {
   updateMediaGalleryCount();
   renderMessageTagFilter();
   renderPinnedMessageBanner();
+  if (rambleView && rambleView.chatId !== chat.id) closeRambleView({ render: false });
   renderMessages();
+  renderRambleBar(chat);
   renderSplitConversation();
 }
 
 function renderGlobalConversation({ scroll = true } = {}) {
+  renderRambleBar(null);
   const groups = SelfChatAppCore.groupGlobalMessages(state.chats, state.messages, hiddenGlobalChatIds);
   const messageCount = groups.reduce((total, group) => total + group.messages.length, 0);
   const hiddenChatCount = hiddenGlobalChatIds.size;
@@ -1622,7 +1636,7 @@ function messageArticleHtml(message, query = "", activeMatchId = null, readOnly 
   const expanded = expandedMessageIds.has(message.id);
   const title = message.title ? `<strong class="message-title">${query ? highlightMatch(message.title, query) : escapeHtml(message.title)}</strong>` : "";
   const tags = (message.tags || []).length ? `<span class="message-tags">${message.tags.map(tag => `<span class="message-tag">#${escapeHtml(tag)}</span>`).join("")}</span>` : "";
-  return `<article class="message${sticker ? " sticker-message" : image ? " image-message" : file ? " file-message" : " text-message"}${message.editedAt ? " message-edited" : ""}${message.starredAt || message.pinnedAt ? " message-flagged" : ""}${long ? " message-long" : ""}${expanded ? " message-expanded" : ""}${hasSelection() ? " selection-mode" : ""}${selectedMessageIds.has(message.id) ? " selected" : ""}${message.id === activeMatchId ? " search-match-active" : ""}${message.id === focusedMessageId ? " flash-target" : ""}${readOnly ? " global-message" : ""}" data-message-id="${escapeHtml(message.id)}" aria-selected="${selectedMessageIds.has(message.id)}"${readOnly ? ' tabindex="0" title="Select this message; press Enter to open its chat"' : ""}>
+  return `<article class="message${sticker ? " sticker-message" : image ? " image-message" : file ? " file-message" : " text-message"}${rambleGameMarks.has(message.id) && !readOnly ? " ramble-of-game" : ""}${message.editedAt ? " message-edited" : ""}${message.starredAt || message.pinnedAt ? " message-flagged" : ""}${long ? " message-long" : ""}${expanded ? " message-expanded" : ""}${hasSelection() ? " selection-mode" : ""}${selectedMessageIds.has(message.id) ? " selected" : ""}${message.id === activeMatchId ? " search-match-active" : ""}${message.id === focusedMessageId ? " flash-target" : ""}${readOnly ? " global-message" : ""}" data-message-id="${escapeHtml(message.id)}" aria-selected="${selectedMessageIds.has(message.id)}"${readOnly ? ' tabindex="0" title="Select this message; press Enter to open its chat"' : ""}>
     ${readOnly ? "" : `<span class="batch-number" hidden></span><button class="message-copy-trigger" type="button" aria-label="Copy message" title="Copy message">
       <svg class="message-copy-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="11" height="11" rx="1.5"/><path d="M16 8V5.5A1.5 1.5 0 0 0 14.5 4h-9A1.5 1.5 0 0 0 4 5.5v9A1.5 1.5 0 0 0 5.5 16H8"/></svg>
       <svg class="message-copy-feedback" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4 10-10"/></svg>
@@ -1631,7 +1645,7 @@ function messageArticleHtml(message, query = "", activeMatchId = null, readOnly 
     </button>`}
     ${replyQuoteHtml(message)}${title}<div class="message-content">${content}</div>${tags}
     ${long ? `<button class="message-collapse-button" type="button" data-toggle-message-collapse>${expanded ? "Show less" : "Read more"}</button>` : ""}
-    ${projectChipHtml(message, readOnly)}${kindChipHtml(message, readOnly)}${receiptTagsHtml(message)}<span class="message-meta">${messageMetaHtml(message)}</span>
+    ${rambleTagHtml(message, readOnly)}${projectChipHtml(message, readOnly)}${kindChipHtml(message, readOnly)}${receiptTagsHtml(message)}<span class="message-meta">${messageMetaHtml(message)}</span>
   </article>`;
 }
 
@@ -2329,6 +2343,7 @@ function insertMessageElement(message, { scroll = false } = {}) {
   if (message.chatId !== state.activeChatId || elements.messageList.querySelector(`[data-message-id="${CSS.escape(message.id)}"]`)) return;
   const ordered = messagesFor();
   const index = ordered.findIndex(item => item.id === message.id);
+  if (index < 0) return; // not in the game's or bet's view that is open (SC-39)
   // Older than everything drawn: it shows when the older messages are drawn.
   const firstId = elements.messageList.querySelector("[data-message-id]")?.dataset.messageId;
   // Near the top (or a chat too short to scroll) the older ones are drawn straight away, as a scroll up would.
@@ -2340,6 +2355,7 @@ function insertMessageElement(message, { scroll = false } = {}) {
   syncMessageWindow();
   refreshDayDividers();
   updateMessageListVisibility();
+  if (rambleView) renderRambleViewStatus();
   const article = elements.messageList.querySelector(`[data-message-id="${CSS.escape(message.id)}"]`);
   hydrateImages(imageRenderToken, null, article, scroll);
   hydrateFileAttachments(imageRenderToken, article);
@@ -2873,7 +2889,7 @@ const sendTextMessage = SelfChatAppCore.createTextSendController({
     updateComposerState();
   },
   getChatId: () => state.activeChatId,
-  getExtra: replyFields,
+  getExtra: () => ({ ...replyFields(), ...rambleFields() }),
   createId: uid,
   now: () => new Date().toISOString(),
   async persist(message, remainingText) {
@@ -2905,7 +2921,7 @@ async function sendTextWithClock() {
   const text = raw.trim();
   if (!text) return false;
   const chatId = state.activeChatId;
-  const message = { id: uid(), chatId, text, createdAt: new Date().toISOString(), editedAt: null, ...(replyFields() || {}) };
+  const message = { id: uid(), chatId, text, createdAt: new Date().toISOString(), editedAt: null, ...(replyFields() || {}), ...rambleFields() };
   clearTimeout(draftSaveTimer);
   elements.messageInput.value = "";
   state.drafts[chatId] = "";
@@ -3099,7 +3115,7 @@ function sendMessage() {
 async function sendSticker(stickerId) {
   if (globalViewOpen) return;
   if (!allStickers().some(sticker => sticker.id === stickerId)) return;
-  const message = { id: uid(), chatId: state.activeChatId, type: "sticker", stickerId, createdAt: new Date().toISOString(), editedAt: null, ...replyFields() };
+  const message = { id: uid(), chatId: state.activeChatId, type: "sticker", stickerId, createdAt: new Date().toISOString(), editedAt: null, ...replyFields(), ...rambleFields() };
   if (CLOUD_MODE) {
     closeStickerPanel();
     cancelReply();
@@ -3127,6 +3143,8 @@ async function sendAttachments(files, caption = "") {
     chatId: state.activeChatId, caption, reply: replyFields(), createId: uid, now: Date.now
   });
   if (!batch.messages.length) return showToast("Choose a file");
+  const tie = rambleFields();
+  batch.messages.forEach(message => Object.assign(message, tie));
   if (CLOUD_MODE) return queueAttachments(batch);
   const addedMessageIds = batch.messages.map(message => message.id);
   try {
@@ -3206,7 +3224,8 @@ function clearPendingImages() {
 
 function updateComposerState() {
   elements.sendButton.disabled = !elements.messageInput.value.trim() && pendingImages.length === 0;
-  elements.messageInput.placeholder = pendingImages.length ? "Add a caption" : "Type a message";
+  const tie = betsChatOpen() ? rambleFields().ramble : null;
+  elements.messageInput.placeholder = pendingImages.length ? "Add a caption" : tie ? `About ${SelfChatAppCore.rambleTagText(tie)}` : "Type a message";
 }
 
 // SC-35: text that looks like a password or key asks first. An ordinary message takes no extra
@@ -4533,7 +4552,9 @@ function openChatContextMenu(chatId, x, y) {
   elements.chatContextMenu.querySelector('[data-chat-action="up"]').disabled = index <= 0;
   elements.chatContextMenu.querySelector('[data-chat-action="down"]').disabled = index < 0 || index >= ordered.length - 1;
   elements.chatContextMenu.style.left = `${Math.max(6, Math.min(x, window.innerWidth - 170))}px`;
-  elements.chatContextMenu.style.top = `${Math.max(6, Math.min(y, window.innerHeight - 128))}px`;
+  const bets = elements.chatContextMenu.querySelector('[data-chat-action="bets"]');
+  bets.textContent = chat.bets ? "Not the Bets chat" : "Make Bets chat";
+  elements.chatContextMenu.style.top = `${Math.max(6, Math.min(y, window.innerHeight - 164))}px`;
   elements.chatContextMenu.hidden = false;
   button.focus();
 }
@@ -4572,6 +4593,13 @@ elements.messageList.addEventListener("click", async event => {
   if (suppressMessageClick) {
     event.preventDefault();
     event.stopPropagation();
+    return;
+  }
+  const rambleTag = event.target.closest("[data-ramble-tag]");
+  if (rambleTag) {
+    const message = state.messages.find(item => item.id === rambleTag.closest("[data-message-id]")?.dataset.messageId);
+    const tie = SelfChatAppCore.normalizeRamble(message?.ramble);
+    if (tie) openRambleView(tie.bet ? { kind: "bet", bet: tie.bet } : { kind: "game", date: tie.date, game: tie.game });
     return;
   }
   const projectChip = event.target.closest("[data-project-chip]");
@@ -4817,6 +4845,7 @@ elements.chatContextMenu.addEventListener("click", event => {
   if (action === "pin") toggleChatPinned(chatId);
   if (action === "up") moveChatByOffset(chatId, -1);
   if (action === "down") moveChatByOffset(chatId, 1);
+  if (action === "bets") void toggleBetsChat(chatId);
 });
 elements.contextMenu.addEventListener("click", async event => {
   const action = event.target.dataset.action;
@@ -4941,6 +4970,11 @@ document.addEventListener("keydown", event => {
   if (hasSelection()) {
     event.preventDefault();
     clearMessageSelection();
+    return;
+  }
+  if (rambleView) {
+    event.preventDefault();
+    closeRambleView();
   }
 });
 window.addEventListener("hashchange", () => openLinkedMessageFromLocation());
@@ -4976,11 +5010,278 @@ async function startApp() {
   resizeComposer();
   updateComposerState();
   await openLinkedMessageFromLocation();
+  await openRambleFromLocation();
   // SC-28: opening lands in the last chat, ready to type.
   elements.messageInput.focus();
   setInterval(() => { if (!appBlocked && document.visibilityState === "visible") void refreshServerStatus(); }, 60000);
   await openIncomingShare();
 }
+
+// ---- SC-39: rambles. The Bets chat ties each message to one of today's games, or to one bet ------
+// One chat can be the Bets chat (`bets: true` on the chat). Above its typing box: today's games that
+// have a bet (bettracker BT-105, through SelfChat's own server, which holds the key), and under the
+// game that is on, its bets. What is on stays on: every message sent gets a `ramble` field. Chats
+// that are not the Bets chat do none of this. The list is kept on the device: the chips draw from
+// it at once, and it is asked for once when the chat opens and on the refresh button, never on a timer.
+function betsChatOf(chats = state.chats) {
+  return chats.find(chat => chat.bets === true) || null;
+}
+
+function betsChatOpen() {
+  return !globalViewOpen && activeChat()?.bets === true;
+}
+
+function rambleLists() {
+  if (!rambleListsCache) {
+    try { rambleListsCache = JSON.parse(localStorage.getItem(RAMBLE_LISTS_KEY) || "{}") || {}; } catch (_) { rambleListsCache = {}; }
+  }
+  return rambleListsCache;
+}
+
+function rambleListFor(date) {
+  return SelfChatAppCore.normalizeRambleList(rambleLists()[date]);
+}
+
+function allRambleLists() {
+  return Object.values(rambleLists()).map(SelfChatAppCore.normalizeRambleList).filter(Boolean);
+}
+
+function keepRambleList(list) {
+  const lists = { ...rambleLists(), [list.date]: list };
+  Object.keys(lists).sort().slice(0, -7).forEach(day => delete lists[day]);
+  rambleListsCache = lists;
+  try { localStorage.setItem(RAMBLE_LISTS_KEY, JSON.stringify(lists)); } catch (_) {}
+}
+
+// What is on is kept on this device for the betting day it was picked on (the day ends at 05:00).
+function ramblePick() {
+  try {
+    const pick = JSON.parse(localStorage.getItem(RAMBLE_PICK_KEY) || "null");
+    return pick?.game?.key && pick.date === SelfChatAppCore.rambleDayOf() ? pick : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+function setRamblePick(pick) {
+  try {
+    if (pick) localStorage.setItem(RAMBLE_PICK_KEY, JSON.stringify(pick));
+    else localStorage.removeItem(RAMBLE_PICK_KEY);
+  } catch (_) {}
+}
+
+// The field a message sent now gets: none outside the Bets chat or with no chip on.
+function rambleFields() {
+  if (!betsChatOpen()) return {};
+  const pick = ramblePick();
+  const ramble = pick && SelfChatAppCore.rambleFieldFor(pick.date, pick.game, pick.bet);
+  return ramble ? { ramble } : {};
+}
+
+function rambleViewMessages(messages) {
+  const match = SelfChatAppCore.rambleViewMatcher(rambleView, messages, allRambleLists());
+  rambleGameMarks.clear();
+  return messages.filter(message => {
+    const how = match(message);
+    if (how === "game") rambleGameMarks.add(message.id);
+    return Boolean(how);
+  });
+}
+
+function rambleTagHtml(message, readOnly) {
+  if (!message.ramble) return "";
+  const tie = SelfChatAppCore.normalizeRamble(message.ramble);
+  if (!tie) return "";
+  const kind = tie.bet ? "Bet" : "Game";
+  const inner = `<b>${kind}</b><span>${escapeHtml(tie.bet ? tie.betText : tie.gameName)}</span>`;
+  if (readOnly) return `<span class="ramble-tag${tie.bet ? " ramble-tag-bet" : ""}">${inner}</span>`;
+  return `<button class="ramble-tag${tie.bet ? " ramble-tag-bet" : ""}" type="button" data-ramble-tag title="Show only this ${kind.toLowerCase()}'s messages">${inner}</button>`;
+}
+
+// Today's games as the chips show them; a game that is on but no longer listed still shows, so it
+// can be turned off.
+function rambleShownGames() {
+  const date = SelfChatAppCore.rambleDayOf();
+  const list = rambleListFor(date);
+  const pick = ramblePick();
+  const games = list ? [...list.games] : [];
+  if (pick && !games.some(game => game.key === pick.game.key)) games.push({ key: pick.game.key, name: pick.game.name, sport: "", bets: pick.bet ? [{ id: pick.bet.id, text: pick.bet.text, odds: "", settled: false }] : [] });
+  return { date, list, pick, games };
+}
+
+function rambleChipHtml({ on, attrs, label, show, settled = false }) {
+  return `<span class="ramble-chip-group${on ? " on" : ""}${settled ? " settled" : ""}"><button class="ramble-chip" type="button" ${attrs} aria-pressed="${on}">${label}</button>${on ? `<button class="ramble-show" type="button" data-ramble-show="${show}" title="Show only these messages">show</button>` : ""}</span>`;
+}
+
+function drawRambleChips() {
+  const { list, pick, games } = rambleShownGames();
+  const status = rambleLoading ? "Loading today's games…" : rambleStatus || (list && !list.games.length ? "No games with a bet today" : !list ? "No list yet" : "");
+  $("#rambleGames").innerHTML = `<button class="ramble-refresh" type="button" data-ramble-refresh aria-label="Refresh today's games" title="Refresh today's games">⟳</button>`
+    + games.map(game => rambleChipHtml({ on: pick?.game.key === game.key, attrs: `data-ramble-game="${escapeHtml(game.key)}" title="${escapeHtml(game.name)}"`, label: escapeHtml(game.name), show: "game" })).join("")
+    + (status ? `<span class="ramble-status">${escapeHtml(status)}</span>` : "");
+  const active = pick && games.find(game => game.key === pick.game.key);
+  const bets = $("#rambleBets");
+  bets.hidden = !active?.bets.length;
+  bets.innerHTML = active ? active.bets.map(bet => rambleChipHtml({
+    on: pick.bet?.id === bet.id,
+    settled: bet.settled,
+    attrs: `data-ramble-bet="${escapeHtml(bet.id)}" title="${escapeHtml(bet.text)}"`,
+    label: `${escapeHtml(bet.text)}${bet.odds ? `<small>${escapeHtml(bet.odds)}</small>` : ""}`,
+    show: "bet"
+  })).join("") : "";
+  updateComposerState();
+}
+
+function rambleErrorText(status, code) {
+  if (code === "RAMBLE_NOT_SET") return "The key for bettracker is not set";
+  if (code === "RAMBLE_KEY_REFUSED") return "bettracker refused the key";
+  if (status === 401) return "Sign in again to load the games";
+  if (status === 404) return "The games list comes from the cloud";
+  return "bettracker is not answering";
+}
+
+async function fetchRambleList() {
+  const date = SelfChatAppCore.rambleDayOf();
+  rambleLoading = true;
+  rambleStatus = "";
+  if (betsChatOpen()) drawRambleChips();
+  try {
+    const response = await fetch(`/api/ramble?date=${date}`, { credentials: "same-origin", cache: "no-store" });
+    const body = await response.json().catch(() => null);
+    const list = response.ok ? SelfChatAppCore.normalizeRambleList(body) : null;
+    if (list?.date === date) keepRambleList(list);
+    else rambleStatus = `${rambleListFor(date) ? "Last list · " : ""}${response.ok ? "The list could not be read" : rambleErrorText(response.status, body?.error?.code)}`;
+  } catch (_) {
+    rambleStatus = rambleListFor(date) ? "Offline · the last list" : "Offline · no list yet";
+  } finally {
+    rambleLoading = false;
+    if (betsChatOpen()) drawRambleChips();
+  }
+}
+
+function renderRambleBar(chat) {
+  const bar = $("#rambleBar");
+  if (!chat?.bets) {
+    rambleOpenedChatId = null;
+    if (!bar.hidden) {
+      bar.hidden = true;
+      updateComposerState();
+    }
+    return;
+  }
+  bar.hidden = false;
+  drawRambleChips();
+  renderRambleViewStatus();
+  if (rambleOpenedChatId !== chat.id) {
+    rambleOpenedChatId = chat.id;
+    void fetchRambleList();
+  }
+}
+
+function renderRambleViewStatus() {
+  const box = $("#rambleViewStatus");
+  if (!rambleView) {
+    box.hidden = true;
+    return;
+  }
+  const chatMessages = state.messages.filter(message => message.chatId === rambleView.chatId);
+  const count = messagesFor().length;
+  const marked = rambleGameMarks.size;
+  $("#rambleViewKind").textContent = rambleView.kind === "bet" ? "Bet" : "Game";
+  $("#rambleViewTitle").textContent = SelfChatAppCore.rambleViewTitle(rambleView, chatMessages, allRambleLists());
+  $("#rambleViewCount").textContent = `${count} message${count === 1 ? "" : "s"}${marked ? ` · ${marked} of the game` : ""}`;
+  box.hidden = false;
+}
+
+async function openRambleView(view) {
+  const chat = betsChatOf();
+  if (!chat) {
+    showToast("No Bets chat yet: right-click or long-press a chat, then Make Bets chat", 6000);
+    return false;
+  }
+  if (globalViewOpen || state.activeChatId !== chat.id) await selectChat(chat.id);
+  rambleView = { ...view, chatId: chat.id };
+  renderMessages({ scroll: "bottom" });
+  renderRambleViewStatus();
+  return true;
+}
+
+function closeRambleView({ render = true } = {}) {
+  if (!rambleView) return;
+  rambleView = null;
+  rambleGameMarks.clear();
+  $("#rambleViewStatus").hidden = true;
+  if (render) renderMessages({ scroll: "bottom" });
+}
+
+// bettracker's links: ?ramble=bet:<id> and ?ramble=game:<date>:<game key> open that view.
+async function openRambleFromLocation() {
+  const params = new URLSearchParams(location.search);
+  const raw = params.get("ramble");
+  if (raw === null) return false;
+  params.delete("ramble");
+  history.replaceState(null, "", `${location.pathname}${params.size ? `?${params}` : ""}${location.hash}`);
+  const view = SelfChatAppCore.parseRambleAddress(raw);
+  if (!view) {
+    showToast("That ramble link is not one SelfChat knows", 5000);
+    return false;
+  }
+  return openRambleView(view);
+}
+
+async function toggleBetsChat(chatId) {
+  const chat = state.chats.find(item => item.id === chatId);
+  if (!chat) return;
+  closeContextMenu();
+  const before = structuredClone(state.chats);
+  const now = new Date().toISOString();
+  const making = !chat.bets;
+  state.chats.forEach(item => {
+    if (item.bets && item.id !== chatId) {
+      delete item.bets;
+      item.updatedAt = now;
+    }
+  });
+  if (making) chat.bets = true;
+  else delete chat.bets;
+  chat.updatedAt = now;
+  try {
+    await saveState();
+    render();
+    showToast(making ? `${chat.name} is the Bets chat` : `${chat.name} is no longer the Bets chat`);
+  } catch (_) {
+    state.chats = before;
+    render();
+    showToast("The Bets chat could not be changed", 5000);
+  }
+}
+
+// A tap on a chip keeps the typing box focused (on the phone the keyboard stays up).
+$("#rambleBar").addEventListener("mousedown", event => {
+  if (event.target.closest("button") && document.activeElement === elements.messageInput) event.preventDefault();
+});
+$("#rambleBar").addEventListener("click", event => {
+  if (event.target.closest("#closeRambleView")) return closeRambleView();
+  if (event.target.closest("[data-ramble-refresh]")) return void fetchRambleList();
+  const { date, pick, games } = rambleShownGames();
+  const show = event.target.closest("[data-ramble-show]");
+  if (show) {
+    if (pick) void openRambleView(show.dataset.rambleShow === "bet" && pick.bet ? { kind: "bet", bet: pick.bet.id } : { kind: "game", date: pick.date, game: pick.game.key });
+    return;
+  }
+  const gameChip = event.target.closest("[data-ramble-game]");
+  if (gameChip) {
+    const game = games.find(item => item.key === gameChip.dataset.rambleGame);
+    setRamblePick(!game || pick?.game.key === game.key ? null : { date, game: { key: game.key, name: game.name }, bet: null });
+    return drawRambleChips();
+  }
+  const betChip = event.target.closest("[data-ramble-bet]");
+  if (betChip && pick) {
+    const bet = games.find(item => item.key === pick.game.key)?.bets.find(item => item.id === betChip.dataset.rambleBet);
+    setRamblePick({ ...pick, bet: !bet || pick.bet?.id === bet.id ? null : { id: bet.id, text: bet.text } });
+    drawRambleChips();
+  }
+});
 
 // ---- SC-26: Share to SelfChat from another phone app --------------------------------------------
 // The service worker keeps what was shared on this device; here the owner picks a chat, and it

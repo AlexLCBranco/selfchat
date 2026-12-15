@@ -660,3 +660,56 @@ test("SC-35 drafts: a draft that turns key-like keeps the stored draft (or none)
   assert.equal(core.draftsWithoutSecrets(plain, {}), plain, "nothing to change returns the same object");
   assert.deepEqual(core.draftsWithoutSecrets({}, undefined), {});
 });
+
+// ---- SC-39: rambles ----
+
+test("SC-39: the betting day ends at 05:00 (local time), as in bettracker", () => {
+  assert.equal(core.rambleDayOf(new Date(2026, 11, 15, 2, 0)), "2026-12-14");
+  assert.equal(core.rambleDayOf(new Date(2026, 11, 15, 4, 59)), "2026-12-14");
+  assert.equal(core.rambleDayOf(new Date(2026, 11, 15, 5, 0)), "2026-12-15");
+  assert.equal(core.rambleDayOf(new Date(2027, 0, 1, 1, 0)), "2026-12-31");
+});
+
+test("SC-39: the list keeps only what the chips show; anything malformed is dropped", () => {
+  const list = core.normalizeRambleList({ date: "2026-12-14", games: [
+    { key: "g1", sport: "Basketball", name: "Nuggets  @ Lakers", stake: 9, bets: [{ id: "b1", kind: "dutch", text: "Jokic", odds: "1.9", settled: true, stake: 20, notes: "x" }, { text: "no id" }] },
+    { name: "no key" }, null
+  ] });
+  assert.deepEqual(list, { date: "2026-12-14", games: [{ key: "g1", sport: "Basketball", name: "Nuggets @ Lakers", bets: [{ id: "b1", kind: "dutch", text: "Jokic", odds: "1.9", settled: true }] }] });
+  assert.equal(core.normalizeRambleList({ date: "today", games: [] }), null);
+  assert.equal(core.normalizeRambleList(null), null);
+});
+
+test("SC-39: bettracker's addresses: bet:<id> and game:<date>:<game key> (a key may hold colons)", () => {
+  assert.deepEqual(core.parseRambleAddress("bet:abc-123"), { kind: "bet", bet: "abc-123" });
+  assert.deepEqual(core.parseRambleAddress("game:2026-12-14:nba|nuggets|lakers"), { kind: "game", date: "2026-12-14", game: "nba|nuggets|lakers" });
+  assert.deepEqual(core.parseRambleAddress("game:2026-12-14:a:b"), { kind: "game", date: "2026-12-14", game: "a:b" });
+  for (const bad of ["", "bet:", "game:2026-12-14", "game:today:x", "match:1", null]) assert.equal(core.parseRambleAddress(bad), null, String(bad));
+});
+
+test("SC-39: the tie stores the ids and the words shown; a bet's view shows its game's messages marked as the game's", () => {
+  const game = { key: "g1", name: "Nuggets @ Lakers" };
+  const gameTie = core.rambleFieldFor("2026-12-14", game);
+  const betTie = core.rambleFieldFor("2026-12-14", game, { id: "b1", text: "Jokic 10+ assists" });
+  assert.deepEqual(gameTie, { date: "2026-12-14", game: "g1", gameName: "Nuggets @ Lakers" });
+  assert.deepEqual(betTie, { date: "2026-12-14", game: "g1", gameName: "Nuggets @ Lakers", bet: "b1", betText: "Jokic 10+ assists" });
+  assert.equal(core.rambleTagText(betTie), "Jokic 10+ assists");
+  assert.equal(core.rambleFieldFor("2026-12-14", null), null);
+  const otherGame = core.rambleFieldFor("2026-12-14", { key: "g2", name: "Celtics @ Warriors" });
+  const otherBet = core.rambleFieldFor("2026-12-14", game, { id: "b2", text: "Over 228.5" });
+  const messages = [
+    ...["g a", "g b", "g c"].map(id => ({ id, ramble: gameTie })),
+    ...["b a", "b b"].map(id => ({ id, ramble: betTie })),
+    { id: "other game", ramble: otherGame }, { id: "other bet", ramble: otherBet }, { id: "plain" }
+  ];
+  const betView = core.rambleViewMatcher({ kind: "bet", bet: "b1" }, messages);
+  assert.deepEqual(messages.map(message => [message.id, betView(message)]).filter(([, how]) => how), [["g a", "game"], ["g b", "game"], ["g c", "game"], ["b a", "own"], ["b b", "own"]]);
+  const gameView = core.rambleViewMatcher({ kind: "game", date: "2026-12-14", game: "g1" }, messages);
+  assert.deepEqual(messages.filter(gameView).map(message => message.id), ["g a", "g b", "g c", "b a", "b b", "other bet"]);
+  // A bet with no message yet still finds its game in the day's list.
+  const list = { date: "2026-12-14", games: [{ key: "g1", name: "Nuggets @ Lakers", bets: [{ id: "b9", text: "New bet" }] }] };
+  assert.deepEqual(messages.filter(core.rambleViewMatcher({ kind: "bet", bet: "b9" }, messages, [list])).map(message => message.id), ["g a", "g b", "g c"]);
+  assert.equal(core.rambleViewTitle({ kind: "bet", bet: "b9" }, messages, [list]), "New bet");
+  assert.equal(core.rambleViewTitle({ kind: "bet", bet: "b1" }, messages, []), "Jokic 10+ assists", "the words come from the message when the bet is gone");
+  assert.equal(core.rambleViewTitle({ kind: "game", date: "2026-12-14", game: "g2" }, messages), "Celtics @ Warriors");
+});

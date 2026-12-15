@@ -13,7 +13,7 @@
   <link rel="icon" href="icon.svg?v=3" type="image/svg+xml">
   <link rel="apple-touch-icon" href="apple-touch-icon.png?v=1">
   <link rel="manifest" href="manifest.webmanifest" crossorigin="use-credentials">
-  <link rel="stylesheet" href="styles.css?v=55">
+  <link rel="stylesheet" href="styles.css?v=56">
 </head>
 <body>
   <div class="app" id="app" inert>
@@ -47,7 +47,7 @@
       </div>
       <div class="sidebar-foot">
         <span class="local-status"><span class="status-dot" aria-hidden="true"></span>Saved on this PC</span>
-        <span class="app-version" title="SelfChat version">v3.13.0</span>
+        <span class="app-version" title="SelfChat version">v3.14.0</span>
       </div>
     </aside>
 
@@ -139,6 +139,14 @@
       </div>
 
       <form class="composer" id="composer">
+        <div class="ramble-bar" id="rambleBar" hidden>
+          <div class="ramble-view-status" id="rambleViewStatus" hidden>
+            <span><strong id="rambleViewKind">Game</strong><span id="rambleViewTitle"></span><small id="rambleViewCount"></small></span>
+            <button id="closeRambleView" type="button">Show all</button>
+          </div>
+          <div class="ramble-row" id="rambleGames" role="group" aria-label="Today's games"></div>
+          <div class="ramble-row ramble-bets" id="rambleBets" role="group" aria-label="Bets of this game" hidden></div>
+        </div>
         <div class="reply-composer-preview" id="replyComposerPreview" hidden>
           <span><strong>Replying to</strong><small id="replyComposerText"></small></span>
           <button id="cancelReplyButton" type="button" aria-label="Cancel reply" title="Cancel reply">×</button>
@@ -565,13 +573,14 @@
     <button type="button" role="menuitem" data-chat-action="pin">Pin chat</button>
     <button type="button" role="menuitem" data-chat-action="up">Move up</button>
     <button type="button" role="menuitem" data-chat-action="down">Move down</button>
+    <button type="button" role="menuitem" data-chat-action="bets">Make Bets chat</button>
   </div>
   <div class="toast" id="toast" role="status"></div>
   <script src="storage-core.js?v=11"></script>
   <script src="store-core.js?v=2"></script>
   <script src="cloud-client.js?v=2"></script>
   <script src="device-store.js?v=1"></script>
-  <script src="app-core.js?v=22"></script>
-  <script src="app.js?v=66"></script>
+  <script src="app-core.js?v=23"></script>
+  <script src="app.js?v=67"></script>
 </body>
 </html>
