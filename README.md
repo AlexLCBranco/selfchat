@@ -10,6 +10,8 @@ Backlog batches (SC-30–SC-34): the divider button next to Send starts a batch;
 
 Several pictures (SC-40): pictures pasted, dropped or picked together, with or without text, are one message, drawn as a grid; click one to open it full size and use the arrows to go through them.
 
+Chat powers (SC-42): the batch tools above live in the Backlog chat only (chat menu → Make Backlog chat; the chat that already had the dividers is it from the start). The Bets chat (SC-39) is the other power.
+
 Stickers on pictures (SC-41): with pictures waiting to send, pick a sticker and it goes on them; on a picture message already sent, its menu has Add sticker, Change sticker and Remove sticker.
 
 Passwords and keys (SC-35): a message, caption or edit that looks like a password or key (a GitHub, Cloudflare or similar token, or one long word of mixed letters and digits) asks first: "This looks like a password or key. Save it as a message?" "Don't save" (also Enter or Escape) keeps the text where it was and saves nothing, not even as a draft; "Save anyway" saves it unchanged. The check runs on the device only.

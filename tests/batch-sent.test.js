@@ -2,7 +2,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const path = require("path");
 const { chromium } = require("playwright");
-const { tempDir, removeDir, startServer, stopServer, request } = require("./helpers");
+const { tempDir, removeDir, startServer, stopServer, request, makeBacklogChat } = require("./helpers");
 
 // SC-34: each batch divider says whether its batch was sent: "Open", or "Sent 14 Dec" once
 // "Copy batch" was used (one click on it, or Undo in the toast, takes it back), and how many items
@@ -37,6 +37,7 @@ async function openNba(page, url) {
   if (url) await page.goto(url);
   await page.waitForSelector("#storageScreen", { state: "hidden" });
   await page.click(`[data-chat-open-id] .chat-row-name:text-is("NBA")`);
+  await makeBacklogChat(page, "NBA");
 }
 
 async function sendText(page, text) {

@@ -2,7 +2,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const path = require("path");
 const { chromium } = require("playwright");
-const { tempDir, removeDir, startServer, stopServer, request } = require("./helpers");
+const { tempDir, removeDir, startServer, stopServer, request, makeBacklogChat } = require("./helpers");
 
 // SC-30: a divider message numbers every message after it (1, 2, 3, ... restarting at the next
 // divider), pictures get their own numbers (img 1, img 2, ...), a reply to an item of the same
@@ -35,6 +35,7 @@ async function openApp(t) {
   await page.goto(server.url);
   await page.waitForSelector("#storageScreen", { state: "hidden" });
   await page.click(`[data-chat-open-id] .chat-row-name:text-is("NBA")`);
+  await makeBacklogChat(page, "NBA");
   return { page, errors, server };
 }
 

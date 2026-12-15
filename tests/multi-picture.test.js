@@ -2,7 +2,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const path = require("path");
 const { chromium } = require("playwright");
-const { tempDir, removeDir, startServer, stopServer, request } = require("./helpers");
+const { tempDir, removeDir, startServer, stopServer, request, makeBacklogChat } = require("./helpers");
 const core = require("../app-core.js");
 const storeCore = require("../store-core.js");
 const storageCore = require("../storage-core.js");
@@ -88,6 +88,7 @@ async function openApp(t) {
   await page.goto(server.url);
   await page.waitForSelector("#storageScreen", { state: "hidden" });
   await page.click(`[data-chat-open-id] .chat-row-name:text-is("NBA")`);
+  await makeBacklogChat(page, "NBA");
   return {
     page, errors,
     state: async () => (await request(server, "GET", "/api/state")).json.state,

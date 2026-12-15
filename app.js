@@ -954,6 +954,27 @@ function activeChat() {
   return state.chats.find(chat => chat.id === state.activeChatId) || state.chats[0];
 }
 
+// SC-42: chat powers (SelfChatAppCore.CHAT_POWERS). The answer is kept until the current task ends,
+// so drawing a whole chat asks the list once, and the next change is seen at once.
+let powerChatMemo = null;
+function powerChatId(key) {
+  if (!powerChatMemo) {
+    powerChatMemo = new Map();
+    queueMicrotask(() => { powerChatMemo = null; });
+  }
+  if (!powerChatMemo.has(key)) powerChatMemo.set(key, SelfChatAppCore.powerChatId(key, state.chats, state.messages));
+  return powerChatMemo.get(key);
+}
+
+// The batch tools (SC-30 to SC-34) belong to the Backlog chat only.
+function isBacklogChat(chatId) {
+  return Boolean(chatId) && powerChatId("backlog") === chatId;
+}
+
+function backlogChatOpen() {
+  return !globalViewOpen && isBacklogChat(activeChat()?.id);
+}
+
 // Narrow windows show one pane at a time (styles.css, max-width: 699px). The conversation is the default pane;
 // this class shows the chat list instead. In a wide window both panes are visible and the class has no effect.
 function showConversationPane() {
@@ -1292,12 +1313,14 @@ function renderConversation() {
   renderMessageTagFilter();
   renderPinnedMessageBanner();
   if (rambleView && rambleView.chatId !== chat.id) closeRambleView({ render: false });
+  elements.dividerButton.hidden = !backlogChatOpen();
   renderMessages();
   renderRambleBar(chat);
   renderSplitConversation();
 }
 
 function renderGlobalConversation({ scroll = true } = {}) {
+  elements.dividerButton.hidden = true;
   renderRambleBar(null);
   const groups = SelfChatAppCore.groupGlobalMessages(state.chats, state.messages, hiddenGlobalChatIds);
   const messageCount = groups.reduce((total, group) => total + group.messages.length, 0);
@@ -1607,6 +1630,13 @@ async function openLinkedMessageFromLocation() {
 function batchDividerHtml(message, readOnly) {
   const id = escapeHtml(message.id);
   const selected = selectedMessageIds.has(message.id);
+  // SC-42: outside the Backlog chat a divider is a plain line (its menu still deletes or moves it).
+  if (!isBacklogChat(message.chatId)) return `<article class="message batch-divider plain-divider${hasSelection() ? " selection-mode" : ""}${selected ? " selected" : ""}${readOnly ? " global-message" : ""}" data-message-id="${id}" aria-selected="${selected}">
+    <span class="batch-divider-line" aria-hidden="true"></span>
+    ${readOnly ? "" : `<button class="message-menu-trigger" type="button" aria-label="Divider options"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg></button>`}
+    <span class="batch-divider-line" aria-hidden="true"></span>
+    <span class="message-meta">${messageMetaHtml(message)}</span>
+  </article>`;
   return `<article class="message batch-divider${hasSelection() ? " selection-mode" : ""}${selected ? " selected" : ""}${readOnly ? " global-message" : ""}" data-message-id="${id}" aria-selected="${selected}">
     <span class="batch-divider-line" aria-hidden="true"></span>
     <span class="batch-summary">Batch</span><span class="batch-status" hidden>${readOnly ? `<span class="batch-state" hidden></span>` : `<button class="batch-state" type="button" data-batch-state hidden></button>`}<span class="batch-new" hidden></span><span class="batch-receipt" hidden></span></span>
@@ -1677,6 +1707,7 @@ function messageArticleHtml(message, query = "", activeMatchId = null, readOnly 
 // "+ Project" and shows on hover); refreshBatchNumbers decides whether it shows.
 const PROJECTS_KEY = "selfchat-projects-v1";
 function projectChipHtml(message, readOnly) {
+  if (!isBacklogChat(message.chatId)) return "";
   const project = SelfChatAppCore.normalizeProjectName(message.project);
   if (readOnly) return project ? `<span class="project-chip set">${escapeHtml(project)}</span>` : "";
   return `<button class="project-chip${project ? " set" : ""}" type="button" data-project-chip aria-haspopup="menu" aria-label="${project ? `Project: ${escapeHtml(project)}. Change project` : "Set project"}" title="${project ? "Change or clear the project" : "Set a project for this item"}"${project ? "" : " hidden"}>${project ? escapeHtml(project) : "+ Project"}</button>`;
@@ -1686,6 +1717,7 @@ function projectChipHtml(message, readOnly) {
 // (an empty chip reads "+ Kind" on hover, like "+ Project"); one tap moves to the next kind.
 const KIND_LABELS = { build: "Build", idea: "Idea", question: "Question" };
 function kindChipHtml(message, readOnly) {
+  if (!isBacklogChat(message.chatId)) return "";
   const kind = SelfChatAppCore.normalizeKind(message.kind);
   const set = kind !== "build";
   if (readOnly) return set ? `<span class="kind-chip set kind-${kind}">${KIND_LABELS[kind]}</span>` : "";
@@ -1718,6 +1750,7 @@ function cycleKind(messageId) {
 
 // SC-33: what the item became, from the receipt pasted on its divider (stored as `became`).
 function receiptTagsHtml(message) {
+  if (!isBacklogChat(message.chatId)) return "";
   const tags = SelfChatAppCore.receiptTags(message.became);
   if (!tags.length) return "";
   return `<span class="receipt-tags" aria-label="Became: ${escapeHtml(SelfChatAppCore.normalizeReceiptOutcome(message.became))}">${tags.map(tag => `<span class="receipt-tag${tag.recorded ? "" : " not-recorded"}" title="${escapeHtml(tag.title)}">${escapeHtml(tag.text)}</span>`).join("")}</span>`;
@@ -2153,7 +2186,7 @@ function refreshDayDividers(upTo = null) {
 // SC-30: item numbers, picture numbers and each divider's summary, worked out from the order.
 function refreshBatchNumbers() {
   if (globalViewOpen) return;
-  const chatMessages = messagesFor();
+  const chatMessages = backlogChatOpen() ? messagesFor() : [];
   const { numbers, batches } = SelfChatAppCore.batchNumbers(chatMessages);
   const setText = (element, text) => {
     if (!element) return;
@@ -2211,7 +2244,7 @@ function refreshBatchNumbers() {
 }
 
 async function sendDivider() {
-  if (globalViewOpen) return;
+  if (!backlogChatOpen()) return;
   const message = { id: uid(), chatId: state.activeChatId, type: "divider", createdAt: new Date().toISOString(), editedAt: null };
   if (CLOUD_MODE) {
     await queueSend(message);
@@ -4640,9 +4673,10 @@ function openMessageContextMenu(messageElement, x, y) {
   ["reply", "copy", "star", "pin", "title", "tags", "duplicate", "edit", "section"].forEach(name => {
     if (divider) elements.contextMenu.querySelector(`[data-action="${name}"]`).hidden = true;
   });
-  elements.contextMenu.querySelector('[data-action="to-divider"]').hidden = globalViewOpen || !SelfChatAppCore.looksLikeDashDivider(selectedMessage);
+  const inBacklog = !globalViewOpen && isBacklogChat(selectedMessage?.chatId);
+  elements.contextMenu.querySelector('[data-action="to-divider"]').hidden = !inBacklog || !SelfChatAppCore.looksLikeDashDivider(selectedMessage);
   const projectAction = elements.contextMenu.querySelector('[data-action="project"]');
-  projectAction.hidden = globalViewOpen || divider || !selectedMessage
+  projectAction.hidden = !inBacklog || divider || !selectedMessage
     || !(selectedMessage.project || SelfChatAppCore.batchNumbers(messagesFor()).numbers.has(selectedMessage.id));
   projectAction.textContent = selectedMessage?.project ? "Change project" : "Set project";
   const pictureMessage = !globalViewOpen && selectedMessage?.type === "image";
@@ -4668,9 +4702,12 @@ function openChatContextMenu(chatId, x, y) {
   elements.chatContextMenu.querySelector('[data-chat-action="up"]').disabled = index <= 0;
   elements.chatContextMenu.querySelector('[data-chat-action="down"]').disabled = index < 0 || index >= ordered.length - 1;
   elements.chatContextMenu.style.left = `${Math.max(6, Math.min(x, window.innerWidth - 170))}px`;
-  const bets = elements.chatContextMenu.querySelector('[data-chat-action="bets"]');
-  bets.textContent = chat.bets ? "Not the Bets chat" : "Make Bets chat";
-  elements.chatContextMenu.style.top = `${Math.max(6, Math.min(y, window.innerHeight - 164))}px`;
+  SelfChatAppCore.CHAT_POWERS.forEach(power => {
+    const item = elements.chatContextMenu.querySelector(`[data-chat-power="${power.key}"]`);
+    if (item) item.textContent = powerChatId(power.key) === chat.id ? power.unmake : power.make;
+  });
+  const menuHeight = elements.chatContextMenu.querySelectorAll("button").length * 34 + 12;
+  elements.chatContextMenu.style.top = `${Math.max(6, Math.min(y, window.innerHeight - menuHeight))}px`;
   elements.chatContextMenu.hidden = false;
   button.focus();
 }
@@ -4961,7 +4998,7 @@ elements.chatContextMenu.addEventListener("click", event => {
   if (action === "pin") toggleChatPinned(chatId);
   if (action === "up") moveChatByOffset(chatId, -1);
   if (action === "down") moveChatByOffset(chatId, 1);
-  if (action === "bets") void toggleBetsChat(chatId);
+  if (SelfChatAppCore.chatPower(action)) void toggleChatPower(action, chatId);
 });
 elements.contextMenu.addEventListener("click", async event => {
   const action = event.target.dataset.action;
@@ -5150,11 +5187,12 @@ async function startApp() {
 // that are not the Bets chat do none of this. The list is kept on the device: the chips draw from
 // it at once, and it is asked for once when the chat opens and on the refresh button, never on a timer.
 function betsChatOf(chats = state.chats) {
-  return chats.find(chat => chat.bets === true) || null;
+  const id = SelfChatAppCore.powerChatId("bets", chats, state.messages);
+  return chats.find(chat => chat.id === id) || null;
 }
 
 function betsChatOpen() {
-  return !globalViewOpen && activeChat()?.bets === true;
+  return !globalViewOpen && powerChatId("bets") === activeChat()?.id;
 }
 
 function rambleLists() {
@@ -5355,32 +5393,39 @@ async function openRambleFromLocation() {
   return openRambleView(view);
 }
 
-async function toggleBetsChat(chatId) {
+// SC-42: one chat at a time has each power; the chat menu turns it on or off.
+async function toggleChatPower(key, chatId) {
+  const power = SelfChatAppCore.chatPower(key);
   const chat = state.chats.find(item => item.id === chatId);
-  if (!chat) return;
+  if (!power || !chat) return;
   closeContextMenu();
   const before = structuredClone(state.chats);
-  const now = new Date().toISOString();
-  const making = !chat.bets;
-  state.chats.forEach(item => {
-    if (item.bets && item.id !== chatId) {
-      delete item.bets;
-      item.updatedAt = now;
-    }
-  });
-  if (making) chat.bets = true;
-  else delete chat.bets;
-  chat.updatedAt = now;
+  const making = powerChatId(key) !== chatId;
+  SelfChatAppCore.setChatPower(key, state.chats, chatId, making, new Date().toISOString(), state.messages);
+  powerChatMemo = null;
   try {
     await saveState();
+    powerChatMemo = null;
     render();
-    showToast(making ? `${chat.name} is the Bets chat` : `${chat.name} is no longer the Bets chat`);
+    showToast(making ? `${chat.name} is the ${power.name}` : `${chat.name} is no longer the ${power.name}`);
   } catch (_) {
     state.chats = before;
+    powerChatMemo = null;
     render();
-    showToast("The Bets chat could not be changed", 5000);
+    showToast(`The ${power.name} could not be changed`, 5000);
   }
 }
+
+// The chat menu has one entry per power, in the order of the list.
+SelfChatAppCore.CHAT_POWERS.forEach(power => {
+  const item = document.createElement("button");
+  item.type = "button";
+  item.setAttribute("role", "menuitem");
+  item.dataset.chatAction = power.key;
+  item.dataset.chatPower = power.key;
+  item.textContent = power.make;
+  elements.chatContextMenu.append(item);
+});
 
 // A tap on a chip keeps the typing box focused (on the phone the keyboard stays up).
 $("#rambleBar").addEventListener("mousedown", event => {

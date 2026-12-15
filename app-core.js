@@ -977,5 +977,70 @@
     return "";
   }
 
-  return { RAMBLE_DAY_START_HOUR, rambleDayOf, normalizeRambleList, normalizeRamble, rambleFieldFor, rambleTagText, parseRambleAddress, rambleBetGames, rambleViewMatcher, rambleViewTitle, findSecrets, needsSecretWarning, draftsWithoutSecrets, SECRET_WARNING, isBatchDivider, looksLikeDashDivider, batchNumbers, batchCopyText, batchImages, DEFAULT_PROJECTS, normalizeProjectName, parseProjectList, lastUsedProject, projectChoices, setMessageProject, ITEM_KINDS, normalizeKind, nextKind, setMessageKind, parseReceipt, normalizeReceiptOutcome, receiptTags, applyReceipt, batchReceiptStatus, receiptStatusText, batchSentStatus, sentDayText, setBatchSent, createTextSendController, sortChatsByPinAndActivity, groupGlobalMessages, reorderChat, moveChatByOffset, setChatPinned, setMessageFlag, messageMatchesFilters, normalizeMessageTags, setChatNote, resolveSplitChatId, duplicateMessage, parseFencedCode, moveMessages, moveMessagesToTrash, undoMessagesToTrash, messagePlainText, copySelectedText, chatSections, normalizeSectionName, addSection, renameSection, removeSection, sectionTimeBefore, buildTimeline, messagesBelowSection, sectionCopyText, resolveReply, createAttachmentBatch, messageImages };
+  // ---- SC-42: chat powers. A power is a set of features one chat at a time has. Each is one entry
+  // here: the chat field that holds it, the menu words and the toast name. A new power is one more
+  // entry; the menu, the toggle and the checks all read this list.
+  // `adopt` (optional) picks a chat for the power while no chat has the field at all (true or
+  // false): it is how the update gave the power to the chat already using it, without writing
+  // anything. Once the owner turns the power on or off anywhere, the field decides alone.
+  const CHAT_POWERS = [
+    { key: "bets", field: "bets", name: "Bets chat", make: "Make Bets chat", unmake: "Not the Bets chat" },
+    { key: "backlog", field: "backlog", name: "Backlog chat", make: "Make Backlog chat", unmake: "Not the Backlog chat", adopt: chatWithMostDividers }
+  ];
+  function chatPower(key) {
+    return CHAT_POWERS.find(power => power.key === key) || null;
+  }
+  // The chat holding the most batch dividers (a tie goes to the one with the latest divider).
+  function chatWithMostDividers(chats, messages) {
+    const known = new Set((chats || []).map(chat => chat.id));
+    const tally = new Map();
+    (messages || []).forEach(message => {
+      if (!isBatchDivider(message) || !known.has(message.chatId)) return;
+      const entry = tally.get(message.chatId) || { count: 0, last: "" };
+      entry.count += 1;
+      if (String(message.createdAt || "") > entry.last) entry.last = String(message.createdAt || "");
+      tally.set(message.chatId, entry);
+    });
+    let best = null;
+    tally.forEach((entry, chatId) => {
+      if (!best || entry.count > best.count || (entry.count === best.count && entry.last > best.last)) best = { chatId, ...entry };
+    });
+    return best?.chatId || null;
+  }
+  // The id of the chat with the power, or null.
+  function powerChatId(key, chats, messages) {
+    const power = chatPower(key);
+    if (!power) return null;
+    const list = chats || [];
+    const marked = list.find(chat => chat[power.field] === true);
+    if (marked) return marked.id;
+    if (!power.adopt || list.some(chat => typeof chat[power.field] === "boolean")) return null;
+    return power.adopt(list, messages);
+  }
+  // Turns the power on for one chat (and off for every other) or off for it. Changes the chat
+  // records in place and returns the chats changed, or null for an unknown power or chat.
+  // Turning off writes `false` for a power that adopts, so the adopted chat is not picked again.
+  function setChatPower(key, chats, chatId, on, now = new Date().toISOString(), messages = []) {
+    const power = chatPower(key);
+    const chat = (chats || []).find(item => item.id === chatId);
+    if (!power || !chat) return null;
+    const changed = [];
+    const off = item => {
+      if (power.adopt) item[power.field] = false;
+      else delete item[power.field];
+      item.updatedAt = now;
+      changed.push(item);
+    };
+    if (on) {
+      chats.forEach(item => { if (item.id !== chatId && item[power.field] === true) off(item); });
+      if (chat[power.field] !== true) {
+        chat[power.field] = true;
+        chat.updatedAt = now;
+        changed.push(chat);
+      }
+    } else if (powerChatId(key, chats, messages) === chatId) off(chat);
+    return changed;
+  }
+
+  return { CHAT_POWERS, chatPower, chatWithMostDividers, powerChatId, setChatPower, RAMBLE_DAY_START_HOUR, rambleDayOf, normalizeRambleList, normalizeRamble, rambleFieldFor, rambleTagText, parseRambleAddress, rambleBetGames, rambleViewMatcher, rambleViewTitle, findSecrets, needsSecretWarning, draftsWithoutSecrets, SECRET_WARNING, isBatchDivider, looksLikeDashDivider, batchNumbers, batchCopyText, batchImages, DEFAULT_PROJECTS, normalizeProjectName, parseProjectList, lastUsedProject, projectChoices, setMessageProject, ITEM_KINDS, normalizeKind, nextKind, setMessageKind, parseReceipt, normalizeReceiptOutcome, receiptTags, applyReceipt, batchReceiptStatus, receiptStatusText, batchSentStatus, sentDayText, setBatchSent, createTextSendController, sortChatsByPinAndActivity, groupGlobalMessages, reorderChat, moveChatByOffset, setChatPinned, setMessageFlag, messageMatchesFilters, normalizeMessageTags, setChatNote, resolveSplitChatId, duplicateMessage, parseFencedCode, moveMessages, moveMessagesToTrash, undoMessagesToTrash, messagePlainText, copySelectedText, chatSections, normalizeSectionName, addSection, renameSection, removeSection, sectionTimeBefore, buildTimeline, messagesBelowSection, sectionCopyText, resolveReply, createAttachmentBatch, messageImages };
 });

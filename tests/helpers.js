@@ -102,4 +102,18 @@ function message(id, chatId = "nba", text = `text ${id}`, createdAt = new Date()
   return { id, chatId, text, createdAt, editedAt: null };
 }
 
-module.exports = { freePort, ROOT, tempDir, removeDir, startServer, stopServer, request, message };
+// SC-42: the batch tools are in the Backlog chat only. Makes the named chat the Backlog chat from
+// its chat menu (the chat list must be visible); does nothing if it already is.
+async function makeBacklogChat(page, name) {
+  await page.locator(`[data-chat-open-id]:has(.chat-row-name:text-is("${name}"))`).click({ button: "right" });
+  const item = page.locator('#chatContextMenu [data-chat-action="backlog"]');
+  if ((await item.textContent()) === "Not the Backlog chat") {
+    await page.keyboard.press("Escape");
+    await page.waitForSelector("#chatContextMenu", { state: "hidden" });
+    return;
+  }
+  await item.click();
+  await page.waitForFunction(chat => document.querySelector(".toast")?.textContent.includes(`${chat} is the Backlog chat`), name);
+}
+
+module.exports = { freePort, ROOT, tempDir, removeDir, startServer, stopServer, request, message, makeBacklogChat };

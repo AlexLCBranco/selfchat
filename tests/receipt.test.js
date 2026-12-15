@@ -2,7 +2,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const path = require("path");
 const { chromium } = require("playwright");
-const { tempDir, removeDir, startServer, stopServer, request } = require("./helpers");
+const { tempDir, removeDir, startServer, stopServer, request, makeBacklogChat } = require("./helpers");
 
 // SC-33: "Paste receipt" on a batch divider reads the RECEIPT block Claude chat sends back; each
 // numbered item then shows what it became (BT-88, I-11, "question") and the divider says
@@ -33,6 +33,7 @@ async function openNba(page, url) {
   if (url) await page.goto(url);
   await page.waitForSelector("#storageScreen", { state: "hidden" });
   await page.click(`[data-chat-open-id] .chat-row-name:text-is("NBA")`);
+  await makeBacklogChat(page, "NBA");
 }
 
 async function sendText(page, text) {

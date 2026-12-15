@@ -27,6 +27,12 @@ Implementation-continuity record. Keep the states **Implemented**, **Tested**, *
 - **Not measured:** CPU of login, reference checks and stage commits on Cloudflare's machines (PBKDF2 at 5,000 iterations ~2 ms on this PC).
 - **Next (SC-22c, owner's go needed):** serve the app from the Worker (gated by the session); teach `store-core.js` the `staged`/`stageCommit` ops; switch the app's client to the cloud API with clock-then-tick and the close-tab warning; PC copy, second backup, migration verified message by message, switch-over with the owner's approval.
 
+## SC-42 chat powers: batch tools in the Backlog chat only (2026-12-15, v3.17.0)
+
+- **Implemented:** `app-core.js` `CHAT_POWERS` (bets, backlog with `adopt: chatWithMostDividers`), `chatPower`, `powerChatId`, `setChatPower`. app.js: `powerChatId(key)` (memo cleared at the end of the task), `isBacklogChat`, `backlogChatOpen`; `toggleChatPower` replaces `toggleBetsChat`; the chat menu entries are made from the list (`data-chat-action`/`data-chat-power` = the key; the static Bets button left `index.html`). Gated: `#dividerButton` (hidden unless the Backlog chat is open), `sendDivider`, `batchDividerHtml` (plain line with menu and meta elsewhere), `projectChipHtml`/`kindChipHtml`/`receiptTagsHtml` (by the message's chat, also in All Messages), `refreshBatchNumbers`, menu "Turn into divider" and "Set project". `betsChatOf`/`betsChatOpen` read the list too.
+- **Tested:** `tests/chat-powers.test.js` (3: the list, adoption, on/off and one-at-a-time; button and every batch tool only in the Backlog chat, a plain chat has none and a wider typing box, moving the power leaves a plain line, off + reload is not re-adopted; an imported log with dividers in two chats: the one with more is the Backlog chat, numbers, chips, receipt, sent row and Copy batch work, the other shows a plain line, no chat record written). All 3 fail on v3.16.0. Existing batch tests make NBA the Backlog chat first (`makeBacklogChat` in `tests/helpers.js`); `cloud/test/phone.test.mjs` the same with `ensureBacklogChat`. Root `npm test` 177/177, `cd cloud; npm test` 78/78.
+- **Owner check:** none needed beyond seeing the button only in the backlog chat.
+
 ## SC-41 stickers on messages with pictures (2026-12-15, v3.16.0)
 
 - **Checked first (as the row asked):** before, picking a sticker while pictures waited in the tray sent the sticker at once as its own message; the pictures stayed in the tray.

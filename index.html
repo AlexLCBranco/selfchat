@@ -47,7 +47,7 @@
       </div>
       <div class="sidebar-foot">
         <span class="local-status"><span class="status-dot" aria-hidden="true"></span>Saved on this PC</span>
-        <span class="app-version" title="SelfChat version">v3.16.0</span>
+        <span class="app-version" title="SelfChat version">v3.17.0</span>
       </div>
     </aside>
 
@@ -166,7 +166,7 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h10a4 4 0 0 1 4 4v7l-7 7H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z"/><path d="M12 21v-5a2 2 0 0 1 2-2h5"/><path d="M8 9h.01M14 9h.01M8 13c1.1 1 2.43 1.5 4 1.5"/></svg>
         </button>
         <textarea id="messageInput" rows="1" enterkeyhint="send" autofocus maxlength="20000" placeholder="Type a message" aria-label="Type a message"></textarea>
-        <button class="composer-tool divider-button" id="dividerButton" type="button" aria-label="Start a batch (divider)" title="Start a batch: a divider that numbers what comes after it">
+        <button class="composer-tool divider-button" id="dividerButton" type="button" hidden aria-label="Start a batch (divider)" title="Start a batch: a divider that numbers what comes after it">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h18"/><path d="M8 7l4-3 4 3"/><path d="M8 17l4 3 4-3"/></svg>
         </button>
         <button class="send-button" id="sendButton" type="submit" aria-label="Send message" disabled>
@@ -575,14 +575,13 @@
     <button type="button" role="menuitem" data-chat-action="pin">Pin chat</button>
     <button type="button" role="menuitem" data-chat-action="up">Move up</button>
     <button type="button" role="menuitem" data-chat-action="down">Move down</button>
-    <button type="button" role="menuitem" data-chat-action="bets">Make Bets chat</button>
   </div>
   <div class="toast" id="toast" role="status"></div>
   <script src="storage-core.js?v=12"></script>
   <script src="store-core.js?v=3"></script>
   <script src="cloud-client.js?v=2"></script>
   <script src="device-store.js?v=1"></script>
-  <script src="app-core.js?v=25"></script>
-  <script src="app.js?v=69"></script>
+  <script src="app-core.js?v=26"></script>
+  <script src="app.js?v=70"></script>
 </body>
 </html>

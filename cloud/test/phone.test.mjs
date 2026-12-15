@@ -91,6 +91,14 @@ async function readyForOffline(page) {
 }
 
 // Playwright's waitForFunction treats a promise as already true, so async conditions poll here.
+// SC-42: the divider button is in the Backlog chat only; makes the open chat the Backlog chat
+// (through the chat menu's own function: the phone shows no chat list beside the chat).
+async function ensureBacklogChat(page) {
+  if (await page.locator("#dividerButton").isVisible()) return;
+  await page.evaluate(() => toggleChatPower("backlog", state.activeChatId));
+  await page.waitForSelector("#dividerButton", { state: "visible" });
+}
+
 async function until(page, condition, arg, timeout = 15000) {
   for (const deadline = Date.now() + timeout; ;) {
     if (await page.evaluate(condition, arg).catch(() => false)) return;
@@ -244,6 +252,7 @@ test("SC-30: a batch divider sent with no connection waits with a clock, numbers
   await page.fill("#messageInput", "online before the batch");
   await page.press("#messageInput", "Enter");
   await page.waitForSelector("#messageList .delivery-status.seen");
+  await ensureBacklogChat(page);
   await readyForOffline(page);
 
   await context.setOffline(true);
@@ -281,6 +290,7 @@ test("SC-31: a project chip set on the phone is stored on the message, kept offl
     await page.press("#password", "Enter");
   }
   await appReady(page);
+  await ensureBacklogChat(page);
   await page.click("#dividerButton");
   await page.waitForFunction(() => [...document.querySelectorAll("#messageList .batch-divider")].at(-1)?.querySelector(".delivery-status.seen"), null, { timeout: 30000 });
   for (const text of ["chip item a", "chip item b"]) {
@@ -341,6 +351,7 @@ test("SC-32: a kind chip tapped on the phone is stored on the message, kept offl
     await page.press("#password", "Enter");
   }
   await appReady(page);
+  await ensureBacklogChat(page);
   await page.click("#dividerButton");
   await page.waitForFunction(() => [...document.querySelectorAll("#messageList .batch-divider")].at(-1)?.querySelector(".delivery-status.seen"), null, { timeout: 30000 });
   for (const text of ["kind item a", "kind item b", "kind item c"]) {
@@ -405,6 +416,7 @@ test("SC-32: a kind chip tapped on the phone is stored on the message, kept offl
 
 test("SC-33: a receipt pasted on the phone tags each item, is stored on the messages, and shows offline after reopening; offline it is refused", async () => {
   const { context, page } = await signedInPhone();
+  await ensureBacklogChat(page);
   await page.click("#dividerButton");
   await page.waitForFunction(() => [...document.querySelectorAll("#messageList .batch-divider")].at(-1)?.querySelector(".delivery-status.seen"), null, { timeout: 30000 });
   for (const text of ["receipt item a", "receipt item b", "receipt item c"]) {
@@ -472,6 +484,7 @@ test("SC-34: Copy batch on the phone marks the batch sent in the cloud log; offl
     await page.press("#password", "Enter");
   }
   await appReady(page);
+  await ensureBacklogChat(page);
   await page.click("#dividerButton");
   await page.waitForFunction(() => [...document.querySelectorAll("#messageList .batch-divider")].at(-1)?.querySelector(".delivery-status.seen"), null, { timeout: 30000 });
   const last = () => page.locator("#messageList .batch-divider").last();
