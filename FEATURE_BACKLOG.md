@@ -47,6 +47,7 @@ IDs are SC-1, SC-2, ... (never reused or renumbered). Status: Candidate → Appr
 
 | ID | Feature | Notes |
 |---|---|---|
+| SC-45 | The ticks never cover a message's game tag | From the owner, 2026-12-16 (Claude chat), with a picture of a short message in the Bets chat: its "GAME Spurs @ Cavs" tag (SC-39) has the double tick drawn on top of "@ Cavs", so the game cannot be read ("these are glitching", "u cant see it"). Reproduce it first on v3.18.1 or later (SC-44 fixed the copy button over the time and ticks, not this) and say in the report which messages show it (one-line text, a tag with no text, a picture, a sticker, a queued message with the clock). Fix: the time and the tick or clock never overlap the game tag or any other chip of a bubble (project, kind), at any bubble width down to the phone's 360px; the bubble grows or the tag gets its own line, and a long game name is cut with "…" before it reaches them. Nothing else in the bubble moves. Tests: a layout test over every message type with a game tag, at desktop and 360px, checking the tag's box and the time/tick box never intersect; it must fail on the code before the fix. **Batch:** A |
 
 ## Candidate
 
