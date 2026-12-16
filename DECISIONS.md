@@ -537,3 +537,7 @@ Reason: the owner wants the batch tools as a feature of the backlog chat, not of
 The copy and menu buttons of a message (and the copy-text button of a picture's text) show on hover in the gutter left of the bubble. The main list keeps that gutter free (58px; 92px beside a batch number).
 
 Reason: inside the bubble they covered the time, tick or text of short bubbles, and making room inside would add an empty strip to every message.
+
+## 2026-12-16 — A bubble's chips and its time share one row (SC-45, v3.18.2)
+The game/bet tag, project, kind and receipt chips sit in one footer row with the time and tick (`.message-foot`); the time is at the row's end and goes to the next line only when a chip fills the row.
+Reason: the time is absolutely placed, and a fixed right margin on each chip could not fit every time width (edited, starred, pinned, clock), so the time covered the tag.

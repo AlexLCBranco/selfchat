@@ -74,7 +74,7 @@ async function measure(page, article) {
       const top = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
       out.buttons[name] = { ...rect(box), visible: getComputedStyle(button).opacity === "1", onTop: button.contains(top) };
     }
-    const meta = message.querySelector(":scope > .message-meta");
+    const meta = message.querySelector(":scope > .message-foot > .message-meta");
     for (const node of meta.childNodes) if (node.nodeType === Node.TEXT_NODE && node.textContent.trim()) out.time.push(...textRects(node));
     out.tick.push(rect(meta.querySelector(".delivery-status").getBoundingClientRect()));
     const walker = document.createTreeWalker(message.querySelector(".message-content"), NodeFilter.SHOW_TEXT);

@@ -4,6 +4,8 @@ Shipped work only, newest first. Planned work is in `FEATURE_BACKLOG.md`, never 
 Entries before 2026-11-24 were backfilled from the old status table in `FEATURE_BACKLOG.md`.
 
 ## 2026-12-16
+- SC-45 — The ticks never cover a message's game tag (v3.18.2)
+  In the Bets chat a message's game or bet tag now sits beside the time and tick (or the clock) instead of under them, on texts, pictures and stickers, on the desktop and the phone; a very long game name is cut with "…" and the time goes on the line below. The same fix keeps the time off the project and kind chips in the Backlog chat.
 - SC-44 — The copy button never covers the time and the ticks (v3.18.1)
   Hovering a message shows its copy and menu buttons just left of the bubble instead of on top of it, so they never sit on the time, the tick or the text, in any message, at any window size and on the phone; a picture's copy-text button sits left of its text the same way. Bubbles stay the size they were.
 

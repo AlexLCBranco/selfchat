@@ -300,7 +300,7 @@ test("SC-31: a project chip set on the phone is stored on the message, kept offl
   await page.waitForFunction(() => document.querySelectorAll("#messageList .delivery-status.pending").length === 0, null, { timeout: 30000 });
   const a = await messageIdOf(page, "chip item a");
   const b = await messageIdOf(page, "chip item b");
-  const chipOf = id => `#messageList [data-message-id="${id}"] > [data-project-chip]`;
+  const chipOf = id => `#messageList [data-message-id="${id}"] > .message-foot > [data-project-chip]`;
   const copy = async () => {
     await page.locator("#messageList .batch-divider").last().locator("[data-batch-copy]").click();
     return page.evaluate(() => window.__copied.at(-1));
@@ -362,7 +362,7 @@ test("SC-32: a kind chip tapped on the phone is stored on the message, kept offl
   const a = await messageIdOf(page, "kind item a");
   const b = await messageIdOf(page, "kind item b");
   const c = await messageIdOf(page, "kind item c");
-  const kindOf = id => `#messageList [data-message-id="${id}"] > [data-kind-chip]`;
+  const kindOf = id => `#messageList [data-message-id="${id}"] > .message-foot > [data-kind-chip]`;
   const copy = async () => {
     await page.locator("#messageList .batch-divider").last().locator("[data-batch-copy]").click();
     return page.evaluate(() => window.__copied.at(-1));
@@ -375,9 +375,9 @@ test("SC-32: a kind chip tapped on the phone is stored on the message, kept offl
   // One tap each: a → Idea; b → Idea → Question (with a project); c Idea → Question → Build.
   await page.tap(kindOf(a));
   await page.waitForSelector(`${kindOf(a)}.set:text-is("Idea")`);
-  await page.tap(`#messageList [data-message-id="${b}"] > [data-project-chip]`);
+  await page.tap(`#messageList [data-message-id="${b}"] > .message-foot > [data-project-chip]`);
   await page.tap('#projectPicker [data-project-choice="Gauntlet"]');
-  await page.waitForSelector(`#messageList [data-message-id="${b}"] > [data-project-chip].set`);
+  await page.waitForSelector(`#messageList [data-message-id="${b}"] > .message-foot > [data-project-chip].set`);
   await page.tap(kindOf(b));
   await page.waitForSelector(`${kindOf(b)}.set:text-is("Idea")`);
   await page.tap(kindOf(b));

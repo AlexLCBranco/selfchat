@@ -47,7 +47,7 @@ async function sendText(page, text) {
 }
 
 const bubble = text => `#messageList .message:has(.message-text:text-is("${text}"))`;
-const chip = text => `${bubble(text)} > [data-project-chip]`;
+const chip = text => `${bubble(text)} > .message-foot > [data-project-chip]`;
 
 async function choices(page) {
   return page.$$eval("#projectPicker:not([hidden]) [data-project-choice]", buttons => buttons.map(button => button.textContent));

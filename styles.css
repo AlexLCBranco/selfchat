@@ -775,6 +775,16 @@ span.batch-state.sent { color: #7dd3fc; }
 .ramble-tag-bet b { color: #ffd54f; }
 button.ramble-tag:hover { background: rgba(0,0,0,.35); }
 .message.ramble-of-game { box-shadow: inset 3px 0 0 #8fe3cf; }
+/* SC-45: a bubble's chips (game or bet tag, project, kind, receipt) and its time share one footer
+   row, so the time and the tick or clock never sit on a chip. The bubble grows to fit them; a chip
+   too wide for the row gets its own line, cut with "…", and the time goes under it. A bubble with
+   no chip showing keeps its time where it always was. */
+.message-foot:has(> :not(.message-meta):not([hidden])) { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 4px 6px; margin-top: 5px; }
+.message-foot:has(> :not(.message-meta):not([hidden])) > :not(.message-meta) { flex: 0 1 auto; min-width: 0; margin: 0; }
+.message-foot:has(> :not(.message-meta):not([hidden])) > :is(.ramble-tag, .receipt-tags) { max-width: 100%; }
+.message-foot:has(> :not(.message-meta):not([hidden])) > .message-meta { position: static; flex: none; margin: 0 0 0 auto; transform: none; }
+.image-message .message-foot:has(> :not(.message-meta):not([hidden])) > .message-meta { padding: 0; background: none; }
+.sticker-message:has(> .message-foot > :not(.message-meta):not([hidden])) { width: fit-content; min-width: 152px; }
 @media (pointer: coarse) {
   .ramble-chip, .ramble-show { min-height: 40px; }
   .ramble-bets .ramble-chip, .ramble-bets .ramble-show { min-height: 36px; }

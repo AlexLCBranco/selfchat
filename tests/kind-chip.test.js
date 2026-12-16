@@ -47,8 +47,8 @@ async function sendText(page, text) {
 }
 
 const bubble = text => `#messageList .message:has(.message-text:text-is("${text}"))`;
-const kindChip = text => `${bubble(text)} > [data-kind-chip]`;
-const projectChip = text => `${bubble(text)} > [data-project-chip]`;
+const kindChip = text => `${bubble(text)} > .message-foot > [data-kind-chip]`;
+const projectChip = text => `${bubble(text)} > .message-foot > [data-project-chip]`;
 
 async function tapKind(page, text, expected) {
   await page.click(kindChip(text));

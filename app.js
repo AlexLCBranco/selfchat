@@ -1699,7 +1699,7 @@ function messageArticleHtml(message, query = "", activeMatchId = null, readOnly 
     </button>`}
     ${replyQuoteHtml(message)}${title}<div class="message-content">${content}</div>${tags}
     ${long ? `<button class="message-collapse-button" type="button" data-toggle-message-collapse>${expanded ? "Show less" : "Read more"}</button>` : ""}
-    ${rambleTagHtml(message, readOnly)}${projectChipHtml(message, readOnly)}${kindChipHtml(message, readOnly)}${receiptTagsHtml(message)}<span class="message-meta">${messageMetaHtml(message)}</span>
+    <div class="message-foot">${rambleTagHtml(message, readOnly)}${projectChipHtml(message, readOnly)}${kindChipHtml(message, readOnly)}${receiptTagsHtml(message)}<span class="message-meta">${messageMetaHtml(message)}</span></div>
   </article>`;
 }
 
@@ -1843,7 +1843,7 @@ function closeProjectPicker({ restoreFocus = false } = {}) {
   const messageId = projectPickerMessageId;
   projectPickerMessageId = null;
   elements.messageList.querySelectorAll('[data-project-chip][aria-expanded="true"]').forEach(chip => chip.removeAttribute("aria-expanded"));
-  if (restoreFocus && messageId) elements.messageList.querySelector(`[data-message-id="${CSS.escape(messageId)}"] > [data-project-chip]`)?.focus();
+  if (restoreFocus && messageId) elements.messageList.querySelector(`[data-message-id="${CSS.escape(messageId)}"] > .message-foot > [data-project-chip]`)?.focus();
 }
 
 async function chooseProject(messageId, project) {
@@ -2197,12 +2197,12 @@ function refreshBatchNumbers() {
     const info = numbers.get(article.dataset.messageId);
     setText(article.querySelector(":scope > .batch-number"), info ? String(info.item) : "");
     article.querySelectorAll(".batch-img").forEach((label, index) => setText(label, info?.imgs?.[index] ? `img ${info.imgs[index]}` : ""));
-    const chip = article.querySelector(":scope > [data-project-chip]");
+    const chip = article.querySelector(":scope > .message-foot > [data-project-chip]");
     if (chip) {
       const show = Boolean(info) || chip.classList.contains("set");
       if (chip.hidden === show) chip.hidden = !show;
     }
-    const kindChip = article.querySelector(":scope > [data-kind-chip]");
+    const kindChip = article.querySelector(":scope > .message-foot > [data-kind-chip]");
     if (kindChip) {
       const show = Boolean(info) || kindChip.classList.contains("set");
       if (kindChip.hidden === show) kindChip.hidden = !show;
@@ -4772,7 +4772,7 @@ elements.messageList.addEventListener("click", async event => {
     const messageId = kindChip.closest("[data-message-id]").dataset.messageId;
     await cycleKind(messageId);
     // Keep the keyboard on the chip after it is drawn again.
-    if (document.activeElement === document.body || !document.activeElement) elements.messageList.querySelector(`[data-message-id="${CSS.escape(messageId)}"] > [data-kind-chip]`)?.focus();
+    if (document.activeElement === document.body || !document.activeElement) elements.messageList.querySelector(`[data-message-id="${CSS.escape(messageId)}"] > .message-foot > [data-kind-chip]`)?.focus();
     return;
   }
   const stateButton = event.target.closest("[data-batch-state]");
@@ -5027,7 +5027,7 @@ elements.contextMenu.addEventListener("click", async event => {
   }
   if (action === "project") {
     closeContextMenu();
-    const chip = elements.messageList.querySelector(`[data-message-id="${CSS.escape(message.id)}"] > [data-project-chip]`);
+    const chip = elements.messageList.querySelector(`[data-message-id="${CSS.escape(message.id)}"] > .message-foot > [data-project-chip]`);
     if (chip) {
       chip.hidden = false;
       openProjectPicker(message.id, chip);
