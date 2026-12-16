@@ -46,6 +46,7 @@ IDs are SC-1, SC-2, ... (never reused or renumbered). Status: Candidate → Appr
 
 | ID | Feature | Notes |
 |---|---|---|
+| SC-44 | The copy button never covers the time and the ticks | Approved 2026-12-15. Owner (screenshot of a one-line message, the copy icon sitting right above "21:00 ✓✓" and touching it): "the copy button is going over the viewed thing fix that". `.message-copy-trigger` (`styles.css`, absolute, top 2px, right 29px) lands on the time and tick of a short one-line bubble. The copy and menu buttons must never cover or touch the time, the tick or the text, in any bubble: one short line, one long line, many lines, a picture with a caption, a reply, a sticker; at every window width and on the phone. Keep the bubble as small as it is today when not hovered (no empty strip added to every message). **Tests:** e2e at 360, 800 and 1600 px wide for a 3-character message, a one-line message and a caption: the boxes of the copy button, the menu button, the time and the tick do not overlap. **Batch:** D |
 
 ## Candidate
 
