@@ -531,3 +531,9 @@ Reason: like SC-31–SC-40, an extra field on a message is accepted by every rea
 A chat power is a set of features one chat at a time has. They are one list, `CHAT_POWERS` in `app-core.js` (Bets, Backlog): the chat field, the menu words and the name. The chat menu, the toggle (`setChatPower`) and the checks (`powerChatId`) read the list, so a third power is one more entry. The batch tools (divider button, numbering, project and kind chips, Copy batch, Save pictures, Paste receipt, the sent / open row) show only in the Backlog chat (`backlog: true` on one chat record). Making another chat the Backlog chat clears it on the first in the same change. A power may adopt a chat: while no chat has a `backlog` field at all (true or false), the chat with the most batch dividers is the Backlog chat; "Not the Backlog chat" writes `backlog: false`, so from then on the field alone decides. Dividers and chips in other chats stay stored; dividers draw as plain lines and the chips are not drawn.
 
 Reason: the owner wants the batch tools as a feature of the backlog chat, not of every chat. Adopting instead of writing `backlog: true` at the update means the update changes no stored data and needs no migration, and the owner's chat keeps everything at once on every device, also offline. An older copy of the app ignores the field and shows the tools everywhere, as before.
+
+## 2026-12-16 — Message buttons sit beside the bubble, not on it (SC-44, v3.18.1)
+
+The copy and menu buttons of a message (and the copy-text button of a picture's text) show on hover in the gutter left of the bubble. The main list keeps that gutter free (58px; 92px beside a batch number).
+
+Reason: inside the bubble they covered the time, tick or text of short bubbles, and making room inside would add an empty strip to every message.

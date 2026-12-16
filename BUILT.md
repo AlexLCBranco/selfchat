@@ -3,6 +3,10 @@
 Shipped work only, newest first. Planned work is in `FEATURE_BACKLOG.md`, never here; unplanned ideas are in `IDEAS.md`.
 Entries before 2026-11-24 were backfilled from the old status table in `FEATURE_BACKLOG.md`.
 
+## 2026-12-16
+- SC-44 — The copy button never covers the time and the ticks (v3.18.1)
+  Hovering a message shows its copy and menu buttons just left of the bubble instead of on top of it, so they never sit on the time, the tick or the text, in any message, at any window size and on the phone; a picture's copy-text button sits left of its text the same way. Bubbles stay the size they were.
+
 ## 2026-12-15
 - SC-43 — Bets chat: every NBA game of the day in the games row (v3.18.0)
   The Bets chat's games row now lists the day's games with a bet first, then every other NBA game of the day in tip-off order as quieter outlined chips, and a message can be tied to any of them.

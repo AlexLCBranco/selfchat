@@ -27,6 +27,12 @@ Implementation-continuity record. Keep the states **Implemented**, **Tested**, *
 - **Not measured:** CPU of login, reference checks and stage commits on Cloudflare's machines (PBKDF2 at 5,000 iterations ~2 ms on this PC).
 - **Next (SC-22c, owner's go needed):** serve the app from the Worker (gated by the session); teach `store-core.js` the `staged`/`stageCommit` ops; switch the app's client to the cloud API with clock-then-tick and the close-tab warning; PC copy, second backup, migration verified message by message, switch-over with the owner's approval.
 
+## SC-44 the copy button never covers the time and the ticks (2026-12-16, v3.18.1)
+
+- **Cause:** `.message-copy-trigger` (absolute, top 2px, right 29px) and `.message-menu-trigger` sat in the bubble's top right; `.message-meta` is absolute at its bottom right; a one-line bubble is ~32px tall, so the 22px buttons covered the time and tick (and the text of a full-width line). `.caption-copy-trigger` (SC-38) covered the time on a one-line caption.
+- **Implemented (styles.css only):** the three buttons sit in the gutter left of the bubble (`right: calc(100% + …)`), shifted past the batch number when one shows, wider gap for the tilted sticker. `#messageList > .message:not(.batch-divider)` max-width adds `calc(100% - 58px)` (92px with a batch number) so the gutter always exists (only narrows full-width bubbles at narrow widths). `.image-message` lost `overflow: hidden` (tail hidden as before unless numbered); the "hide the top buttons while over the picture" rule is gone (they are no longer over it). `overflow-clip-margin` 40px → 96px so content-visibility does not clip them. `styles.css?v=59`, SW cache `selfchat-v86`.
+- **Tested:** `tests/copy-button-place.test.js` (new): at 360, 800, 1600px, a 3-character, one-line, long, many-line, caption, reply and sticker bubble: copy, menu and caption-copy boxes are visible on hover, on top, in the window, at least 1px from the time, tick, text and each other; hover does not change the bubble's box; plus a numbered batch item at 360px. Fails on v3.18.0 (copy button touches the time).
+
 ## SC-43 every NBA game of the day in the Bets chat's games row (2026-12-15, v3.18.0)
 
 - **Unblocked:** bettracker BT-113 shipped (v0.152.0, in its `BUILT.md`); feed shape read from bettracker `src/lib/ramble.ts`: each game has `hasBet`, the answer has `nbaSchedule` ("ok" / "missing"); schedule-only games have sport "NBA", bet games keep the bet's sport, so the app goes by `hasBet` only.
