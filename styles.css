@@ -836,3 +836,17 @@ button.ramble-tag:hover { background: rgba(0,0,0,.35); }
 .ramble-scrollbar.show { opacity: 1; transition: none; }
 .ramble-scrollbar > span { position: absolute; top: 0; bottom: 0; border-radius: 2px; background: rgba(233,237,239,.35); }
 @media (pointer: coarse) { .ramble-arrow { width: 36px; } }
+/* SC-48: a picture's caption keeps room for the time and tick at the end of its last line, as a
+   text message does (an empty inline box as wide as the time), instead of a fixed 17px strip under
+   it that the 21px time pill overflowed onto the text. The time sits at the bubble's bottom right,
+   on the caption's last line when there is room and on a line of its own when there is not; no
+   pill on a caption. With a chip in the footer row (SC-45) the time is in that row and the caption
+   needs no room. A picture without a caption keeps its time on the picture, in its pill. */
+.image-message .image-caption { padding-bottom: 6px; }
+.image-message .image-caption::after { content: ""; display: inline-block; width: 63px; height: 1px; }
+.image-message.message-edited .image-caption::after { width: 96px; }
+.image-message.message-flagged .image-caption::after { width: 108px; }
+.image-message.message-edited.message-flagged .image-caption::after { width: 138px; }
+.image-message:has(.image-caption) .message-meta { right: 11px; bottom: 9px; padding: 0; background: none; }
+.image-message:has(> .message-foot > :not(.message-meta):not([hidden])) .image-caption { padding-bottom: 2px; }
+.image-message:has(> .message-foot > :not(.message-meta):not([hidden])) .image-caption::after { display: none; }

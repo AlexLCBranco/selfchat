@@ -4,6 +4,8 @@ Shipped work only, newest first. Planned work is in `FEATURE_BACKLOG.md`, never 
 Entries before 2026-11-24 were backfilled from the old status table in `FEATURE_BACKLOG.md`.
 
 ## 2026-12-17
+- SC-48 — Fix: the time and tick on a message with a picture and text (v3.20.1)
+  On a picture with text under it, the time and tick (or the clock) now sit at the bottom right on the text's last line when there is room, and on a line of their own only when the last line is full, without the dark box; before, they always dropped below the text with an empty strip under a short caption, and on a caption whose last line was long or full they covered the end of the text. A picture without text keeps its time on the picture.
 - SC-47 — Bets chat: the games row scrolls sideways so no game stays hidden (v3.20.0)
   When the Bets chat's games row (or the bets row under it) has more chips than fit, small ‹ › arrows show at the side where chips are hidden; the mouse wheel over the row moves it sideways, it can be dragged with the mouse, and on the phone it swipes, with a thin bar while it moves. The game you turn on, and the one that is on when the chat opens, is brought fully into view. The reload button stays at the left and the row is no taller than before.
 - SC-46 — Bets chat: change a message's game or bet after it is sent (v3.19.0)
