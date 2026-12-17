@@ -147,6 +147,7 @@ let rambleOpenedChatId = null;
 let rambleLoading = false;
 let rambleStatus = "";
 let rambleListsCache = null;
+let retag = null; // SC-46: the open change picker: { ids, firstId, date, draft: { game, bet }, list, loading, status }
 let olderCheckQueued = false;
 let focusedMessageId = null;
 let recoveryPreviewSnapshot = null;
@@ -262,6 +263,7 @@ function setServerReachable(reachable) {
   if (serverReachable === reachable) return;
   serverReachable = reachable;
   renderDataStatus();
+  if (retag) drawRetagPicker();
   if (!reachable && !deviceCopy) showToast(CLOUD_MODE ? "No connection — new messages wait on this device and send when it returns; other changes need a connection" : "SelfChat server is not reachable — changes are not being saved", 6000);
   if (reachable && CLOUD_MODE) void runOutbox();
 }
@@ -4684,6 +4686,13 @@ function openMessageContextMenu(messageElement, x, y) {
   stickerAction.hidden = !pictureMessage;
   stickerAction.textContent = selectedMessage?.stickerId ? "Change sticker" : "Add sticker";
   elements.contextMenu.querySelector('[data-action="remove-sticker"]').hidden = !pictureMessage || !selectedMessage?.stickerId;
+  // SC-46: in the Bets chat, change (or add) the game or bet of this message, or of the selected ones.
+  const retagAction = elements.contextMenu.querySelector('[data-action="retag"]');
+  const retagIds = !globalViewOpen && selectedMessage ? retagTargetIds(selectedMessage.id) : [];
+  retagAction.hidden = divider || !retagIds.length;
+  retagAction.textContent = retagIds.length > 1 ? `Change game / bet of ${retagIds.length} messages` : selectedMessage?.ramble ? "Change game / bet" : "Add game / bet";
+  retagAction.disabled = !connectedNow();
+  retagAction.title = connectedNow() ? "" : "Needs a connection";
   elements.contextMenu.hidden = false;
   elements.contextMenu.style.top = `${Math.max(6, Math.min(y, window.innerHeight - Math.max(465, elements.contextMenu.offsetHeight + 6)))}px`;
   elements.contextMenu.querySelector("button:not([hidden])")?.focus();
@@ -4750,9 +4759,12 @@ elements.messageList.addEventListener("click", async event => {
   }
   const rambleTag = event.target.closest("[data-ramble-tag]");
   if (rambleTag) {
-    const message = state.messages.find(item => item.id === rambleTag.closest("[data-message-id]")?.dataset.messageId);
-    const tie = SelfChatAppCore.normalizeRamble(message?.ramble);
-    if (tie) openRambleView(tie.bet ? { kind: "bet", bet: tie.bet } : { kind: "game", date: tie.date, game: tie.game });
+    // SC-46: the tag opens the change picker (its "Show" button opens the view, as the tag did).
+    event.preventDefault();
+    event.stopPropagation();
+    const messageId = rambleTag.closest("[data-message-id]")?.dataset.messageId;
+    if (retag?.firstId === messageId) closeRetagPicker();
+    else openRetagPicker(messageId, rambleTag);
     return;
   }
   const projectChip = event.target.closest("[data-project-chip]");
@@ -5034,6 +5046,12 @@ elements.contextMenu.addEventListener("click", async event => {
     }
     return;
   }
+  if (action === "retag") {
+    if (event.target.disabled) return;
+    const article = elements.messageList.querySelector(`[data-message-id="${CSS.escape(message.id)}"]`);
+    openRetagPicker(message.id, article?.querySelector("[data-ramble-tag]") || article?.querySelector(".message-foot") || article);
+    return;
+  }
   if (action === "sticker") {
     closeContextMenu();
     openStickerPanelFor(message.id);
@@ -5118,6 +5136,11 @@ document.addEventListener("keydown", event => {
   if (!elements.contextMenu.hidden || !elements.chatContextMenu.hidden) {
     event.preventDefault();
     closeContextMenu();
+    return;
+  }
+  if (retag) {
+    event.preventDefault();
+    closeRetagPicker();
     return;
   }
   if (!elements.messageSearchPanel.hidden) {
@@ -5259,7 +5282,7 @@ function rambleTagHtml(message, readOnly) {
   const kind = tie.bet ? "Bet" : "Game";
   const inner = `<b>${kind}</b><span>${escapeHtml(tie.bet ? tie.betText : tie.gameName)}</span>`;
   if (readOnly) return `<span class="ramble-tag${tie.bet ? " ramble-tag-bet" : ""}">${inner}</span>`;
-  return `<button class="ramble-tag${tie.bet ? " ramble-tag-bet" : ""}" type="button" data-ramble-tag title="Show only this ${kind.toLowerCase()}'s messages">${inner}</button>`;
+  return `<button class="ramble-tag${tie.bet ? " ramble-tag-bet" : ""}" type="button" data-ramble-tag title="Change this message's game or bet, or show this ${kind.toLowerCase()}'s messages">${inner}</button>`;
 }
 
 // Today's games as the chips show them; a game that is on but no longer listed still shows, so it
@@ -5453,6 +5476,224 @@ $("#rambleBar").addEventListener("click", event => {
     setRamblePick({ ...pick, bet: !bet || pick.bet?.id === bet.id ? null : { id: bet.id, text: bet.text } });
     drawRambleChips();
   }
+});
+
+// ---- SC-46: change a sent message's game or bet ---------------------------------------------------
+// A click on a message's tag, or "Change game / bet" / "Add game / bet" in its menu, opens the games
+// and bets of that message's day. Picking a game (and maybe one of its bets) and Save, or None,
+// rewrites only the message's `ramble` field: an edit (needs a connection, no clock, no "edited"
+// mark). Several selected messages change together. "Show" opens the tag's view, as the tag did.
+
+// The cloud answered last time and the browser has a network (a live socket can stay "open" for a
+// while after the phone loses its connection).
+function connectedNow() {
+  return serverReachable && navigator.onLine !== false;
+}
+
+function isBetsChat(chatId) {
+  return Boolean(chatId) && powerChatId("bets") === chatId;
+}
+
+function retagTargetIds(messageId) {
+  const selected = selectedActionMessageIds();
+  const ids = selected.includes(messageId) ? selected : [messageId];
+  return ids.filter(id => {
+    const message = state.messages.find(item => item.id === id);
+    return message && message.type !== "divider" && isBetsChat(message.chatId);
+  });
+}
+
+function retagMessages() {
+  return (retag?.ids || []).map(id => state.messages.find(item => item.id === id)).filter(Boolean);
+}
+
+// What stops the change now, in words; "" when it can be saved.
+function retagBlocker() {
+  if (!connectedNow()) return "Changing the game or bet needs a connection";
+  if (retagMessages().some(message => pendingSends.has(message.id))) return "Still waiting to be stored (clock): change it once it has its tick";
+  return "";
+}
+
+// The day's games as the chips show them, plus the games and bets the messages are tied to now,
+// so a tie that is no longer listed still shows (and can be kept or changed).
+function retagGames() {
+  const list = retag.list || rambleListFor(retag.date);
+  const games = list ? list.games.map(game => ({ ...game, bets: [...game.bets] })) : [];
+  const add = (key, name, bet) => {
+    let game = games.find(item => item.key === key);
+    if (!game) games.push(game = { key, name, sport: "", hasBet: true, bets: [] });
+    if (bet && !game.bets.some(item => item.id === bet.id)) game.bets.push({ id: bet.id, text: bet.text, odds: "", settled: false });
+  };
+  retagMessages().forEach(message => {
+    const tie = SelfChatAppCore.normalizeRamble(message.ramble);
+    if (tie?.date === retag.date) add(tie.game, tie.gameName, tie.bet ? { id: tie.bet, text: tie.betText } : null);
+  });
+  if (retag.draft.game) add(retag.draft.game.key, retag.draft.game.name, retag.draft.bet);
+  return { list, games };
+}
+
+function drawRetagPicker() {
+  const picker = $("#retagPicker");
+  if (!retag) return;
+  const messages = retagMessages();
+  const first = messages.find(message => message.id === retag.firstId) || messages[0];
+  if (!first) return closeRetagPicker();
+  const { list, games } = retagGames();
+  const { draft } = retag;
+  const blocker = retagBlocker();
+  const tie = SelfChatAppCore.normalizeRamble(first.ramble);
+  const count = messages.length;
+  const title = count > 1 ? `Game or bet of ${count} messages` : tie ? "Change game / bet" : "Add game / bet";
+  const day = new Date(`${retag.date}T12:00:00`);
+  const status = retag.loading ? "Loading the day's games…" : retag.status || (!games.length ? (list ? "No games that day" : "No list for that day") : "");
+  const chip = ({ on, attrs, label, noBet = false }) => `<button class="retag-chip${on ? " on" : ""}${noBet ? " no-bet" : ""}" type="button" ${attrs} aria-pressed="${on}">${label}</button>`;
+  const active = draft.game && games.find(game => game.key === draft.game.key);
+  picker.innerHTML = `<div class="retag-head"><strong>${escapeHtml(title)}</strong><span>${escapeHtml(dayFormat.format(day))}</span></div>`
+    + `<div class="retag-row retag-games" role="group" aria-label="Games">${games.map(game => chip({ on: draft.game?.key === game.key, noBet: game.hasBet === false, attrs: `data-retag-game="${escapeHtml(game.key)}" title="${escapeHtml(game.name)}"`, label: escapeHtml(game.name) })).join("")}</div>`
+    + (active?.bets.length ? `<div class="retag-row retag-bets" role="group" aria-label="Bets of this game">${active.bets.map(bet => chip({ on: draft.bet?.id === bet.id, attrs: `data-retag-bet="${escapeHtml(bet.id)}" title="${escapeHtml(bet.text)}"`, label: `${escapeHtml(bet.text)}${bet.odds ? `<small>${escapeHtml(bet.odds)}</small>` : ""}` })).join("")}</div>` : "")
+    + (status ? `<p class="retag-status">${escapeHtml(status)}</p>` : "")
+    + (blocker ? `<p class="retag-status retag-blocked">${escapeHtml(blocker)}</p>` : "")
+    + `<div class="retag-actions">`
+    + (count === 1 && tie ? `<button type="button" data-retag-show>Show this ${tie.bet ? "bet" : "game"}'s messages</button>` : "")
+    + `<span></span>`
+    + (messages.some(message => message.ramble) ? `<button type="button" data-retag-none${blocker ? " disabled" : ""}>None</button>` : "")
+    + `<button type="button" data-retag-cancel>Cancel</button>`
+    + `<button class="primary" type="button" data-retag-save${blocker || !draft.game ? " disabled" : ""}>Save</button></div>`;
+}
+
+function placeRetagPicker(anchor) {
+  const picker = $("#retagPicker");
+  const sheet = window.innerWidth < 700;
+  picker.classList.toggle("sheet", sheet);
+  if (sheet) {
+    picker.style.left = picker.style.top = "";
+    return;
+  }
+  const rect = (anchor || elements.messageStage).getBoundingClientRect();
+  const width = Math.min(picker.offsetWidth, window.innerWidth - 12);
+  picker.style.left = `${Math.max(6, Math.min(rect.left, window.innerWidth - width - 6))}px`;
+  const below = rect.bottom + 6;
+  picker.style.top = `${below + picker.offsetHeight > window.innerHeight - 6 ? Math.max(6, rect.top - picker.offsetHeight - 6) : below}px`;
+}
+
+function openRetagPicker(messageId, anchor) {
+  const ids = retagTargetIds(messageId);
+  const message = state.messages.find(item => item.id === messageId);
+  if (!ids.length || !message) return;
+  closeContextMenu();
+  closeProjectPicker();
+  const tie = SelfChatAppCore.normalizeRamble(message.ramble);
+  const date = tie?.date || SelfChatAppCore.rambleDayOf(new Date(message.createdAt));
+  retag = {
+    ids, firstId: messageId, date, list: null, loading: false, status: "",
+    draft: { game: tie ? { key: tie.game, name: tie.gameName } : null, bet: tie?.bet ? { id: tie.bet, text: tie.betText } : null }
+  };
+  const picker = $("#retagPicker");
+  drawRetagPicker();
+  picker.hidden = false;
+  placeRetagPicker(anchor);
+  (picker.querySelector(".retag-chip.on") || picker.querySelector(".retag-chip") || picker.querySelector("[data-retag-cancel]"))?.focus();
+  if (!rambleListFor(date)) void fetchRetagList(date);
+}
+
+function closeRetagPicker() {
+  if (!retag) return;
+  retag = null;
+  $("#retagPicker").hidden = true;
+  $("#retagPicker").innerHTML = "";
+}
+
+// The list of the message's day, when this device does not have it (an older day).
+async function fetchRetagList(date) {
+  const mine = retag;
+  mine.loading = true;
+  drawRetagPicker();
+  try {
+    const response = await fetch(`/api/ramble?date=${date}`, { credentials: "same-origin", cache: "no-store" });
+    const body = await response.json().catch(() => null);
+    const list = response.ok ? SelfChatAppCore.normalizeRambleList(body) : null;
+    if (list?.date === date) {
+      mine.list = list;
+      keepRambleList(list);
+    } else mine.status = response.ok ? "The list could not be read" : rambleErrorText(response.status, body?.error?.code);
+  } catch (_) {
+    mine.status = "Offline · no list for that day";
+  } finally {
+    mine.loading = false;
+    if (retag === mine) drawRetagPicker();
+  }
+}
+
+async function saveRetag(ramble) {
+  const blocker = retagBlocker();
+  if (blocker) return void showToast(blocker, 5000);
+  const messages = retagMessages();
+  closeRetagPicker();
+  const now = new Date().toISOString();
+  const before = new Map();
+  messages.forEach(message => {
+    const copy = structuredClone(message);
+    if (SelfChatAppCore.setMessageRamble(message, ramble)) {
+      message.updatedAt = now;
+      before.set(message.id, copy);
+    }
+  });
+  if (!before.size) return;
+  const words = ramble ? `About ${SelfChatAppCore.rambleTagText(ramble)}` : "No game or bet";
+  try {
+    await saveState();
+    renderMessages({ scroll: "preserve" });
+    if (rambleView) renderRambleViewStatus();
+    showToast(before.size > 1 ? `${before.size} messages · ${words}` : words);
+  } catch (error) {
+    before.forEach((copy, id) => {
+      const message = state.messages.find(item => item.id === id);
+      if (!message) return;
+      Object.keys(message).forEach(key => delete message[key]);
+      Object.assign(message, copy);
+    });
+    renderMessages({ scroll: "preserve" });
+    showToast(error?.code === "QUEUED" ? error.message : "The game or bet could not be changed (it needs a connection)", 5000);
+  }
+}
+
+$("#retagPicker").addEventListener("click", event => {
+  if (!retag) return;
+  const button = event.target.closest("button");
+  if (!button || button.disabled) return;
+  if (button.hasAttribute("data-retag-cancel")) return closeRetagPicker();
+  if (button.hasAttribute("data-retag-save")) return void saveRetag(SelfChatAppCore.rambleFieldFor(retag.date, retag.draft.game, retag.draft.bet));
+  if (button.hasAttribute("data-retag-none")) return void saveRetag(null);
+  if (button.hasAttribute("data-retag-show")) {
+    const tie = SelfChatAppCore.normalizeRamble(retagMessages()[0]?.ramble);
+    closeRetagPicker();
+    if (tie) void openRambleView(tie.bet ? { kind: "bet", bet: tie.bet } : { kind: "game", date: tie.date, game: tie.game });
+    return;
+  }
+  const { games } = retagGames();
+  if (button.dataset.retagGame !== undefined) {
+    const game = games.find(item => item.key === button.dataset.retagGame);
+    retag.draft = !game || retag.draft.game?.key === game.key ? { game: null, bet: null } : { game: { key: game.key, name: game.name }, bet: null };
+  } else if (button.dataset.retagBet !== undefined && retag.draft.game) {
+    const bet = games.find(item => item.key === retag.draft.game.key)?.bets.find(item => item.id === button.dataset.retagBet);
+    retag.draft = { ...retag.draft, bet: !bet || retag.draft.bet?.id === bet.id ? null : { id: bet.id, text: bet.text } };
+  } else return;
+  const focus = button.dataset.retagGame !== undefined ? `[data-retag-game="${CSS.escape(button.dataset.retagGame)}"]` : `[data-retag-bet="${CSS.escape(button.dataset.retagBet)}"]`;
+  drawRetagPicker();
+  $("#retagPicker").querySelector(focus)?.focus();
+});
+$("#retagPicker").addEventListener("keydown", event => {
+  if (event.key === "Escape") {
+    event.preventDefault();
+    event.stopPropagation();
+    closeRetagPicker();
+  }
+});
+window.addEventListener("online", () => { if (retag) drawRetagPicker(); });
+window.addEventListener("offline", () => { if (retag) drawRetagPicker(); });
+document.addEventListener("click", event => {
+  // The path, not the target: a chip clicked in the picker is drawn again (detached) by then.
+  if (retag && !event.composedPath().some(node => node instanceof Element && node.matches("#retagPicker, [data-ramble-tag], #messageContextMenu"))) closeRetagPicker();
 });
 
 // ---- SC-26: Share to SelfChat from another phone app --------------------------------------------

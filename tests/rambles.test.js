@@ -115,6 +115,7 @@ test("SC-39: tie 3 messages to a game and 2 to one of its bets; the bet view sho
   const checkViews = async (p, how) => {
     // The bet's view: its 2 messages and the game's 3, marked as the game's, in time order.
     await p.locator("#messageList .ramble-tag", { hasText: BET.text }).first().click();
+    await p.click("#retagPicker [data-retag-show]"); // SC-46: the tag opens the change picker; Show opens the view
     await p.waitForSelector("#rambleViewStatus:not([hidden])");
     let view = await shown(p);
     assert.deepEqual(view.map(item => item.text), ["game one", "game two", "game three", "bet one", "bet two"], how);
@@ -122,6 +123,7 @@ test("SC-39: tie 3 messages to a game and 2 to one of its bets; the bet view sho
     assert.match(await p.textContent("#rambleViewStatus"), /Bet\s*Jokic 10\+ assists\s*5 messages · 3 of the game/);
     // The game's view: all 5.
     await p.locator("#messageList .ramble-tag", { hasText: GAME.name }).first().click();
+    await p.click("#retagPicker [data-retag-show]"); // SC-46: the tag opens the change picker; Show opens the view
     await p.waitForFunction(() => document.querySelector("#rambleViewKind").textContent === "Game");
     view = await shown(p);
     assert.deepEqual(view.map(item => item.text), ["game one", "game two", "game three", "bet one", "bet two"], how);

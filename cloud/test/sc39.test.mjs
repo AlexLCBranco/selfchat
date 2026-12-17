@@ -164,3 +164,38 @@ test("SC-39: the chips come through SelfChat's server with its key; a message ti
   await fresh.context.close();
   assert.deepEqual(errors, []);
 });
+
+test("SC-46: on the cloud, a sent message's game is changed to a bet through the tag: one stored change of its `ramble` field, no edited mark; offline the menu entry is disabled", async () => {
+  const { page, context } = await device();
+  await page.click('[data-chat-open-id="bets"]');
+  await page.waitForSelector(`[data-ramble-game="${GAME.key}"]`);
+  const pressed = await page.getAttribute(`[data-ramble-game="${GAME.key}"]`, "aria-pressed");
+  if (pressed !== "true") await page.click(`[data-ramble-game="${GAME.key}"]`);
+  if (await page.getAttribute(`[data-ramble-bet="b-1"]`, "aria-pressed") === "true") await page.click(`[data-ramble-bet="b-1"]`);
+  await page.fill("#messageInput", "retag on the cloud");
+  await page.press("#messageInput", "Enter");
+  await page.waitForFunction(() => document.querySelectorAll("#messageList .delivery-status.pending").length === 0 && [...document.querySelectorAll("#messageList .message-text")].some(item => item.textContent === "retag on the cloud"), null, { timeout: 30000 });
+  const bubble = page.locator('#messageList [data-message-id]:has(.message-text:text-is("retag on the cloud"))');
+  await bubble.locator(".ramble-tag").click();
+  await page.click('#retagPicker [data-retag-bet="b-1"]');
+  await page.click("#retagPicker [data-retag-save]");
+  await bubble.locator(".ramble-tag-bet").waitFor();
+  for (const deadline = Date.now() + 15000; (await tiedPuts("retag on the cloud")).length < 2;) {
+    if (Date.now() > deadline) throw new Error("the change was not stored");
+    await new Promise(resolve => setTimeout(resolve, 200));
+  }
+  const puts = await tiedPuts("retag on the cloud");
+  assert.equal(puts.length, 2, "the send and the one change");
+  assert.deepEqual(puts[1].value.ramble, { date: core.rambleDayOf(), game: GAME.key, gameName: GAME.name, bet: "b-1", betText: "Jokic 10+ assists" });
+  assert.equal(puts[1].value.editedAt ?? null, null, "no edited mark");
+  assert.equal(puts[1].value.text, "retag on the cloud");
+
+  await context.setOffline(true);
+  await until(page, () => navigator.onLine === false);
+  await bubble.click({ button: "right" });
+  assert.equal(await page.isDisabled('#messageContextMenu [data-action="retag"]'), true);
+  await page.keyboard.press("Escape");
+  await context.setOffline(false);
+  await context.close();
+  assert.deepEqual(errors, []);
+});

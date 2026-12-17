@@ -13,7 +13,7 @@
   <link rel="icon" href="icon.svg?v=3" type="image/svg+xml">
   <link rel="apple-touch-icon" href="apple-touch-icon.png?v=1">
   <link rel="manifest" href="manifest.webmanifest" crossorigin="use-credentials">
-  <link rel="stylesheet" href="styles.css?v=60">
+  <link rel="stylesheet" href="styles.css?v=61">
 </head>
 <body>
   <div class="app" id="app" inert>
@@ -47,7 +47,7 @@
       </div>
       <div class="sidebar-foot">
         <span class="local-status"><span class="status-dot" aria-hidden="true"></span>Saved on this PC</span>
-        <span class="app-version" title="SelfChat version">v3.18.2</span>
+        <span class="app-version" title="SelfChat version">v3.19.0</span>
       </div>
     </aside>
 
@@ -372,6 +372,7 @@
   </dialog>
 
   <div class="project-picker" id="projectPicker" role="menu" aria-label="Project" hidden></div>
+  <div class="retag-picker" id="retagPicker" role="dialog" aria-label="Game or bet of this message" hidden></div>
 
   <dialog id="shortcutsDialog">
     <div class="dialog-card compact">
@@ -566,6 +567,7 @@
     <button type="button" data-action="remove-sticker" hidden>Remove sticker</button>
     <button type="button" data-action="to-divider" hidden>Turn into divider</button>
     <button type="button" data-action="project" hidden>Set project</button>
+    <button type="button" data-action="retag" hidden>Change game / bet</button>
     <button type="button" data-action="section">Add section above</button>
     <button type="button" data-action="select">Select</button>
     <button type="button" data-action="move">Move</button>
@@ -581,7 +583,7 @@
   <script src="store-core.js?v=3"></script>
   <script src="cloud-client.js?v=2"></script>
   <script src="device-store.js?v=1"></script>
-  <script src="app-core.js?v=26"></script>
-  <script src="app.js?v=71"></script>
+  <script src="app-core.js?v=27"></script>
+  <script src="app.js?v=72"></script>
 </body>
 </html>

@@ -982,6 +982,23 @@
     return "";
   }
 
+  // SC-46: changes a sent message's tie: a game, a bet of a game, or none (null). Returns whether
+  // anything changed. Only the `ramble` field is touched (no "edited" mark: the words are the same).
+  function setMessageRamble(message, ramble) {
+    if (!message || typeof message !== "object") return false;
+    const next = ramble ? normalizeRamble(ramble) : null;
+    if (ramble && !next) return false;
+    const had = Object.prototype.hasOwnProperty.call(message, "ramble");
+    if (!next) {
+      if (!had) return false;
+      delete message.ramble;
+      return true;
+    }
+    if (had && JSON.stringify(message.ramble) === JSON.stringify(next)) return false;
+    message.ramble = next;
+    return true;
+  }
+
   // ---- SC-42: chat powers. A power is a set of features one chat at a time has. Each is one entry
   // here: the chat field that holds it, the menu words and the toast name. A new power is one more
   // entry; the menu, the toggle and the checks all read this list.
@@ -1047,5 +1064,5 @@
     return changed;
   }
 
-  return { CHAT_POWERS, chatPower, chatWithMostDividers, powerChatId, setChatPower, RAMBLE_DAY_START_HOUR, rambleDayOf, normalizeRambleList, normalizeRamble, rambleFieldFor, rambleTagText, parseRambleAddress, rambleBetGames, rambleViewMatcher, rambleViewTitle, findSecrets, needsSecretWarning, draftsWithoutSecrets, SECRET_WARNING, isBatchDivider, looksLikeDashDivider, batchNumbers, batchCopyText, batchImages, DEFAULT_PROJECTS, normalizeProjectName, parseProjectList, lastUsedProject, projectChoices, setMessageProject, ITEM_KINDS, normalizeKind, nextKind, setMessageKind, parseReceipt, normalizeReceiptOutcome, receiptTags, applyReceipt, batchReceiptStatus, receiptStatusText, batchSentStatus, sentDayText, setBatchSent, createTextSendController, sortChatsByPinAndActivity, groupGlobalMessages, reorderChat, moveChatByOffset, setChatPinned, setMessageFlag, messageMatchesFilters, normalizeMessageTags, setChatNote, resolveSplitChatId, duplicateMessage, parseFencedCode, moveMessages, moveMessagesToTrash, undoMessagesToTrash, messagePlainText, copySelectedText, chatSections, normalizeSectionName, addSection, renameSection, removeSection, sectionTimeBefore, buildTimeline, messagesBelowSection, sectionCopyText, resolveReply, createAttachmentBatch, messageImages };
+  return { CHAT_POWERS, chatPower, chatWithMostDividers, powerChatId, setChatPower, RAMBLE_DAY_START_HOUR, rambleDayOf, normalizeRambleList, normalizeRamble, rambleFieldFor, rambleTagText, parseRambleAddress, rambleBetGames, rambleViewMatcher, rambleViewTitle, setMessageRamble, findSecrets, needsSecretWarning, draftsWithoutSecrets, SECRET_WARNING, isBatchDivider, looksLikeDashDivider, batchNumbers, batchCopyText, batchImages, DEFAULT_PROJECTS, normalizeProjectName, parseProjectList, lastUsedProject, projectChoices, setMessageProject, ITEM_KINDS, normalizeKind, nextKind, setMessageKind, parseReceipt, normalizeReceiptOutcome, receiptTags, applyReceipt, batchReceiptStatus, receiptStatusText, batchSentStatus, sentDayText, setBatchSent, createTextSendController, sortChatsByPinAndActivity, groupGlobalMessages, reorderChat, moveChatByOffset, setChatPinned, setMessageFlag, messageMatchesFilters, normalizeMessageTags, setChatNote, resolveSplitChatId, duplicateMessage, parseFencedCode, moveMessages, moveMessagesToTrash, undoMessagesToTrash, messagePlainText, copySelectedText, chatSections, normalizeSectionName, addSection, renameSection, removeSection, sectionTimeBefore, buildTimeline, messagesBelowSection, sectionCopyText, resolveReply, createAttachmentBatch, messageImages };
 });

@@ -3,6 +3,10 @@
 Shipped work only, newest first. Planned work is in `FEATURE_BACKLOG.md`, never here; unplanned ideas are in `IDEAS.md`.
 Entries before 2026-11-24 were backfilled from the old status table in `FEATURE_BACKLOG.md`.
 
+## 2026-12-17
+- SC-46 — Bets chat: change a message's game or bet after it is sent (v3.19.0)
+  In the Bets chat, a click on a message's game or bet tag (or "Change game / bet" in its menu, "Add game / bet" when it has none, also on the phone) opens that day's games and bets: pick a game, or a game and one of its bets, and Save, or None to remove the tag; the message moves to the new game's or bet's view at once, with no "edited" mark. Several selected messages change together; texts, pictures and stickers alike. The tag's old job, showing only that game's or bet's messages, is the picker's "Show" button. It needs a connection, like every edit.
+
 ## 2026-12-16
 - SC-45 — The ticks never cover a message's game tag (v3.18.2)
   In the Bets chat a message's game or bet tag now sits beside the time and tick (or the clock) instead of under them, on texts, pictures and stickers, on the desktop and the phone; a very long game name is cut with "…" and the time goes on the line below. The same fix keeps the time off the project and kind chips in the Backlog chat.

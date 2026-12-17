@@ -541,3 +541,7 @@ Reason: inside the bubble they covered the time, tick or text of short bubbles, 
 ## 2026-12-16 — A bubble's chips and its time share one row (SC-45, v3.18.2)
 The game/bet tag, project, kind and receipt chips sit in one footer row with the time and tick (`.message-foot`); the time is at the row's end and goes to the next line only when a chip fills the row.
 Reason: the time is absolutely placed, and a fixed right margin on each chip could not fit every time width (edited, starred, pinned, clock), so the time covered the tag.
+
+## 2026-12-17 — A message's game or bet tag opens the change picker (SC-46, v3.19.0)
+In the Bets chat a click on a message's tag opens the picker that changes its game or bet; the picker's "Show this game's/bet's messages" button opens the view the tag used to open. Changing the tie is an edit of the `ramble` field only: it needs a connection, has no clock and sets no "edited" mark.
+Reason: the owner asked for the tag click to change the tie (SC-46); keeping the view one tap further inside the picker keeps both.

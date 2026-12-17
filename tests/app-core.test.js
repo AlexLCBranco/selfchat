@@ -727,3 +727,39 @@ test("SC-39: the tie stores the ids and the words shown; a bet's view shows its 
   assert.equal(core.rambleViewTitle({ kind: "bet", bet: "b1" }, messages, []), "Jokic 10+ assists", "the words come from the message when the bet is gone");
   assert.equal(core.rambleViewTitle({ kind: "game", date: "2026-12-14", game: "g2" }, messages), "Celtics @ Warriors");
 });
+
+test("SC-46: a sent message's game or bet changes: game only, bet only, both, none", () => {
+  const gameA = { date: "2026-12-17", game: "nba|mavs|suns", gameName: "Mavericks @ Suns" };
+  const gameB = { date: "2026-12-17", game: "nba|heat|bulls", gameName: "Heat @ Bulls" };
+  const betA = { ...gameA, bet: "b-mavs-ml", betText: "Mavericks ML" };
+  const betA2 = { ...gameA, bet: "b-doncic", betText: "Doncic 30+" };
+  const betB = { ...gameB, bet: "b-heat", betText: "Heat +4.5" };
+  const message = { id: "m1", text: "hello", ramble: { ...betA }, editedAt: null };
+
+  // the game only: from a bet to another game, no bet
+  assert.equal(core.setMessageRamble(message, gameB), true);
+  assert.deepEqual(message.ramble, gameB);
+  // the bet only: same game, a bet added, then another bet of the same game
+  assert.equal(core.setMessageRamble(message, betB), true);
+  assert.deepEqual(message.ramble, betB);
+  message.ramble = { ...betA };
+  assert.equal(core.setMessageRamble(message, betA2), true);
+  assert.deepEqual(message.ramble, betA2);
+  // both: another game and its bet at once
+  assert.equal(core.setMessageRamble(message, betB), true);
+  assert.deepEqual(message.ramble, betB);
+  // the same again changes nothing
+  assert.equal(core.setMessageRamble(message, { ...betB }), false);
+  // none: the field goes; none again changes nothing
+  assert.equal(core.setMessageRamble(message, null), true);
+  assert.equal("ramble" in message, false);
+  assert.equal(core.setMessageRamble(message, null), false);
+  // a message with no tag gets one
+  assert.equal(core.setMessageRamble(message, gameA), true);
+  assert.deepEqual(message.ramble, gameA);
+  // a broken tie is refused and nothing changes; only `ramble` is ever touched
+  assert.equal(core.setMessageRamble(message, { date: "someday", game: "x" }), false);
+  assert.deepEqual(message.ramble, gameA);
+  assert.deepEqual(Object.keys(message).sort(), ["editedAt", "id", "ramble", "text"]);
+  assert.equal(message.editedAt, null);
+});
