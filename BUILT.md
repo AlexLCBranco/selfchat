@@ -4,6 +4,8 @@ Shipped work only, newest first. Planned work is in `FEATURE_BACKLOG.md`, never 
 Entries before 2026-11-24 were backfilled from the old status table in `FEATURE_BACKLOG.md`.
 
 ## 2026-12-17
+- SC-47 — Bets chat: the games row scrolls sideways so no game stays hidden (v3.20.0)
+  When the Bets chat's games row (or the bets row under it) has more chips than fit, small ‹ › arrows show at the side where chips are hidden; the mouse wheel over the row moves it sideways, it can be dragged with the mouse, and on the phone it swipes, with a thin bar while it moves. The game you turn on, and the one that is on when the chat opens, is brought fully into view. The reload button stays at the left and the row is no taller than before.
 - SC-46 — Bets chat: change a message's game or bet after it is sent (v3.19.0)
   In the Bets chat, a click on a message's game or bet tag (or "Change game / bet" in its menu, "Add game / bet" when it has none, also on the phone) opens that day's games and bets: pick a game, or a game and one of its bets, and Save, or None to remove the tag; the message moves to the new game's or bet's view at once, with no "edited" mark. Several selected messages change together; texts, pictures and stickers alike. The tag's old job, showing only that game's or bet's messages, is the picker's "Show" button. It needs a connection, like every edit.
 

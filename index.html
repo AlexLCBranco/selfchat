@@ -13,7 +13,7 @@
   <link rel="icon" href="icon.svg?v=3" type="image/svg+xml">
   <link rel="apple-touch-icon" href="apple-touch-icon.png?v=1">
   <link rel="manifest" href="manifest.webmanifest" crossorigin="use-credentials">
-  <link rel="stylesheet" href="styles.css?v=61">
+  <link rel="stylesheet" href="styles.css?v=62">
 </head>
 <body>
   <div class="app" id="app" inert>
@@ -47,7 +47,7 @@
       </div>
       <div class="sidebar-foot">
         <span class="local-status"><span class="status-dot" aria-hidden="true"></span>Saved on this PC</span>
-        <span class="app-version" title="SelfChat version">v3.19.0</span>
+        <span class="app-version" title="SelfChat version">v3.20.0</span>
       </div>
     </aside>
 
@@ -144,8 +144,21 @@
             <span><strong id="rambleViewKind">Game</strong><span id="rambleViewTitle"></span><small id="rambleViewCount"></small></span>
             <button id="closeRambleView" type="button">Show all</button>
           </div>
-          <div class="ramble-row" id="rambleGames" role="group" aria-label="Today's games"></div>
-          <div class="ramble-row ramble-bets" id="rambleBets" role="group" aria-label="Bets of this game" hidden></div>
+          <div class="ramble-strip">
+            <button class="ramble-refresh" type="button" data-ramble-refresh aria-label="Refresh today's games" title="Refresh today's games">⟳</button>
+            <div class="ramble-scroll">
+              <div class="ramble-row" id="rambleGames" role="group" aria-label="Today's games"></div>
+              <button class="ramble-arrow" type="button" data-side="left" aria-label="Earlier games" tabindex="-1" hidden>‹</button>
+              <button class="ramble-arrow" type="button" data-side="right" aria-label="More games" tabindex="-1" hidden>›</button>
+              <span class="ramble-scrollbar" aria-hidden="true"><span></span></span>
+            </div>
+          </div>
+          <div class="ramble-scroll ramble-bets-scroll" hidden>
+            <div class="ramble-row ramble-bets" id="rambleBets" role="group" aria-label="Bets of this game" hidden></div>
+            <button class="ramble-arrow" type="button" data-side="left" aria-label="Earlier bets" tabindex="-1" hidden>‹</button>
+            <button class="ramble-arrow" type="button" data-side="right" aria-label="More bets" tabindex="-1" hidden>›</button>
+            <span class="ramble-scrollbar" aria-hidden="true"><span></span></span>
+          </div>
         </div>
         <div class="reply-composer-preview" id="replyComposerPreview" hidden>
           <span><strong>Replying to</strong><small id="replyComposerText"></small></span>
@@ -584,6 +597,6 @@
   <script src="cloud-client.js?v=2"></script>
   <script src="device-store.js?v=1"></script>
   <script src="app-core.js?v=27"></script>
-  <script src="app.js?v=72"></script>
+  <script src="app.js?v=73"></script>
 </body>
 </html>

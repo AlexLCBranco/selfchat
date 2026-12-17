@@ -818,3 +818,21 @@ button.ramble-tag:hover { background: rgba(0,0,0,.35); }
   .retag-chip { min-height: 40px; }
   .retag-actions button { min-height: 40px; }
 }
+/* SC-47: the games row and the bets row scroll sideways without hiding a game. The reload button
+   sits outside the row, at the left. Arrows lie over the row's ends (shown only when chips are
+   hidden that way) and the thin bar over its bottom edge, so the row never gets taller. */
+.ramble-strip { min-width: 0; display: flex; align-items: center; gap: 6px; }
+.ramble-scroll { position: relative; min-width: 0; flex: 1 1 auto; }
+.ramble-scroll[hidden] { display: none; }
+.ramble-scroll > .ramble-row { scroll-padding-inline: 34px; }
+.ramble-row.dragging { cursor: grabbing; user-select: none; }
+.ramble-row.dragging * { pointer-events: none; }
+.ramble-arrow { position: absolute; top: 0; bottom: 0; z-index: 1; display: grid; place-items: center; width: 32px; padding: 0; border: 0; color: #e9edef; cursor: pointer; font-size: 22px; line-height: 1; }
+.ramble-arrow[hidden] { display: none; }
+.ramble-arrow[data-side="left"] { left: 0; padding-right: 6px; background: linear-gradient(to right, var(--header) 60%, transparent); }
+.ramble-arrow[data-side="right"] { right: 0; padding-left: 6px; background: linear-gradient(to left, var(--header) 60%, transparent); }
+.ramble-arrow:hover { color: var(--accent); }
+.ramble-scrollbar { position: absolute; left: 0; right: 0; bottom: -3px; height: 3px; opacity: 0; pointer-events: none; transition: opacity .25s; }
+.ramble-scrollbar.show { opacity: 1; transition: none; }
+.ramble-scrollbar > span { position: absolute; top: 0; bottom: 0; border-radius: 2px; background: rgba(233,237,239,.35); }
+@media (pointer: coarse) { .ramble-arrow { width: 36px; } }

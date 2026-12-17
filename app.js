@@ -147,6 +147,8 @@ let rambleOpenedChatId = null;
 let rambleLoading = false;
 let rambleStatus = "";
 let rambleListsCache = null;
+let rambleRevealPending = false; // SC-47: bring the active chip into view at the next drawing
+const rambleScrollbarTimers = new WeakMap();
 let retag = null; // SC-46: the open change picker: { ids, firstId, date, draft: { game, bet }, list, loading, status }
 let olderCheckQueued = false;
 let focusedMessageId = null;
@@ -5304,12 +5306,17 @@ function drawRambleChips() {
   const { list, pick, games } = rambleShownGames();
   const status = rambleLoading ? "Loading today's games…" : rambleStatus || (list && !list.games.length ? (list.nbaSchedule === "ok" ? "No games today" : "No games with a bet today") : !list ? "No list yet" : "");
   // SC-43: games with a bet first, then the day's other NBA games in a quieter style (by tip-off).
-  $("#rambleGames").innerHTML = `<button class="ramble-refresh" type="button" data-ramble-refresh aria-label="Refresh today's games" title="Refresh today's games">⟳</button>`
-    + games.map(game => rambleChipHtml({ on: pick?.game.key === game.key, noBet: game.hasBet === false, attrs: `data-ramble-game="${escapeHtml(game.key)}" title="${escapeHtml(game.hasBet === false ? `${game.name} · no bet` : game.name)}"`, label: escapeHtml(game.name), show: "game" })).join("")
+  // SC-47: the reload button sits outside the row (it stays at the left); drawing again keeps where
+  // the row was scrolled to.
+  const row = $("#rambleGames");
+  const gamesLeft = row.scrollLeft;
+  const betsLeft = $("#rambleBets").scrollLeft;
+  row.innerHTML = games.map(game => rambleChipHtml({ on: pick?.game.key === game.key, noBet: game.hasBet === false, attrs: `data-ramble-game="${escapeHtml(game.key)}" title="${escapeHtml(game.hasBet === false ? `${game.name} · no bet` : game.name)}"`, label: escapeHtml(game.name), show: "game" })).join("")
     + (status ? `<span class="ramble-status">${escapeHtml(status)}</span>` : "");
   const active = pick && games.find(game => game.key === pick.game.key);
   const bets = $("#rambleBets");
   bets.hidden = !active?.bets.length;
+  bets.closest(".ramble-scroll").hidden = bets.hidden;
   bets.innerHTML = active ? active.bets.map(bet => rambleChipHtml({
     on: pick.bet?.id === bet.id,
     settled: bet.settled,
@@ -5317,8 +5324,130 @@ function drawRambleChips() {
     label: `${escapeHtml(bet.text)}${bet.odds ? `<small>${escapeHtml(bet.odds)}</small>` : ""}`,
     show: "bet"
   })).join("") : "";
+  const sameGame = bets.dataset.game === (active?.key || "");
+  bets.dataset.game = active?.key || "";
+  row.scrollLeft = gamesLeft;
+  bets.scrollLeft = sameGame ? betsLeft : 0;
+  if (rambleRevealPending) {
+    revealChip(row, row.querySelector(".ramble-chip-group.on"));
+    revealChip(bets, bets.querySelector(".ramble-chip-group.on"));
+  }
+  updateRambleScroller(row);
+  updateRambleScroller(bets);
   updateComposerState();
 }
+
+// ---- SC-47: the games row (and the bets row) scroll sideways, and never hide a game -------------
+// Arrows at the ends show only when chips are hidden on that side; the mouse wheel and a drag move
+// the row; on the phone it swipes (native). A thin bar drawn over the row's bottom edge shows while
+// it moves (a real scrollbar would make the row taller). The active chip is brought into view when
+// it becomes active and when the chat opens, until the owner moves the row himself.
+
+function arrowWidthOf(row) {
+  return row.closest(".ramble-scroll")?.querySelector(".ramble-arrow")?.offsetWidth || 30;
+}
+
+// Scrolls the row so the chip is wholly in view, clear of the arrows.
+function revealChip(row, chip, smooth = false) {
+  if (!row || !chip || row.scrollWidth <= row.clientWidth + 1) return;
+  const pad = arrowWidthOf(row);
+  const rowBox = row.getBoundingClientRect();
+  const box = chip.getBoundingClientRect();
+  let target = row.scrollLeft;
+  if (box.left < rowBox.left + pad) target += box.left - rowBox.left - pad;
+  else if (box.right > rowBox.right - pad) target += box.right - rowBox.right + pad;
+  else return;
+  row.scrollTo({ left: Math.max(0, target), behavior: smooth ? "smooth" : "auto" });
+  if (!smooth) updateRambleScroller(row);
+}
+
+function updateRambleScroller(row) {
+  const wrap = row?.closest(".ramble-scroll");
+  if (!wrap) return;
+  const max = row.scrollWidth - row.clientWidth;
+  const [left, right] = ["left", "right"].map(side => wrap.querySelector(`.ramble-arrow[data-side="${side}"]`));
+  left.hidden = !(max > 1 && row.scrollLeft > 1);
+  right.hidden = !(max > 1 && row.scrollLeft < max - 1);
+  const bar = wrap.querySelector(".ramble-scrollbar > span");
+  if (bar && max > 1) {
+    const share = row.clientWidth / row.scrollWidth;
+    bar.style.width = `${share * 100}%`;
+    bar.style.left = `${(row.scrollLeft / max) * (1 - share) * 100}%`;
+  }
+}
+
+function showRambleScrollbar(row) {
+  const bar = row.closest(".ramble-scroll")?.querySelector(".ramble-scrollbar");
+  if (!bar || row.scrollWidth <= row.clientWidth + 1) return;
+  bar.classList.add("show");
+  clearTimeout(rambleScrollbarTimers.get(bar));
+  rambleScrollbarTimers.set(bar, setTimeout(() => bar.classList.remove("show"), 900));
+}
+
+function setupRambleScroller(row) {
+  const wrap = row.closest(".ramble-scroll");
+  row.addEventListener("scroll", () => {
+    updateRambleScroller(row);
+    showRambleScrollbar(row);
+  }, { passive: true });
+  // The owner moving the row ends the automatic bringing-into-view.
+  const userMoved = () => { rambleRevealPending = false; };
+  row.addEventListener("touchstart", userMoved, { passive: true });
+  wrap.querySelectorAll(".ramble-arrow").forEach(arrow => {
+    arrow.addEventListener("mousedown", event => event.preventDefault()); // keeps the typing box focused
+    arrow.addEventListener("click", event => {
+      event.stopPropagation();
+      userMoved();
+      const step = Math.max(120, row.clientWidth * 0.8) * (arrow.dataset.side === "left" ? -1 : 1);
+      row.scrollBy({ left: step, behavior: "smooth" });
+    });
+  });
+  // A mouse wheel turned over the row moves it sideways, while it can move that way.
+  row.addEventListener("wheel", event => {
+    if (event.ctrlKey) return;
+    const delta = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY;
+    const pixels = delta * (event.deltaMode === 1 ? 32 : event.deltaMode === 2 ? row.clientWidth : 1);
+    const max = row.scrollWidth - row.clientWidth;
+    if (max <= 1 || !pixels || (pixels < 0 && row.scrollLeft <= 0) || (pixels > 0 && row.scrollLeft >= max - 1)) return;
+    event.preventDefault();
+    userMoved();
+    row.scrollLeft += pixels;
+  }, { passive: false });
+  // A drag with the mouse; past a few pixels it is a drag, and the click that ends it does nothing.
+  let drag = null;
+  row.addEventListener("pointerdown", event => {
+    if (event.pointerType !== "mouse" || event.button !== 0 || row.scrollWidth <= row.clientWidth + 1) return;
+    drag = { id: event.pointerId, x: event.clientX, left: row.scrollLeft, moved: false };
+  });
+  row.addEventListener("pointermove", event => {
+    if (!drag || event.pointerId !== drag.id) return;
+    const dx = event.clientX - drag.x;
+    if (!drag.moved && Math.abs(dx) < 6) return;
+    if (!drag.moved) {
+      drag.moved = true;
+      userMoved();
+      row.setPointerCapture(event.pointerId);
+      row.classList.add("dragging");
+    }
+    row.scrollLeft = drag.left - dx;
+  });
+  const endDrag = event => {
+    if (!drag || event.pointerId !== drag.id) return;
+    if (drag.moved) {
+      row.classList.remove("dragging");
+      // The click that follows a drag is not a tap on a chip.
+      const swallow = click => { click.stopPropagation(); click.preventDefault(); };
+      window.addEventListener("click", swallow, { capture: true, once: true });
+      setTimeout(() => window.removeEventListener("click", swallow, { capture: true }), 0);
+    }
+    drag = null;
+  };
+  row.addEventListener("pointerup", endDrag);
+  row.addEventListener("pointercancel", endDrag);
+  if ("ResizeObserver" in window) new ResizeObserver(() => updateRambleScroller(row)).observe(row);
+}
+setupRambleScroller($("#rambleGames"));
+setupRambleScroller($("#rambleBets"));
 
 function rambleErrorText(status, code) {
   if (code === "RAMBLE_NOT_SET") return "The key for bettracker is not set";
@@ -5358,9 +5487,11 @@ function renderRambleBar(chat) {
     return;
   }
   bar.hidden = false;
+  const opening = rambleOpenedChatId !== chat.id;
+  if (opening) rambleRevealPending = true;
   drawRambleChips();
   renderRambleViewStatus();
-  if (rambleOpenedChatId !== chat.id) {
+  if (opening) {
     rambleOpenedChatId = chat.id;
     void fetchRambleList();
   }
@@ -5468,12 +5599,14 @@ $("#rambleBar").addEventListener("click", event => {
   if (gameChip) {
     const game = games.find(item => item.key === gameChip.dataset.rambleGame);
     setRamblePick(!game || pick?.game.key === game.key ? null : { date, game: { key: game.key, name: game.name }, bet: null });
+    rambleRevealPending = true;
     return drawRambleChips();
   }
   const betChip = event.target.closest("[data-ramble-bet]");
   if (betChip && pick) {
     const bet = games.find(item => item.key === pick.game.key)?.bets.find(item => item.id === betChip.dataset.rambleBet);
     setRamblePick({ ...pick, bet: !bet || pick.bet?.id === bet.id ? null : { id: bet.id, text: bet.text } });
+    rambleRevealPending = true;
     drawRambleChips();
   }
 });
