@@ -3,6 +3,10 @@
 Shipped work only, newest first. Planned work is in `FEATURE_BACKLOG.md`, never here; unplanned ideas are in `IDEAS.md`.
 Entries before 2026-11-24 were backfilled from the old status table in `FEATURE_BACKLOG.md`.
 
+## 2026-12-18
+- SC-49 — A line of dashes becomes a divider (v3.21.0)
+  A message that is only a row of 3 or more dashes is sent as a divider instead of a text: in the Backlog chat a batch divider (numbering starts again after it), in every other chat the plain line, on the PC and the phone, also when it waits offline. Dashes with anything else, or under a picture, stay an ordinary message; dash-only messages sent before stay as they were.
+
 ## 2026-12-17
 - SC-48 — Fix: the time and tick on a message with a picture and text (v3.20.1)
   On a picture with text under it, the time and tick (or the clock) now sit at the bottom right on the text's last line when there is room, and on a line of their own only when the last line is full, without the dark box; before, they always dropped below the text with an empty strip under a short caption, and on a caption whose last line was long or full they covered the end of the text. A picture without text keeps its time on the picture.

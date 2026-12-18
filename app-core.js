@@ -368,6 +368,10 @@
   function looksLikeDashDivider(message) {
     return Boolean(message) && !message.type && DASH_LINE.test(String(message.text || ""));
   }
+  // SC-49: a typed message that is only 3 or more "-" (spaces around them ignored) is sent as a divider.
+  function isDashDividerText(text) {
+    return /^\s*-{3,}\s*$/.test(String(text ?? ""));
+  }
   function isAttachment(message) {
     return message?.type === "image" || message?.type === "file";
   }
@@ -1064,5 +1068,5 @@
     return changed;
   }
 
-  return { CHAT_POWERS, chatPower, chatWithMostDividers, powerChatId, setChatPower, RAMBLE_DAY_START_HOUR, rambleDayOf, normalizeRambleList, normalizeRamble, rambleFieldFor, rambleTagText, parseRambleAddress, rambleBetGames, rambleViewMatcher, rambleViewTitle, setMessageRamble, findSecrets, needsSecretWarning, draftsWithoutSecrets, SECRET_WARNING, isBatchDivider, looksLikeDashDivider, batchNumbers, batchCopyText, batchImages, DEFAULT_PROJECTS, normalizeProjectName, parseProjectList, lastUsedProject, projectChoices, setMessageProject, ITEM_KINDS, normalizeKind, nextKind, setMessageKind, parseReceipt, normalizeReceiptOutcome, receiptTags, applyReceipt, batchReceiptStatus, receiptStatusText, batchSentStatus, sentDayText, setBatchSent, createTextSendController, sortChatsByPinAndActivity, groupGlobalMessages, reorderChat, moveChatByOffset, setChatPinned, setMessageFlag, messageMatchesFilters, normalizeMessageTags, setChatNote, resolveSplitChatId, duplicateMessage, parseFencedCode, moveMessages, moveMessagesToTrash, undoMessagesToTrash, messagePlainText, copySelectedText, chatSections, normalizeSectionName, addSection, renameSection, removeSection, sectionTimeBefore, buildTimeline, messagesBelowSection, sectionCopyText, resolveReply, createAttachmentBatch, messageImages };
+  return { CHAT_POWERS, chatPower, chatWithMostDividers, powerChatId, setChatPower, RAMBLE_DAY_START_HOUR, rambleDayOf, normalizeRambleList, normalizeRamble, rambleFieldFor, rambleTagText, parseRambleAddress, rambleBetGames, rambleViewMatcher, rambleViewTitle, setMessageRamble, findSecrets, needsSecretWarning, draftsWithoutSecrets, SECRET_WARNING, isBatchDivider, looksLikeDashDivider, isDashDividerText, batchNumbers, batchCopyText, batchImages, DEFAULT_PROJECTS, normalizeProjectName, parseProjectList, lastUsedProject, projectChoices, setMessageProject, ITEM_KINDS, normalizeKind, nextKind, setMessageKind, parseReceipt, normalizeReceiptOutcome, receiptTags, applyReceipt, batchReceiptStatus, receiptStatusText, batchSentStatus, sentDayText, setBatchSent, createTextSendController, sortChatsByPinAndActivity, groupGlobalMessages, reorderChat, moveChatByOffset, setChatPinned, setMessageFlag, messageMatchesFilters, normalizeMessageTags, setChatNote, resolveSplitChatId, duplicateMessage, parseFencedCode, moveMessages, moveMessagesToTrash, undoMessagesToTrash, messagePlainText, copySelectedText, chatSections, normalizeSectionName, addSection, renameSection, removeSection, sectionTimeBefore, buildTimeline, messagesBelowSection, sectionCopyText, resolveReply, createAttachmentBatch, messageImages };
 });

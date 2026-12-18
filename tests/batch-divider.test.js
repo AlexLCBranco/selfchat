@@ -110,7 +110,13 @@ test("a divider numbers the batch, a reply joins its item, Copy batch gives the 
 
 test("a divider's menu offers only what applies; deleting it unnumbers its batch; a dash line turns into a divider", async t => {
   const { page, errors, server } = await openApp(t);
-  await sendText(page, "-------------------------");
+  // A dash line sent before SC-49 (typed now, it would become a divider at once): stored as text.
+  const old = { id: "old-dashes", chatId: "nba", text: "-------------------------", createdAt: new Date(Date.now() - 60000).toISOString(), editedAt: null };
+  assert.equal((await request(server, "POST", "/api/commit", { ops: [{ op: "put", store: "messages", value: old }] })).status, 200);
+  await page.reload();
+  await page.waitForSelector("#storageScreen", { state: "hidden" });
+  await page.click(`[data-chat-open-id] .chat-row-name:text-is("NBA")`);
+  await page.waitForSelector('#messageList .message-text:text-is("-------------------------")');
   await sendText(page, "idea a");
   await sendText(page, "idea b");
   assert.deepEqual(await numbering(page), ["-------------------------#-", "idea a#-", "idea b#-"]);

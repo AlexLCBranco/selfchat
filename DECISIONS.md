@@ -545,3 +545,7 @@ Reason: the time is absolutely placed, and a fixed right margin on each chip cou
 ## 2026-12-17 — A message's game or bet tag opens the change picker (SC-46, v3.19.0)
 In the Bets chat a click on a message's tag opens the picker that changes its game or bet; the picker's "Show this game's/bet's messages" button opens the view the tag used to open. Changing the tie is an edit of the `ramble` field only: it needs a connection, has no clock and sets no "edited" mark.
 Reason: the owner asked for the tag click to change the tie (SC-46); keeping the view one tap further inside the picker keeps both.
+
+## 2026-12-18 — A typed line of dashes is a divider (SC-49, v3.21.0)
+A message whose whole text is 3 or more "-" (spaces around ignored) is sent as a `divider` message in any chat (batch divider in the Backlog chat, plain line elsewhere). Only "-" counts when typing (not —, _ or =, which the old "Turn into divider" menu entry still accepts); dashes with any other text or as a picture's caption stay ordinary. Without a `backlog` field on any chat, SC-42's rule still picks the chat with the most dividers as the Backlog chat, so typed dividers count toward it.
+Reason: the owner types dash lines as separators (2026-12-18); nobody sends only dashes to say something, and 3 is the shortest line that reads as one.

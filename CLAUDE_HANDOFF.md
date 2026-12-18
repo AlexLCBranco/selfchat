@@ -27,6 +27,12 @@ Implementation-continuity record. Keep the states **Implemented**, **Tested**, *
 - **Not measured:** CPU of login, reference checks and stage commits on Cloudflare's machines (PBKDF2 at 5,000 iterations ~2 ms on this PC).
 - **Next (SC-22c, owner's go needed):** serve the app from the Worker (gated by the session); teach `store-core.js` the `staged`/`stageCommit` ops; switch the app's client to the cloud API with clock-then-tick and the close-tab warning; PC copy, second backup, migration verified message by message, switch-over with the owner's approval.
 
+## SC-49 a line of dashes becomes a divider (2026-12-18, v3.21.0)
+
+- **Implemented:** `app-core.js` `isDashDividerText` (`/^\s*-{3,}\s*$/`); `app.js` `submitComposer` sends such text (no picture in the tray) through `sendDivider({ typed: true })`, which now works in any chat and clears the composer once the divider is queued (cloud) or saved (local; on failure the text stays). The divider carries no reply or ramble fields; a pending reply stays pending.
+- **Tested:** `tests/dash-divider.test.js` (new, 2; both fail on v3.20.1): Backlog chat (`---` and 40 dashes with spaces become dividers, numbering restarts, `--` and `--- x` stay text, nothing dash-only stored as text); other chat at 1300 and 390px (plain line, picture with `-----` caption stays a picture, reload). `tests/batch-divider.test.js` now seeds its old dash text through the API. `tests/app-core.test.js` unit cases. `cloud/test/sc49.test.mjs` (new, 1): phone, online and offline (queued as a divider, survives reload, stored once).
+- **Known, unchanged:** a queued divider shows no clock (dividers never drew one, the button's too); the close-tab warning still covers it.
+
 ## SC-48 the time and tick on a picture with a caption (2026-12-17, v3.20.1)
 
 - **Reproduced on v3.20.0** with `tests/caption-time.test.js` against the old `styles.css` (1366 and 390px; normal chat, Bets chat untagged and tagged; captions short / nearly fill / exactly fill the last line, measured with the caption's font): untagged, the time sat on its own strip even with room (22px empty under a short caption) and on nearly/exactly full last lines overlapped the text (the 21px pill in a 17px strip); edited+starred+pinned with the clock the same. Tagged (SC-45 footer row): no problem. Cause: `.image-caption { padding: 7px 7px 17px }` + `.image-message .message-meta` absolute with a pill, both from v0.9.2 (not SC-44/45).

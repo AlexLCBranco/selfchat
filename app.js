@@ -2247,10 +2247,22 @@ function refreshBatchNumbers() {
   });
 }
 
-async function sendDivider() {
-  if (!backlogChatOpen()) return;
+// The divider button (Backlog chat only), or a typed line of dashes (SC-49, any chat: outside the
+// Backlog chat it is the plain line). A typed one clears the composer; if it is not saved the text stays.
+async function sendDivider({ typed = false } = {}) {
+  if (globalViewOpen) return;
+  if (!typed && !backlogChatOpen()) return;
+  const clearTyped = () => {
+    if (!typed) return;
+    clearTimeout(draftSaveTimer);
+    elements.messageInput.value = "";
+    state.drafts[state.activeChatId] = "";
+    resizeComposer();
+    updateComposerState();
+  };
   const message = { id: uid(), chatId: state.activeChatId, type: "divider", createdAt: new Date().toISOString(), editedAt: null };
   if (CLOUD_MODE) {
+    clearTyped();
     await queueSend(message);
     elements.messageInput.focus();
     return;
@@ -2260,8 +2272,9 @@ async function sendDivider() {
     await saveState();
   } catch (_) {
     state.messages = state.messages.filter(item => item.id !== message.id);
-    return showToast("Divider not saved", 5000);
+    return showToast(typed ? "Divider not saved — your text is still here" : "Divider not saved", 5000);
   }
+  clearTyped();
   insertMessageElement(message, { scroll: true });
   renderChats();
   elements.messageInput.focus();
@@ -3318,6 +3331,7 @@ async function submitComposer() {
     await sendAttachments(files, elements.messageInput.value.trim());
     return;
   }
+  if (SelfChatAppCore.isDashDividerText(elements.messageInput.value)) return sendDivider({ typed: true });
   if (SelfChatAppCore.needsSecretWarning(elements.messageInput.value) && !await confirmSecretSave()) return;
   sendMessage();
 }

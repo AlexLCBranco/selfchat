@@ -417,6 +417,9 @@ test("SC-30 batches: pictures sent together are one item, a reply to an older ba
   assert.equal(core.looksLikeDashDivider({ text: "— — —" }), false);
   assert.equal(core.looksLikeDashDivider({ text: "--" }), false);
   assert.equal(core.looksLikeDashDivider({ text: "-- note" }), false);
+  // SC-49: what is sent as a divider when typed: only "-", 3 or more, spaces around ignored.
+  for (const text of ["---", "-".repeat(40), "  -------  ", "---\n"]) assert.equal(core.isDashDividerText(text), true, JSON.stringify(text));
+  for (const text of ["--", "--- x", "x ---", "- - -", "———", "___", "===", "", "-- -"]) assert.equal(core.isDashDividerText(text), false, JSON.stringify(text));
 });
 
 test("SC-31 project chips: the copied line starts with the item's projects; choices put the last used first", () => {
