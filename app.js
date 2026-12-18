@@ -1168,7 +1168,48 @@ function messagePlainText(message) {
 
 function replyFields() {
   const original = state.messages.find(message => message.id === pendingReplyId);
-  return original ? { replyToId: original.id, replyPreview: messagePlainText(original).slice(0, 240) } : {};
+  return original ? { replyToId: original.id, replyPreview: messagePlainText(original).slice(0, REPLY_PREVIEW_CHARS) } : {};
+}
+
+// SC-50: a reply's quote (and the "Replying to" box) shows up to 3 lines and only then ends with
+// "…", after a whole word. The full text is kept on the element (data-full-text) so a wider or
+// narrower window fits it again. The saved preview (shown once the original is gone) keeps 400
+// characters, about what 3 lines hold at the quote's widest (was 240, older replies keep theirs).
+const REPLY_PREVIEW_CHARS = 400;
+const REPLY_QUOTE_LINES = 3;
+function fitQuoteText(element) {
+  if (!element?.isConnected) return;
+  if (element.dataset.fullText === undefined) element.dataset.fullText = element.textContent;
+  const full = element.dataset.fullText;
+  const lineHeight = parseFloat(getComputedStyle(element).lineHeight) || 15;
+  const most = lineHeight * REPLY_QUOTE_LINES + 1;
+  const fits = candidate => {
+    element.textContent = candidate;
+    return element.scrollHeight <= most;
+  };
+  const fitted = SelfChatAppCore.fitTextAtWord(full, fits);
+  if (element.textContent !== fitted) element.textContent = fitted;
+  element.title = fitted === full.replace(/\s+/g, " ").trim() ? "" : full;
+}
+let quoteFitFrame = 0;
+let quoteFitAll = false;
+// Fits the quotes not fitted yet (all of them after a resize), once per frame.
+function scheduleQuoteFit(all = false) {
+  quoteFitAll ||= all;
+  if (quoteFitFrame) return;
+  quoteFitFrame = requestAnimationFrame(() => {
+    quoteFitFrame = 0;
+    const every = quoteFitAll;
+    quoteFitAll = false;
+    const spans = [...document.querySelectorAll(every ? ".reply-quote > span" : ".reply-quote > span:not([data-full-text])")];
+    // Read first: a quote that fits whole needs no work.
+    const lineHeights = spans.map(span => parseFloat(getComputedStyle(span).lineHeight) || 15);
+    spans.forEach((span, index) => {
+      if (span.dataset.fullText === undefined && span.scrollHeight <= lineHeights[index] * REPLY_QUOTE_LINES + 1) { span.dataset.fullText = span.textContent; return; }
+      fitQuoteText(span);
+    });
+    if (!elements.replyComposerPreview.hidden) fitQuoteText(elements.replyComposerText);
+  });
 }
 
 function formatFileSize(bytes) {
@@ -2783,6 +2824,8 @@ function cancelReply() {
   pendingReplyId = null;
   elements.replyComposerPreview.hidden = true;
   elements.replyComposerText.textContent = "";
+  delete elements.replyComposerText.dataset.fullText;
+  elements.replyComposerText.title = "";
 }
 
 function startReply(messageId) {
@@ -2790,7 +2833,9 @@ function startReply(messageId) {
   if (!message) return;
   pendingReplyId = message.id;
   elements.replyComposerText.textContent = messagePlainText(message);
+  delete elements.replyComposerText.dataset.fullText;
   elements.replyComposerPreview.hidden = false;
+  fitQuoteText(elements.replyComposerText);
   closeContextMenu();
   elements.messageInput.focus();
 }
@@ -4999,6 +5044,20 @@ $("#projectPicker").addEventListener("keydown", event => {
   }
 });
 window.addEventListener("resize", () => closeProjectPicker());
+// SC-50: quotes are fitted when they are drawn and again when the list's width changes.
+{
+  const quoteObserver = new MutationObserver(records => { if (records.some(record => record.addedNodes.length)) scheduleQuoteFit(); });
+  [elements.messageList, elements.splitMessageList].forEach(list => quoteObserver.observe(list, { childList: true, subtree: true }));
+  if ("ResizeObserver" in window) {
+    const widths = new WeakMap();
+    const lists = new ResizeObserver(entries => {
+      if (entries.some(entry => Math.abs(entry.contentRect.width - (widths.get(entry.target) ?? -1)) > 0.5)) scheduleQuoteFit(true);
+      entries.forEach(entry => widths.set(entry.target, entry.contentRect.width));
+    });
+    [elements.messageList, elements.splitMessageList].forEach(list => lists.observe(list));
+    new ResizeObserver(() => { if (!elements.replyComposerPreview.hidden) fitQuoteText(elements.replyComposerText); }).observe(elements.replyComposerPreview);
+  } else window.addEventListener("resize", () => scheduleQuoteFit(true));
+}
 elements.messageStage?.addEventListener("scroll", () => closeProjectPicker(), { passive: true });
 $("#projectsButton").addEventListener("click", () => {
   elements.settingsDialog.close();

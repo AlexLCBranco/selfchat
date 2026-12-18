@@ -422,6 +422,18 @@ test("SC-30 batches: pictures sent together are one item, a reply to an older ba
   for (const text of ["--", "--- x", "x ---", "- - -", "———", "___", "===", "", "-- -"]) assert.equal(core.isDashDividerText(text), false, JSON.stringify(text));
 });
 
+test("SC-50 fitTextAtWord: the whole text when it fits, else the longest whole-word start with …", () => {
+  const upTo = length => text => text.length <= length;
+  assert.equal(core.fitTextAtWord("short one", upTo(20)), "short one");
+  assert.equal(core.fitTextAtWord("ok i have an idea instead of this library", upTo(20)), "ok i have an idea…");
+  assert.equal(core.fitTextAtWord("one,  two\n three four", upTo(9)), "one, two…", "spaces and line breaks count as one space; no comma before …");
+  assert.equal(core.fitTextAtWord("abcdefghijklmnopqrstuvwxyz more", upTo(10)), "abcdefghi…", "a first word too long for the room is cut where it must");
+  assert.equal(core.fitTextAtWord("", upTo(5)), "");
+  let calls = 0;
+  core.fitTextAtWord(Array.from({ length: 500 }, (_, index) => `word${index}`).join(" "), text => { calls += 1; return text.length <= 300; });
+  assert.ok(calls < 15, `a few tries, not one per word (${calls})`);
+});
+
 test("SC-31 project chips: the copied line starts with the item's projects; choices put the last used first", () => {
   const at = ms => new Date(Date.UTC(2026, 11, 14, 0, 0, 0, ms)).toISOString();
   const messages = [

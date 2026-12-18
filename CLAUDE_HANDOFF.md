@@ -27,6 +27,11 @@ Implementation-continuity record. Keep the states **Implemented**, **Tested**, *
 - **Not measured:** CPU of login, reference checks and stage commits on Cloudflare's machines (PBKDF2 at 5,000 iterations ~2 ms on this PC).
 - **Next (SC-22c, owner's go needed):** serve the app from the Worker (gated by the session); teach `store-core.js` the `staged`/`stageCommit` ops; switch the app's client to the cloud API with clock-then-tick and the close-tab warning; PC copy, second backup, migration verified message by message, switch-over with the owner's approval.
 
+## SC-50 the quoted message in a reply shows 3 lines (2026-12-18, v3.22.0)
+
+- **Implemented:** `styles.css`: `.reply-quote span` and `.reply-composer-preview small` wrap (line-clamp 3 as a stopgap, 11px/15px, `overflow-wrap: anywhere`). `app-core.js` `fitTextAtWord(text, fits)`. `app.js`: `fitQuoteText` / `scheduleQuoteFit` (one frame; fits quotes without `data-full-text`, or all after a list width change), MutationObserver on `#messageList` and `#splitMessageList`, ResizeObservers on both lists and the composer reply box; `startReply`/`cancelReply` reset the box; `REPLY_PREVIEW_CHARS = 400`.
+- **Tested:** `tests/reply-quote.test.js` (new, 3; all fail on v3.21.0): desktop and 390px: long quote 3 lines ending at a word, short 1 line, time box off the quote, quote as wide as the bubble, composer box the same, click on the quote scrolls to the original; narrower window refits; new reply stores 400 chars. `tests/app-core.test.js` unit test.
+
 ## SC-49 a line of dashes becomes a divider (2026-12-18, v3.21.0)
 
 - **Implemented:** `app-core.js` `isDashDividerText` (`/^\s*-{3,}\s*$/`); `app.js` `submitComposer` sends such text (no picture in the tray) through `sendDivider({ typed: true })`, which now works in any chat and clears the composer once the divider is queued (cloud) or saved (local; on failure the text stays). The divider carries no reply or ramble fields; a pending reply stays pending.

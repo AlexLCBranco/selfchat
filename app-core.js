@@ -237,6 +237,34 @@
     return restored;
   }
 
+  // SC-50: the longest start of the text that fits (fits(candidate) says whether it does), cut
+  // after a whole word and ended with "…". The whole text when it fits. Only a first word too long
+  // to fit on its own is cut inside the word. Whitespace runs count as one space.
+  function fitTextAtWord(text, fits) {
+    const full = String(text ?? "").replace(/\s+/g, " ").trim();
+    if (!full || fits(full)) return full;
+    const ends = [];
+    for (let index = full.indexOf(" "); index > 0; index = full.indexOf(" ", index + 1)) ends.push(index);
+    const atWord = count => `${full.slice(0, ends[count - 1]).replace(/[\s.,;:!?…-]+$/, "")}…`;
+    let low = 0;
+    let high = ends.length;
+    while (low < high) {
+      const mid = Math.ceil((low + high) / 2);
+      if (fits(atWord(mid))) low = mid;
+      else high = mid - 1;
+    }
+    if (low > 0) return atWord(low);
+    // Not even the first word fits: cut it where it must.
+    let chars = 0;
+    let most = ends.length ? ends[0] : full.length;
+    while (chars < most) {
+      const mid = Math.ceil((chars + most) / 2);
+      if (fits(`${full.slice(0, mid)}…`)) chars = mid;
+      else most = mid - 1;
+    }
+    return `${full.slice(0, Math.max(1, chars))}…`;
+  }
+
   function messagePlainText(message, stickerLabel = "Sticker") {
     if (!message) return "";
     if (message.type === "image") return message.caption || (messageImages(message).length > 1 ? `${messageImages(message).length} pictures` : message.imageName || "Image");
@@ -1068,5 +1096,5 @@
     return changed;
   }
 
-  return { CHAT_POWERS, chatPower, chatWithMostDividers, powerChatId, setChatPower, RAMBLE_DAY_START_HOUR, rambleDayOf, normalizeRambleList, normalizeRamble, rambleFieldFor, rambleTagText, parseRambleAddress, rambleBetGames, rambleViewMatcher, rambleViewTitle, setMessageRamble, findSecrets, needsSecretWarning, draftsWithoutSecrets, SECRET_WARNING, isBatchDivider, looksLikeDashDivider, isDashDividerText, batchNumbers, batchCopyText, batchImages, DEFAULT_PROJECTS, normalizeProjectName, parseProjectList, lastUsedProject, projectChoices, setMessageProject, ITEM_KINDS, normalizeKind, nextKind, setMessageKind, parseReceipt, normalizeReceiptOutcome, receiptTags, applyReceipt, batchReceiptStatus, receiptStatusText, batchSentStatus, sentDayText, setBatchSent, createTextSendController, sortChatsByPinAndActivity, groupGlobalMessages, reorderChat, moveChatByOffset, setChatPinned, setMessageFlag, messageMatchesFilters, normalizeMessageTags, setChatNote, resolveSplitChatId, duplicateMessage, parseFencedCode, moveMessages, moveMessagesToTrash, undoMessagesToTrash, messagePlainText, copySelectedText, chatSections, normalizeSectionName, addSection, renameSection, removeSection, sectionTimeBefore, buildTimeline, messagesBelowSection, sectionCopyText, resolveReply, createAttachmentBatch, messageImages };
+  return { CHAT_POWERS, chatPower, chatWithMostDividers, powerChatId, setChatPower, RAMBLE_DAY_START_HOUR, rambleDayOf, normalizeRambleList, normalizeRamble, rambleFieldFor, rambleTagText, parseRambleAddress, rambleBetGames, rambleViewMatcher, rambleViewTitle, setMessageRamble, findSecrets, needsSecretWarning, draftsWithoutSecrets, SECRET_WARNING, isBatchDivider, looksLikeDashDivider, isDashDividerText, batchNumbers, batchCopyText, batchImages, DEFAULT_PROJECTS, normalizeProjectName, parseProjectList, lastUsedProject, projectChoices, setMessageProject, ITEM_KINDS, normalizeKind, nextKind, setMessageKind, parseReceipt, normalizeReceiptOutcome, receiptTags, applyReceipt, batchReceiptStatus, receiptStatusText, batchSentStatus, sentDayText, setBatchSent, createTextSendController, sortChatsByPinAndActivity, groupGlobalMessages, reorderChat, moveChatByOffset, setChatPinned, setMessageFlag, messageMatchesFilters, normalizeMessageTags, setChatNote, resolveSplitChatId, duplicateMessage, parseFencedCode, moveMessages, moveMessagesToTrash, undoMessagesToTrash, messagePlainText, copySelectedText, chatSections, normalizeSectionName, addSection, renameSection, removeSection, sectionTimeBefore, buildTimeline, messagesBelowSection, sectionCopyText, resolveReply, createAttachmentBatch, messageImages, fitTextAtWord };
 });

@@ -248,7 +248,8 @@ body.marquee-selecting { user-select: none; cursor: crosshair; }
 .text-message .message-meta { position: absolute; right: 8px; bottom: 5px; margin: 0; transform: none; }
 .reply-quote { display: grid; width: 100%; max-width: 520px; gap: 2px; margin: 0 0 6px; padding: 7px 9px; overflow: hidden; border: 0; border-left: 3px solid var(--accent); border-radius: 5px; color: #d7e1e5; background: rgba(11,20,26,.38); text-align: left; cursor: pointer; }
 .reply-quote strong { color: var(--accent); font-size: 10px; font-weight: 650; }
-.reply-quote span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; }
+/* SC-50: up to 3 lines; app.js cuts a longer quote after a whole word (the clamp only covers the moment before). */
+.reply-quote span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; overflow-wrap: anywhere; white-space: normal; font-size: 11px; line-height: 15px; }
 .reply-quote small { color: var(--muted); font-size: 9px; }
 .reply-quote[data-reply-status="trashed"], .reply-quote[data-reply-status="deleted"] { border-left-color: #7f9098; }
 .file-message { min-width: min(280px, var(--bubble-max)); }
@@ -380,7 +381,7 @@ body.marquee-selecting { user-select: none; cursor: crosshair; }
 .reply-composer-preview { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 10px; border-left: 3px solid var(--accent); border-radius: 6px; background: #182229; }
 .reply-composer-preview span { min-width: 0; display: grid; gap: 2px; }
 .reply-composer-preview strong { color: var(--accent); font-size: 10px; }
-.reply-composer-preview small { overflow: hidden; color: #d6dfe3; font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+.reply-composer-preview small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; overflow-wrap: anywhere; color: #d6dfe3; font-size: 11px; line-height: 15px; white-space: normal; }
 .reply-composer-preview button { width: 28px; height: 28px; border: 0; border-radius: 50%; color: #aebac1; background: transparent; cursor: pointer; font-size: 19px; }
 .image-preview-tray { grid-column: 1 / -1; min-width: 0; padding: 10px; border: 1px solid #3a4c55; border-radius: 12px; background: #182229; box-shadow: 0 -6px 22px rgba(0,0,0,.18); }
 .image-preview-header { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin: 0 2px 9px; }

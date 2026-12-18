@@ -549,3 +549,7 @@ Reason: the owner asked for the tag click to change the tie (SC-46); keeping the
 ## 2026-12-18 — A typed line of dashes is a divider (SC-49, v3.21.0)
 A message whose whole text is 3 or more "-" (spaces around ignored) is sent as a `divider` message in any chat (batch divider in the Backlog chat, plain line elsewhere). Only "-" counts when typing (not —, _ or =, which the old "Turn into divider" menu entry still accepts); dashes with any other text or as a picture's caption stay ordinary. Without a `backlog` field on any chat, SC-42's rule still picks the chat with the most dividers as the Backlog chat, so typed dividers count toward it.
 Reason: the owner types dash lines as separators (2026-12-18); nobody sends only dashes to say something, and 3 is the shortest line that reads as one.
+
+## 2026-12-18 — A reply's quote shows 3 lines, cut at a word (SC-50, v3.22.0)
+The quote in a reply bubble and the "Replying to" box show up to 3 lines; a longer text is cut by script after the last whole word that fits, with "…" (CSS line-clamp cuts inside words), and fitted again when the width changes. New replies save 400 characters of the original (`replyPreview`, shown only once the original is gone) instead of 240; older replies keep their 240.
+Reason: the owner found the one-line quote cut in the middle of a thought (2026-12-18); 400 characters is about what 3 lines hold at the quote's widest (520px).

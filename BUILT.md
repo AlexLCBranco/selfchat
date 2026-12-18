@@ -4,6 +4,8 @@ Shipped work only, newest first. Planned work is in `FEATURE_BACKLOG.md`, never 
 Entries before 2026-11-24 were backfilled from the old status table in `FEATURE_BACKLOG.md`.
 
 ## 2026-12-18
+- SC-50 — The quoted message in a reply is not cut after a few words (v3.22.0)
+  The message a reply quotes now shows up to 3 lines, as wide as the bubble allows, and only then ends with "…" after a whole word (hover it to read it all); a short quote stays one line. The same in the "Replying to" box above the typing box, on the PC and the phone, for old replies too; a click on the quote still jumps to the message.
 - SC-49 — A line of dashes becomes a divider (v3.21.0)
   A message that is only a row of 3 or more dashes is sent as a divider instead of a text: in the Backlog chat a batch divider (numbering starts again after it), in every other chat the plain line, on the PC and the phone, also when it waits offline. Dashes with anything else, or under a picture, stay an ordinary message; dash-only messages sent before stay as they were.
 
