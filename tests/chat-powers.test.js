@@ -113,7 +113,12 @@ function batchUi(page) {
 }
 
 test("SC-42: the divider button and every batch tool are only in the Backlog chat; a plain chat has none and gets its space back", async t => {
-  const { page, errors, saved } = await openApp(t);
+  const { page, errors, saved, server } = await openApp(t);
+  // A dash line in Soccer sent before SC-49 (typed now, it would become a divider): stored as text.
+  const old = { id: "old-dashes", chatId: "soccer", text: "----------", createdAt: new Date(Date.now() - 60000).toISOString(), editedAt: null };
+  assert.equal((await request(server, "POST", "/api/commit", { ops: [{ op: "put", store: "messages", value: old }] })).status, 200);
+  await page.reload();
+  await page.waitForSelector("#storageScreen", { state: "hidden" });
   // Nothing is the Backlog chat yet: no chat has the button.
   await openChat(page, "NBA");
   assert.equal((await batchUi(page)).dividerButton, false);
@@ -139,7 +144,7 @@ test("SC-42: the divider button and every batch tool are only in the Backlog cha
 
   // A plain chat: no button, no numbers, no chips, a dash line cannot become a divider.
   await openChat(page, "Soccer");
-  await sendText(page, "----------");
+  await page.waitForSelector('#messageList .message-text:text-is("----------")');
   await sendText(page, "plain note");
   ui = await batchUi(page);
   assert.deepEqual({ ...ui, numbers: ui.numbers.length }, { dividerButton: false, numbers: 0, chips: 0, receiptTags: 0, batchActions: 0, summaries: 0, dividers: 0 });
