@@ -127,6 +127,21 @@
     return message;
   }
 
+  // SC-51: a chat's day turns at 06:00 local time, as calendarkit's does: at 02:00 it is still the
+  // day before. The one rule for every day line, day word and date filter; the Bets chat's betting
+  // day is another one (rambleDayOf). Local clock hours, not "minus 6 hours", so a clock change
+  // never moves the turn. Returns "YYYY-MM-DD", or "" for a time that cannot be read.
+  const CHAT_DAY_START_HOUR = 6;
+  function chatDayOf(value = new Date()) {
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return "";
+    const day = new Date(date.getFullYear(), date.getMonth(), date.getDate() - (date.getHours() < CHAT_DAY_START_HOUR ? 1 : 0), 12);
+    return `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}`;
+  }
+
+  // The same day as a date at noon, to write it out.
+  const chatDayDate = value => new Date(`${chatDayOf(value)}T12:00:00`);
+
   function messageMatchesFilters(message, filters = {}, labelForMessage = messagePlainText) {
     const query = String(filters.query || "").trim().toLocaleLowerCase();
     const label = String(labelForMessage(message) || "");
@@ -136,8 +151,7 @@
       || (type === "text" && !["image", "file", "sticker"].includes(message?.type))
       || type === message?.type
       || (type === "link" && hasLink);
-    const date = new Date(message?.createdAt || "");
-    const day = Number.isNaN(date.getTime()) ? "" : `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+    const day = chatDayOf(message?.createdAt || "");
     const afterStart = !filters.dateFrom || day >= filters.dateFrom;
     const beforeEnd = !filters.dateTo || day <= filters.dateTo;
     const tagMatches = !filters.tag || (message?.tags || []).some(tag => String(tag).toLocaleLowerCase() === String(filters.tag).toLocaleLowerCase());
@@ -703,12 +717,12 @@
     const newItems = [...firstWritten].filter(([, at]) => at > sentMs).map(([item]) => item);
     return { sentAt: divider.sentAt, items: batch.items, newItems };
   }
-  // "14 Dec" (the device's own day), with the year when it is not this year.
+  // "14 Dec" (the chat's day, chatDayOf), with the year when it is not this year.
   function sentDayText(sentAt, now = new Date()) {
-    const date = new Date(sentAt);
+    const date = chatDayDate(sentAt);
     if (Number.isNaN(date.getTime())) return "";
     const options = { day: "numeric", month: "short" };
-    if (date.getFullYear() !== new Date(now).getFullYear()) options.year = "numeric";
+    if (date.getFullYear() !== chatDayDate(now).getFullYear()) options.year = "numeric";
     return date.toLocaleDateString("en-GB", options);
   }
   // Sets or clears `sentAt` on the divider; returns whether it changed.
@@ -1096,5 +1110,5 @@
     return changed;
   }
 
-  return { CHAT_POWERS, chatPower, chatWithMostDividers, powerChatId, setChatPower, RAMBLE_DAY_START_HOUR, rambleDayOf, normalizeRambleList, normalizeRamble, rambleFieldFor, rambleTagText, parseRambleAddress, rambleBetGames, rambleViewMatcher, rambleViewTitle, setMessageRamble, findSecrets, needsSecretWarning, draftsWithoutSecrets, SECRET_WARNING, isBatchDivider, looksLikeDashDivider, isDashDividerText, batchNumbers, batchCopyText, batchImages, DEFAULT_PROJECTS, normalizeProjectName, parseProjectList, lastUsedProject, projectChoices, setMessageProject, ITEM_KINDS, normalizeKind, nextKind, setMessageKind, parseReceipt, normalizeReceiptOutcome, receiptTags, applyReceipt, batchReceiptStatus, receiptStatusText, batchSentStatus, sentDayText, setBatchSent, createTextSendController, sortChatsByPinAndActivity, groupGlobalMessages, reorderChat, moveChatByOffset, setChatPinned, setMessageFlag, messageMatchesFilters, normalizeMessageTags, setChatNote, resolveSplitChatId, duplicateMessage, parseFencedCode, moveMessages, moveMessagesToTrash, undoMessagesToTrash, messagePlainText, copySelectedText, chatSections, normalizeSectionName, addSection, renameSection, removeSection, sectionTimeBefore, buildTimeline, messagesBelowSection, sectionCopyText, resolveReply, createAttachmentBatch, messageImages, fitTextAtWord };
+  return { CHAT_POWERS, chatPower, chatWithMostDividers, powerChatId, setChatPower, CHAT_DAY_START_HOUR, chatDayOf, chatDayDate, RAMBLE_DAY_START_HOUR, rambleDayOf, normalizeRambleList, normalizeRamble, rambleFieldFor, rambleTagText, parseRambleAddress, rambleBetGames, rambleViewMatcher, rambleViewTitle, setMessageRamble, findSecrets, needsSecretWarning, draftsWithoutSecrets, SECRET_WARNING, isBatchDivider, looksLikeDashDivider, isDashDividerText, batchNumbers, batchCopyText, batchImages, DEFAULT_PROJECTS, normalizeProjectName, parseProjectList, lastUsedProject, projectChoices, setMessageProject, ITEM_KINDS, normalizeKind, nextKind, setMessageKind, parseReceipt, normalizeReceiptOutcome, receiptTags, applyReceipt, batchReceiptStatus, receiptStatusText, batchSentStatus, sentDayText, setBatchSent, createTextSendController, sortChatsByPinAndActivity, groupGlobalMessages, reorderChat, moveChatByOffset, setChatPinned, setMessageFlag, messageMatchesFilters, normalizeMessageTags, setChatNote, resolveSplitChatId, duplicateMessage, parseFencedCode, moveMessages, moveMessagesToTrash, undoMessagesToTrash, messagePlainText, copySelectedText, chatSections, normalizeSectionName, addSection, renameSection, removeSection, sectionTimeBefore, buildTimeline, messagesBelowSection, sectionCopyText, resolveReply, createAttachmentBatch, messageImages, fitTextAtWord };
 });

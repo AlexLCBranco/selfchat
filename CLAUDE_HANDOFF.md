@@ -27,6 +27,11 @@ Implementation-continuity record. Keep the states **Implemented**, **Tested**, *
 - **Not measured:** CPU of login, reference checks and stage commits on Cloudflare's machines (PBKDF2 at 5,000 iterations ~2 ms on this PC).
 - **Next (SC-22c, owner's go needed):** serve the app from the Worker (gated by the session); teach `store-core.js` the `staged`/`stageCommit` ops; switch the app's client to the cloud API with clock-then-tick and the close-tab warning; PC copy, second backup, migration verified message by message, switch-over with the owner's approval.
 
+## SC-51 a chat's day turns at 06:00 (2026-12-19, v3.23.0)
+
+- **Implemented:** `app-core.js` `chatDayOf(value)` ("YYYY-MM-DD", local clock hours, so a clock change never moves the turn) and `chatDayDate(value)` (that day at noon, for writing it out). Used by `formatDay` and `formatSidebarTime` in `app.js`, and by `messageMatchesFilters` (date filter) and `sentDayText` in `app-core.js`. `rambleDayOf` (05:00) and the recovery points' `localDay` are unchanged.
+- **Tested:** `tests/chat-day.test.js` (new, 4; all fail on v3.22.0; fixed clock and time zone): 23:58/00:04/05:59/06:00 in the chat, split view and All Messages; 02:00 and 07:00; 1 January; a section line. `tests/app-core.test.js` unit test. `tests/long-chat.test.js` counts days with `chatDayOf`.
+
 ## SC-50 the quoted message in a reply shows 3 lines (2026-12-18, v3.22.0)
 
 - **Implemented:** `styles.css`: `.reply-quote span` and `.reply-composer-preview small` wrap (line-clamp 3 as a stopgap, 11px/15px, `overflow-wrap: anywhere`). `app-core.js` `fitTextAtWord(text, fits)`. `app.js`: `fitQuoteText` / `scheduleQuoteFit` (one frame; fits quotes without `data-full-text`, or all after a list width change), MutationObserver on `#messageList` and `#splitMessageList`, ResizeObservers on both lists and the composer reply box; `startReply`/`cancelReply` reset the box; `REPLY_PREVIEW_CHARS = 400`.

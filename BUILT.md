@@ -3,6 +3,10 @@
 Shipped work only, newest first. Planned work is in `FEATURE_BACKLOG.md`, never here; unplanned ideas are in `IDEAS.md`.
 Entries before 2026-11-24 were backfilled from the old status table in `FEATURE_BACKLOG.md`.
 
+## 2026-12-19
+- SC-51 — A chat's day turns at 06:00, not at midnight (v3.23.0)
+  A message sent before 06:00 now sits under the day before, in every day line, "Today"/"Yesterday", the chat list, the date filter and "Sent 14 Dec", for old messages too; the time on the message stays the real one.
+
 ## 2026-12-18
 - SC-50 — The quoted message in a reply is not cut after a few words (v3.22.0)
   The message a reply quotes now shows up to 3 lines, as wide as the bubble allows, and only then ends with "…" after a whole word (hover it to read it all); a short quote stays one line. The same in the "Replying to" box above the typing box, on the PC and the phone, for old replies too; a click on the quote still jumps to the message.

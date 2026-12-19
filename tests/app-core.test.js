@@ -211,10 +211,29 @@ test("message retrieval filters combine query, type, links, and inclusive dates"
   assert.equal(core.messageMatchesFilters(image, { type: "image", dateFrom: "2026-11-14" }), false);
 });
 
-test("date filtering uses the same local calendar day shown in the conversation", () => {
+test("SC-51: a chat's day turns at 06:00; the betting day still turns at 05:00", () => {
+  assert.equal(core.chatDayOf(new Date(2026, 11, 18, 23, 58)), "2026-12-18");
+  assert.equal(core.chatDayOf(new Date(2026, 11, 19, 0, 4)), "2026-12-18");
+  assert.equal(core.chatDayOf(new Date(2026, 11, 19, 5, 59, 59, 999)), "2026-12-18");
+  assert.equal(core.chatDayOf(new Date(2026, 11, 19, 6, 0)), "2026-12-19");
+  assert.equal(core.chatDayOf(new Date(2027, 0, 1, 1, 0)), "2026-12-31");
+  assert.equal(core.chatDayOf(new Date(2027, 2, 1, 1, 0).toISOString()), "2027-02-28");
+  assert.equal(core.chatDayOf("not a date"), "");
+  assert.equal(core.rambleDayOf(new Date(2026, 11, 19, 5, 30)), "2026-12-19");
+  assert.equal(core.rambleDayOf(new Date(2026, 11, 19, 4, 59)), "2026-12-18");
+  // "Sent 31 Dec": the same day, and no year while the chat's year has not turned.
+  const newYear = new Date(2027, 0, 1, 1, 0);
+  assert.equal(core.sentDayText(newYear.toISOString(), newYear), "31 Dec");
+  assert.equal(core.sentDayText(newYear.toISOString(), new Date(2027, 0, 1, 7, 0)), "31 Dec 2026");
+  // The date filter finds a message under the day its line shows.
+  const night = { id: "night", text: "Night note", createdAt: new Date(2026, 11, 19, 0, 4).toISOString() };
+  assert.equal(core.messageMatchesFilters(night, { dateFrom: "2026-12-18", dateTo: "2026-12-18" }), true);
+  assert.equal(core.messageMatchesFilters(night, { dateFrom: "2026-12-19" }), false);
+});
+
+test("date filtering uses the same day shown in the conversation", () => {
   const message = { id: "late", text: "Late note", createdAt: "2026-11-09T02:30:00.000Z" };
-  const date = new Date(message.createdAt);
-  const localDay = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+  const localDay = core.chatDayOf(message.createdAt);
   assert.equal(core.messageMatchesFilters(message, { dateFrom: localDay, dateTo: localDay }), true);
 });
 

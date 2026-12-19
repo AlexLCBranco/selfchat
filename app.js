@@ -2978,10 +2978,11 @@ function formatTime(value) {
   return timeFormat.format(new Date(value));
 }
 
+// The day a message belongs to turns at 06:00 (SC-51, SelfChatAppCore.chatDayOf).
 function formatDay(value) {
-  const date = new Date(value);
-  const today = new Date();
-  const yesterday = new Date();
+  const date = SelfChatAppCore.chatDayDate(value);
+  const today = SelfChatAppCore.chatDayDate();
+  const yesterday = new Date(today);
   yesterday.setDate(today.getDate() - 1);
   if (date.toDateString() === today.toDateString()) return "Today";
   if (date.toDateString() === yesterday.toDateString()) return "Yesterday";
@@ -2989,10 +2990,9 @@ function formatDay(value) {
 }
 
 function formatSidebarTime(value) {
-  const date = new Date(value);
-  return date.toDateString() === new Date().toDateString()
+  return SelfChatAppCore.chatDayOf(value) === SelfChatAppCore.chatDayOf()
     ? formatTime(value)
-    : dayFormat.format(date);
+    : dayFormat.format(SelfChatAppCore.chatDayDate(value));
 }
 
 function scrollToBottom() {

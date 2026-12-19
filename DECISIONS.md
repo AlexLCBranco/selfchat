@@ -553,3 +553,7 @@ Reason: the owner types dash lines as separators (2026-12-18); nobody sends only
 ## 2026-12-18 — A reply's quote shows 3 lines, cut at a word (SC-50, v3.22.0)
 The quote in a reply bubble and the "Replying to" box show up to 3 lines; a longer text is cut by script after the last whole word that fits, with "…" (CSS line-clamp cuts inside words), and fitted again when the width changes. New replies save 400 characters of the original (`replyPreview`, shown only once the original is gone) instead of 240; older replies keep their 240.
 Reason: the owner found the one-line quote cut in the middle of a thought (2026-12-18); 400 characters is about what 3 lines hold at the quote's widest (520px).
+
+## 2026-12-19 — A chat's day turns at 06:00 (SC-51, v3.23.0)
+Before 06:00 local time a message belongs to the day before, in every day line, day word and the date filter (`chatDayOf`); `createdAt` and the shown clock time stay the real ones. The Bets chat's betting day stays 05:00, as in bettracker.
+Reason: the owner is often up past midnight, so a midnight line split one subject in two (2026-12-19); 06:00 is calendarkit's `DAY_TURNS_AT`.

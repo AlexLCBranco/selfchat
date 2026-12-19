@@ -2,6 +2,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const path = require("path");
 const { chromium } = require("playwright");
+const { chatDayOf } = require("../app-core.js");
 const { tempDir, removeDir, startServer, stopServer, request } = require("./helpers");
 
 // SC-36: a long chat draws only its newest messages and adds older ones as the list scrolls up.
@@ -127,7 +128,7 @@ test("a long chat draws its newest page at the bottom, adds older messages while
   // One date divider per day, none repeated where a page of older messages was joined on.
   const days = await page.evaluate(() => [...document.querySelectorAll("#messageList .day-divider")].map(item => item.textContent));
   assert.equal(new Set(days).size, days.length, "a day divider is repeated");
-  const allDays = new Set(Array.from({ length: ids.length }, (_, index) => new Date(Date.parse("2026-01-01T12:00:00Z") + (1000 - ids.length + index) * 3 * 3600000).toDateString()));
+  const allDays = new Set(Array.from({ length: ids.length }, (_, index) => chatDayOf(Date.parse("2026-01-01T12:00:00Z") + (1000 - ids.length + index) * 3 * 3600000)));
   assert.equal(days.length, allDays.size);
 
   // Keep scrolling up until the oldest message: everything is drawn, with the old divider.
