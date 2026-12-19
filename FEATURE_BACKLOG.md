@@ -53,6 +53,7 @@ IDs are SC-1, SC-2, ... (never reused or renumbered). Status: Candidate → Appr
 
 | ID | Feature | Notes |
 |---|---|---|
+| SC-51 | A chat's day turns at 06:00, not at midnight | Owner, 2026-12-19 ("my day on selfchat should start at like the same time as calendarkit"): a message sent at 00:04 landed under a new "Yesterday" line in the middle of one subject, and the real break (he sleeps, comes back hours later on another subject) got no line. Every day line and day word follows one rule: before 06:00 local time a message belongs to the day before (calendarkit's `DAY_TURNS_AT`, 06:00). Applies to `formatDay` and every place that groups or labels by day (chat list, All Messages, split view, section lines, "Today"/"Yesterday", the image viewer, Trash). One helper in `app-core.js` (`chatDayOf`), nothing stored: `createdAt` is unchanged, so old messages regroup by themselves. A message's own clock time stays the real time (00:04 shows 00:04). Not changed: the Bets chat's betting day stays 05:00, as in bettracker (`RAMBLE_DAY_START_HOUR`); say so in the report so the owner can ask for one hour everywhere. Tests (automatic): messages at 23:58, 00:04 and 05:59 share one day line and 06:00 starts the next; "Today"/"Yesterday" at 02:00 and at 07:00; a year change at 01:00 on 1 Jan; the Bets chat's day unchanged. **Batch:** A |
 
 ## Candidate
 
