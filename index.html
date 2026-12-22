@@ -13,7 +13,7 @@
   <link rel="icon" href="icon.svg?v=3" type="image/svg+xml">
   <link rel="apple-touch-icon" href="apple-touch-icon.png?v=1">
   <link rel="manifest" href="manifest.webmanifest" crossorigin="use-credentials">
-  <link rel="stylesheet" href="styles.css?v=65">
+  <link rel="stylesheet" href="styles.css?v=66">
 </head>
 <body>
   <div class="app" id="app" inert>
@@ -47,7 +47,7 @@
       </div>
       <div class="sidebar-foot">
         <span class="local-status"><span class="status-dot" aria-hidden="true"></span>Saved on this PC</span>
-        <span class="app-version" title="SelfChat version">v3.25.0</span>
+        <span class="app-version" title="SelfChat version">v3.26.0</span>
       </div>
     </aside>
 
@@ -361,6 +361,15 @@
       <div class="dialog-actions"><button class="button secondary" id="cancelSectionButton" type="button">Cancel</button><button class="button primary" type="submit">Save name</button></div>
     </form>
   </dialog>
+  <dialog id="todoTimeDialog" aria-labelledby="todoTimeTitle">
+    <form class="dialog-card compact" id="todoTimeForm">
+      <div class="dialog-label">TO-DO</div>
+      <h2 id="todoTimeTitle">Remind me</h2>
+      <label for="todoTimeInput">Day and time</label>
+      <input type="datetime-local" id="todoTimeInput" required>
+      <div class="dialog-actions"><button class="button secondary" id="removeTodoTimeButton" type="button">Remove time</button><button class="button secondary" id="cancelTodoTimeButton" type="button">Cancel</button><button class="button primary" type="submit">Save</button></div>
+    </form>
+  </dialog>
 
   <dialog id="projectsDialog">
     <form class="dialog-card compact" id="projectsForm">
@@ -582,6 +591,15 @@
     <button type="button" data-action="to-divider" hidden>Turn into divider</button>
     <button type="button" data-action="project" hidden>Set project</button>
     <button type="button" data-action="retag" hidden>Change game / bet</button>
+    <button type="button" data-action="todo-remind" hidden>Remind me</button>
+    <button type="button" data-action="todo-snooze" aria-expanded="false" hidden>Snooze</button>
+    <button type="button" data-action="todo-snooze-later" data-todo-choice="todo-snooze" hidden>Later today</button>
+    <button type="button" data-action="todo-snooze-tomorrow" data-todo-choice="todo-snooze" hidden>Tomorrow</button>
+    <button type="button" data-action="todo-snooze-week" data-todo-choice="todo-snooze" hidden>Next week</button>
+    <button type="button" data-action="todo-repeat" aria-expanded="false" hidden>Repeat</button>
+    <button type="button" data-action="todo-repeat-day" data-todo-choice="todo-repeat" data-repeat="day" hidden>Every day</button>
+    <button type="button" data-action="todo-repeat-week" data-todo-choice="todo-repeat" data-repeat="week" hidden>Every week</button>
+    <button type="button" data-action="todo-repeat-none" data-todo-choice="todo-repeat" hidden>Don't repeat</button>
     <button type="button" data-action="section">Add section above</button>
     <button type="button" data-action="select">Select</button>
     <button type="button" data-action="move">Move</button>
@@ -597,7 +615,7 @@
   <script src="store-core.js?v=3"></script>
   <script src="cloud-client.js?v=2"></script>
   <script src="device-store.js?v=1"></script>
-  <script src="app-core.js?v=29"></script>
-  <script src="app.js?v=77"></script>
+  <script src="app-core.js?v=30"></script>
+  <script src="app.js?v=78"></script>
 </body>
 </html>

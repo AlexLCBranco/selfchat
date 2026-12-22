@@ -189,7 +189,7 @@
     if (!message || !id || !createdAt) return null;
     const copy = JSON.parse(JSON.stringify(message));
     Object.assign(copy, { id, createdAt, editedAt: null });
-    ["updatedAt", "movedAt", "editHistory", "starredAt", "pinnedAt", "replyToId", "replyPreview", "doneAt"].forEach(field => delete copy[field]);
+    ["updatedAt", "movedAt", "editHistory", "starredAt", "pinnedAt", "replyToId", "replyPreview", "doneAt", "doneBefore", "snoozedUntil"].forEach(field => delete copy[field]);
     return copy;
   }
 
@@ -1116,11 +1116,160 @@
   function isTodo(message) {
     return Boolean(message) && message.type !== "divider" && message.type !== "sticker" && !message.replyToId;
   }
-  function isTodoDone(message) {
-    return isTodo(message) && Boolean(message.doneAt);
+  // SC-54: a ticked repeating to-do is open again from its next day on; nothing is written for that.
+  function isTodoDone(message, now = new Date()) {
+    return isTodo(message) && Boolean(message.doneAt) && !(message.repeat && chatDayOf(now) >= nextRepeatDay(message));
   }
-  function isTodoOpen(message) {
-    return isTodo(message) && !message.doneAt;
+  function isTodoOpen(message, now = new Date()) {
+    return isTodo(message) && !isTodoDone(message, now);
+  }
+
+  // ---- SC-54: times. A to-do's time is read from its text, unless `remindAt` is set (a time chosen
+  // by hand; "" when the time was removed). `snoozedUntil` stands before both until the next tick.
+  // `repeat` is { every: "day" | "week", from: "YYYY-MM-DD" }.
+  const dayPlus = (day, count) => {
+    const date = new Date(`${day}T12:00:00`);
+    date.setDate(date.getDate() + count);
+    return chatDayOf(date);
+  };
+  // The first day after the tick on which a repeating to-do is open again.
+  function nextRepeatDay(message) {
+    const doneDay = chatDayOf(message.doneAt);
+    if (message.repeat?.every !== "week") return dayPlus(doneDay, 1);
+    let day = dayPlus(message.repeat.from || doneDay, 7);
+    while (day <= doneDay) day = dayPlus(day, 7);
+    return day;
+  }
+  // A clock time on a chat day (which runs from 06:00 to 06:00).
+  function atOnChatDay(day, hours, minutes) {
+    const date = new Date(`${day}T12:00:00`);
+    if (hours < CHAT_DAY_START_HOUR) date.setDate(date.getDate() + 1);
+    date.setHours(hours, minutes, 0, 0);
+    return date;
+  }
+
+  const WEEKDAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
+  const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+  const MONTH_WORDS = "jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?";
+  // The time written in a text ("at 4ish pm", "tomorrow", "friday 10am", "in 2 hours", "25 dec"), as
+  // an ISO time, or null. Read as from when it was written. A day without a time is 09:00.
+  function readTodoTime(value, writtenAt) {
+    const written = new Date(writtenAt);
+    if (Number.isNaN(written.getTime())) return null;
+    const text = String(value || "").slice(0, 2000).toLowerCase().replace(/```[\s\S]*?```/g, " ").replace(/https?:\/\/\S+/g, " ");
+    if (/\b(yesterday|ago|last (?:night|week|month|(?:mon|tues|wednes|thurs|fri|satur|sun)day))\b/.test(text)) return null;
+    const today = chatDayOf(written);
+    let offset = null;
+    const after = text.match(/\bin (an?|half an|\d{1,3}) ?(minutes?|mins?|hours?|hrs?|h|days?|weeks?)\b/);
+    if (after) {
+      const count = after[1] === "half an" ? 0.5 : /^an?$/.test(after[1]) ? 1 : Number(after[1]);
+      if (/^(m|h)/.test(after[2])) return new Date(written.getTime() + count * (after[2][0] === "m" ? 60000 : 3600000)).toISOString();
+      offset = Math.ceil(count) * (after[2][0] === "w" ? 7 : 1);
+    }
+
+    const tonight = /\btonight\b/.test(text);
+    const part = tonight ? "evening" : text.match(/\b(?:this|tomorrow|tmrw|tmr|day|in the|at) (morning|afternoon|evening|night)\b/)?.[1] || null;
+    let hours = null;
+    let minutes = 0;
+    let unsure = false; // no am or pm: "at 7" may be 19:00
+    const meridiem = text.match(/(?<![\d.:])(\d{1,2})(?:[:.](\d{2}))?\s*(?:ish)?\s*([ap])\.?m\b/);
+    const clock = text.match(/(?<![\d:.])([01]?\d|2[0-3]):([0-5]\d)(?![\d:])/);
+    const plain = text.match(/(?:\b(?:at|by|around)|@) ?(\d{1,2})(?!\d)(?:ish| ?o'?clock|(?=\s*(?:$|[.,;!?)\n]|today|tonight|tomorrow|tmrw|tmr|(?:on|this|in the) |(?:mon|tue|wed|thu|fri|sat|sun))))/);
+    if (meridiem && Number(meridiem[1]) >= 1 && Number(meridiem[1]) <= 12 && Number(meridiem[2] || 0) < 60) {
+      hours = Number(meridiem[1]) % 12 + (meridiem[3] === "p" ? 12 : 0);
+      minutes = Number(meridiem[2] || 0);
+    } else if (clock) {
+      hours = Number(clock[1]);
+      minutes = Number(clock[2]);
+      unsure = hours > 0 && hours < 12 && !clock[1].startsWith("0");
+    } else if (plain && Number(plain[1]) >= 1 && Number(plain[1]) <= 23) {
+      hours = Number(plain[1]);
+      if (hours <= 6 && part !== "morning") hours += 12;
+      unsure = hours < 12;
+    } else if (/\b(?:noon|midday)\b/.test(text)) hours = 12;
+    else if (/\bat midnight\b/.test(text)) hours = 24;
+    if (hours !== null && unsure && part && part !== "morning") hours += 12;
+    if (part || !unsure) unsure = false;
+    const hasTime = hours !== null;
+
+    const weekday = text.match(/\b(sunday|monday|tuesday|wednesday|thursday|friday|saturday|tues?|wed|thur?s?|fri)\b/)
+      || text.match(/\b(?:on|this|next|by|until) (mon|sat|sun)\b/);
+    const date = text.match(new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?(?: of)? (${MONTH_WORDS})\\b`))
+      || (found => found && [found[0], found[2], found[1]])(text.match(new RegExp(`\\b(${MONTH_WORDS.replace("|may", "")}) (\\d{1,2})(?:st|nd|rd|th)?\\b`)));
+    let explicitToday = false;
+    if (offset === null) {
+      if (/\b(?:tomorrow|tmrw|tmr)\b/.test(text)) offset = 1;
+      else if (tonight || /\btoday\b/.test(text) || (part && /\bthis (?:morning|afternoon|evening)\b/.test(text))) {
+        if (!hasTime && !part) return null; // "today" alone names no time
+        offset = 0;
+        explicitToday = true;
+      } else if (date && Number(date[1]) >= 1 && Number(date[1]) <= 31) {
+        const start = new Date(`${today}T12:00:00`);
+        const month = MONTHS.indexOf(date[2].slice(0, 3));
+        let target = new Date(start.getFullYear(), month, Number(date[1]), 12);
+        if (target < start) target = new Date(start.getFullYear() + 1, month, Number(date[1]), 12);
+        if (target.getMonth() === month) offset = Math.round((target - start) / 86400000);
+      } else if (weekday) {
+        offset = (WEEKDAYS.indexOf(weekday[1].slice(0, 3)) - new Date(`${today}T12:00:00`).getDay() + 7) % 7;
+        if (offset === 0 && !(hasTime && new Date(`${today}T12:00:00`).setHours(hours, minutes, 0, 0) > written.getTime())) offset = 7;
+      } else if (/\bnext week\b/.test(text)) offset = 7;
+    }
+    if (offset === null && !hasTime) return null;
+    if (!hasTime) hours = part ? { morning: 9, afternoon: 15, evening: 20, night: 20 }[part] : 9;
+    const make = (dayOffset, hour) => {
+      const result = new Date(`${today}T12:00:00`);
+      if (offset === null) result.setFullYear(written.getFullYear(), written.getMonth(), written.getDate());
+      result.setDate(result.getDate() + dayOffset);
+      result.setHours(hour, minutes, 0, 0);
+      return result;
+    };
+    let result = make(offset || 0, hours);
+    if (tonight && hours < CHAT_DAY_START_HOUR) result = make(1, hours);
+    if ((offset === null || explicitToday) && unsure && result <= written) result = make(offset || 0, hours + 12);
+    if (offset === null && result <= written) result = make(1, hours);
+    return result.toISOString();
+  }
+
+  // When a to-do is due (ISO), or null.
+  function todoDueAt(message) {
+    if (!isTodo(message)) return null;
+    if (message.snoozedUntil) return message.snoozedUntil;
+    const base = typeof message.remindAt === "string" ? message.remindAt : readTodoTime(message.text ?? message.caption, message.createdAt);
+    if (!base || Number.isNaN(Date.parse(base))) return null;
+    if (!message.repeat || !message.doneAt) return base;
+    const time = new Date(base);
+    const next = atOnChatDay(nextRepeatDay(message), time.getHours(), time.getMinutes());
+    return next > time ? next.toISOString() : base;
+  }
+  function isTodoDue(message, now = new Date()) {
+    if (!isTodoOpen(message, now)) return false;
+    const due = todoDueAt(message);
+    return Boolean(due) && Date.parse(due) <= new Date(now).getTime();
+  }
+
+  // The fields each action sets (null removes one).
+  function todoTickFields(message, now = new Date()) {
+    if (isTodoDone(message, now)) return { doneAt: message.doneBefore || null, doneBefore: null };
+    return { doneAt: new Date(now).toISOString(), doneBefore: message.repeat && message.doneAt || null, snoozedUntil: null };
+  }
+  function todoSnoozeFields(choice, now = new Date()) {
+    const at = new Date(now);
+    at.setSeconds(0, 0); // due at the minute its chip shows
+    if (choice === "later") {
+      // Three hours on, but not into the night: 23:00 at the latest, or an hour on when that is near.
+      const later = new Date(at.getTime() + 3 * 3600000);
+      const evening = atOnChatDay(chatDayOf(at), 23, 0);
+      if (later <= evening) return { snoozedUntil: later.toISOString() };
+      return { snoozedUntil: (evening - at >= 3600000 ? evening : new Date(at.getTime() + 3600000)).toISOString() };
+    }
+    return { snoozedUntil: atOnChatDay(dayPlus(chatDayOf(at), choice === "week" ? 7 : 1), 9, 0).toISOString() };
+  }
+  // Starting, changing or ending a repeat starts from the to-do as it is now (open, with its time).
+  function todoRepeatFields(message, every, now = new Date()) {
+    const due = todoDueAt(message);
+    const fields = { repeat: every ? { every, from: chatDayOf(due || now) } : null, doneAt: null, doneBefore: null };
+    if (message.repeat && due && !message.snoozedUntil) fields.remindAt = due;
+    return fields;
   }
 
   // The order the To-do chat is drawn in, as a list of blocks:
@@ -1129,10 +1278,11 @@
   //   { type: "open", count }           the "Open" heading
   //   { type: "message", message, moved }   moved: drawn away from its own day
   //   { type: "section", section }
+  // A to-do whose time has come is at the top of "Open", whatever its day (SC-54).
   // First the days before the newest message's day (ticked to-dos, and what is no to-do), then
   // "Open" with every open to-do from those days, oldest first, then the newest day itself, whose
   // open to-dos end the list. Only the drawing order: no message is changed.
-  function todoLayout(messages, sections = []) {
+  function todoLayout(messages, sections = [], now = new Date()) {
     const list = messages || [];
     const days = new Map();
     const dayEntry = (day, at) => {
@@ -1144,22 +1294,26 @@
       return day > latest ? day : latest;
     }, "");
     const moved = [];
+    const due = [];
     let openCount = 0;
     buildTimeline(list, sections).forEach(item => {
       const at = item.type === "section" ? item.section.at : item.message.createdAt;
       const day = chatDayOf(at);
       if (item.type === "section") return void dayEntry(day, at).rest.push({ type: "section", section: item.section });
       const { message } = item;
-      if (isTodoOpen(message)) {
+      if (isTodoOpen(message, now)) {
         openCount += 1;
+        if (isTodoDue(message, now)) return void due.push(message);
         if (day < newestDay) return void moved.push(message);
       }
       const entry = dayEntry(day, at);
-      if (isTodoDone(message)) entry.done.push(message);
+      if (isTodoDone(message, now)) entry.done.push(message);
       else entry.rest.push({ type: "message", message, moved: false });
     });
     const blocks = [];
-    const openBlocks = openCount ? [{ type: "open", count: openCount }, ...moved.map(message => ({ type: "message", message, moved: true }))] : [];
+    const dueTime = new Map(due.map(message => [message, Date.parse(todoDueAt(message))]));
+    due.sort((a, b) => dueTime.get(a) - dueTime.get(b));
+    const openBlocks = openCount ? [{ type: "open", count: openCount }, ...[...due, ...moved].map(message => ({ type: "message", message, moved: true }))] : [];
     let openPlaced = false;
     [...days.values()].sort((a, b) => a.day.localeCompare(b.day)).forEach(entry => {
       if (!openPlaced && entry.day >= newestDay) {
@@ -1196,5 +1350,5 @@
     return result;
   }
 
-  return { isTodo, isTodoDone, isTodoOpen, todoLayout, applyFields, withoutFields, CHAT_POWERS, chatPower, chatWithMostDividers, powerChatId, setChatPower, CHAT_DAY_START_HOUR, chatDayOf, chatDayDate, RAMBLE_DAY_START_HOUR, rambleDayOf, normalizeRambleList, normalizeRamble, rambleFieldFor, rambleTagText, parseRambleAddress, rambleBetGames, rambleViewMatcher, rambleViewTitle, setMessageRamble, findSecrets, needsSecretWarning, draftsWithoutSecrets, SECRET_WARNING, isBatchDivider, looksLikeDashDivider, isDashDividerText, batchNumbers, batchCopyText, batchImages, DEFAULT_PROJECTS, normalizeProjectName, parseProjectList, lastUsedProject, projectChoices, setMessageProject, ITEM_KINDS, normalizeKind, nextKind, setMessageKind, parseReceipt, normalizeReceiptOutcome, receiptTags, applyReceipt, batchReceiptStatus, receiptStatusText, batchSentStatus, sentDayText, setBatchSent, createTextSendController, sortChatsByPinAndActivity, groupGlobalMessages, reorderChat, moveChatByOffset, setChatPinned, setMessageFlag, messageMatchesFilters, normalizeMessageTags, setChatNote, resolveSplitChatId, duplicateMessage, parseFencedCode, moveMessages, moveMessagesToTrash, undoMessagesToTrash, messagePlainText, copySelectedText, chatSections, normalizeSectionName, addSection, renameSection, removeSection, sectionTimeBefore, buildTimeline, messagesBelowSection, sectionCopyText, resolveReply, createAttachmentBatch, messageImages, fitTextAtWord };
+  return { readTodoTime, todoDueAt, isTodoDue, todoTickFields, todoSnoozeFields, todoRepeatFields, isTodo, isTodoDone, isTodoOpen, todoLayout, applyFields, withoutFields, CHAT_POWERS, chatPower, chatWithMostDividers, powerChatId, setChatPower, CHAT_DAY_START_HOUR, chatDayOf, chatDayDate, RAMBLE_DAY_START_HOUR, rambleDayOf, normalizeRambleList, normalizeRamble, rambleFieldFor, rambleTagText, parseRambleAddress, rambleBetGames, rambleViewMatcher, rambleViewTitle, setMessageRamble, findSecrets, needsSecretWarning, draftsWithoutSecrets, SECRET_WARNING, isBatchDivider, looksLikeDashDivider, isDashDividerText, batchNumbers, batchCopyText, batchImages, DEFAULT_PROJECTS, normalizeProjectName, parseProjectList, lastUsedProject, projectChoices, setMessageProject, ITEM_KINDS, normalizeKind, nextKind, setMessageKind, parseReceipt, normalizeReceiptOutcome, receiptTags, applyReceipt, batchReceiptStatus, receiptStatusText, batchSentStatus, sentDayText, setBatchSent, createTextSendController, sortChatsByPinAndActivity, groupGlobalMessages, reorderChat, moveChatByOffset, setChatPinned, setMessageFlag, messageMatchesFilters, normalizeMessageTags, setChatNote, resolveSplitChatId, duplicateMessage, parseFencedCode, moveMessages, moveMessagesToTrash, undoMessagesToTrash, messagePlainText, copySelectedText, chatSections, normalizeSectionName, addSection, renameSection, removeSection, sectionTimeBefore, buildTimeline, messagesBelowSection, sectionCopyText, resolveReply, createAttachmentBatch, messageImages, fitTextAtWord };
 });

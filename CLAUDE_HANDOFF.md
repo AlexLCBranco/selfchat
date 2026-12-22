@@ -27,6 +27,12 @@ Implementation-continuity record. Keep the states **Implemented**, **Tested**, *
 - **Not measured:** CPU of login, reference checks and stage commits on Cloudflare's machines (PBKDF2 at 5,000 iterations ~2 ms on this PC).
 - **Next (SC-22c, owner's go needed):** serve the app from the Worker (gated by the session); teach `store-core.js` the `staged`/`stageCommit` ops; switch the app's client to the cloud API with clock-then-tick and the close-tab warning; PC copy, second backup, migration verified message by message, switch-over with the owner's approval.
 
+## SC-54 to-do times, snooze, repeat (2026-12-22, v3.26.0) — built except the phone notification
+
+- **Implemented:** `app-core.js`: `readTodoTime` (time from the text, as from when it was written), `todoDueAt`, `isTodoDue`, `todoTickFields`, `todoSnoozeFields`, `todoRepeatFields`; `isTodoDone`/`isTodoOpen` and `todoLayout` take `now`. Fields: `remindAt` (ISO, or "" = removed), `snoozedUntil`, `repeat` `{ every, from }`, `doneBefore` (for unticking a repeating item). `app.js`: time chip and `#todoTimeDialog`, menu entries `todo-*`, `checkTodoClock` every 10 s redraws only when something became due or open. All saved through SC-53's queue, so they work offline.
+- **Tested:** `tests/todo-reminders.test.js` (5, fake clock).
+- **Not built, waits for the owner (row stays in the backlog):** the phone notification. Cloudflare's documentation (read 2026-12-22) says Durable Object alarms and storage are in the free plan (100,000 requests a day, one alarm per object, 50 outbound requests per run); it states no timing precision and no free-plan CPU figure for alarms. **Not tried** on an account. It needs his yes for: the notification permission on the phone, a new Worker secret (the Web Push signing key), storing the phone's push address in the cloud, and a throwaway Cloudflare account for the check.
+
 ## SC-53 To-do chat (2026-12-22, v3.25.0)
 
 - **Implemented:** `app-core.js`: `todo` in `CHAT_POWERS`; `isTodo` / `isTodoDone` / `isTodoOpen` (field `doneAt`); `todoLayout(messages, sections)` gives the drawing order as blocks (day, fold, open heading, message, section); `applyFields` / `withoutFields`. `app.js` "SC-53: the To-do chat": `todoListHtml` draws the open chat and the split view; `renderMessages` draws the whole list there (no paging) and `insertMessageElement` / `refreshDayDividers` / `ensureMessageDrawn` redraw instead of patching; an open inline edit is kept over a redraw.

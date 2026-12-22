@@ -880,3 +880,14 @@ button.ramble-tag:hover { background: rgba(0,0,0,.35); }
 .todo-open-head { align-self: stretch; margin: 18px 0 8px; padding-bottom: 5px; border-bottom: 1px solid var(--border); color: var(--accent); font-size: 12px; font-weight: 700; }
 .todo-day { color: rgba(230,245,241,.65); font-size: 10px; }
 .chat-row-preview.todo-count { color: var(--accent); }
+/* SC-54: a to-do's time, "Due" and repeat; the menu's snooze and repeat choices. */
+.todo-time, .todo-repeat { display: inline-flex; align-items: center; gap: 4px; padding: 0 8px; border: 1px solid rgba(230,245,241,.35); border-radius: 999px; color: #d7e6e2; background: rgba(0,0,0,.15); font-family: inherit; font-size: 11px; line-height: 19px; white-space: nowrap; }
+.todo-repeat { border-color: transparent; }
+button.todo-time { cursor: pointer; }
+button.todo-time:hover, button.todo-time:focus-visible { outline: 0; background: rgba(0,0,0,.35); }
+.todo-time svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.todo-time.due { border-color: #ffd54f; color: #111b21; background: #ffd54f; font-weight: 700; }
+button.todo-time.due:hover, button.todo-time.due:focus-visible { background: #ffe082; }
+@media (pointer: coarse) { button.todo-time { line-height: 27px; } }
+.context-menu [data-todo-choice] { padding-left: 24px; color: #aebac1; }
+#todoTimeInput { color-scheme: dark; }

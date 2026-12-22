@@ -1770,7 +1770,7 @@ function messageArticleHtml(message, query = "", activeMatchId = null, readOnly 
     </button>`}
     ${replyQuoteHtml(message)}${title}<div class="message-content">${content}</div>${tags}
     ${long ? `<button class="message-collapse-button" type="button" data-toggle-message-collapse>${expanded ? "Show less" : "Read more"}</button>` : ""}
-    <div class="message-foot">${todo ? todoDayHtml(message) : ""}${rambleTagHtml(message, readOnly)}${projectChipHtml(message, readOnly)}${kindChipHtml(message, readOnly)}${receiptTagsHtml(message)}<span class="message-meta">${messageMetaHtml(message)}</span></div>
+    <div class="message-foot">${todo ? todoDayHtml(message) + todoTimeHtml(message, readOnly) : ""}${rambleTagHtml(message, readOnly)}${projectChipHtml(message, readOnly)}${kindChipHtml(message, readOnly)}${receiptTagsHtml(message)}<span class="message-meta">${messageMetaHtml(message)}</span></div>
   </article>`;
 }
 
@@ -2921,6 +2921,7 @@ function startInlineMessageEdit(messageId) {
       await saveState();
       updateEditedMessageElement(message);
       cancelInlineMessageEdit();
+      if (isTodoChat(message.chatId)) redrawTodoLists(); // the time in the text may be another one now
       renderChats();
       restoreScrollAnchor(anchor);
     } catch (_) {
@@ -4803,6 +4804,7 @@ function openMessageContextMenu(messageElement, x, y) {
   retagAction.textContent = retagIds.length > 1 ? `Change game / bet of ${retagIds.length} messages` : selectedMessage?.ramble ? "Change game / bet" : "Add game / bet";
   retagAction.disabled = !connectedNow();
   retagAction.title = connectedNow() ? "" : "Needs a connection";
+  drawTodoMenu(selectedMessage);
   elements.contextMenu.hidden = false;
   elements.contextMenu.style.top = `${Math.max(6, Math.min(y, window.innerHeight - Math.max(465, elements.contextMenu.offsetHeight + 6)))}px`;
   elements.contextMenu.querySelector("button:not([hidden])")?.focus();
@@ -5142,6 +5144,7 @@ elements.contextMenu.addEventListener("click", async event => {
   const action = event.target.dataset.action;
   const message = state.messages.find(item => item.id === contextMessageId);
   if (!action || !message) return;
+  if (handleTodoAction(action, message)) return;
   if (action === "reply") startReply(message.id);
   if (action === "copy") {
     await navigator.clipboard.writeText(messagePlainText(message));
@@ -5350,6 +5353,7 @@ function todoDayHtml(message) {
 }
 
 function todoListHtml(messages, sections, articleHtml, splitView = false) {
+  todoSignature = todoSignatureNow();
   const blocks = SelfChatAppCore.todoLayout(messages, sections);
   movedTodoIds = new Set(blocks.filter(block => block.moved).map(block => block.message.id));
   const html = blocks.map(block => {
@@ -5400,7 +5404,8 @@ function detachInlineEdit() {
 function handleTodoClick(event) {
   const fold = event.target.closest("[data-todo-fold]");
   const tick = event.target.closest("[data-todo-tick]");
-  if (!fold && !tick) return false;
+  const time = event.target.closest("[data-todo-time]");
+  if (!fold && !tick && !time) return false;
   event.preventDefault();
   event.stopPropagation();
   if (fold) {
@@ -5409,7 +5414,8 @@ function handleTodoClick(event) {
     const inSplit = Boolean(fold.closest("#splitMessageList"));
     redrawTodoLists();
     (inSplit ? elements.splitMessageList : elements.messageList).querySelector(`[data-todo-fold="${day}"]`)?.focus({ preventScroll: true });
-  } else toggleTodo(tick.closest("[data-message-id]").dataset.messageId);
+  } else if (time) openTodoTimeDialog(time.closest("[data-message-id]").dataset.messageId);
+  else toggleTodo(tick.closest("[data-message-id]").dataset.messageId);
   return true;
 }
 
@@ -5417,9 +5423,117 @@ function toggleTodo(messageId) {
   const message = state.messages.find(item => item.id === messageId);
   if (!message) return;
   const done = !SelfChatAppCore.isTodoDone(message);
-  changeTodo(messageId, { doneAt: done ? new Date().toISOString() : null });
-  if (done) showToast("Done", 4000, { label: "Undo", run: () => changeTodo(messageId, { doneAt: null }) });
+  const set = SelfChatAppCore.todoTickFields(message);
+  const before = Object.fromEntries(Object.keys(set).map(field => [field, message[field] ?? null]));
+  changeTodo(messageId, set);
+  if (done) showToast("Done", 4000, { label: "Undo", run: () => changeTodo(messageId, before) });
 }
+
+// ---- SC-54: times, "Due", snooze and repeat. Shown while SelfChat is open; nothing rings.
+const TODO_REPEAT_LABELS = { day: "Every day", week: "Every week" };
+function formatTodoTime(value) {
+  const day = SelfChatAppCore.chatDayOf(value);
+  const days = Math.round((Date.parse(`${day}T12:00:00Z`) - Date.parse(`${SelfChatAppCore.chatDayOf()}T12:00:00Z`)) / DAY_MS);
+  const name = days === 1 ? "Tomorrow" : days > 1 && days < 7 ? SelfChatAppCore.chatDayDate(value).toLocaleDateString(undefined, { weekday: "long" }) : formatDay(value);
+  return `${name} ${formatTime(value)}`;
+}
+
+function todoTimeHtml(message, readOnly) {
+  const repeat = message.repeat ? `<span class="todo-repeat">↻ ${TODO_REPEAT_LABELS[message.repeat.every] || "Repeats"}</span>` : "";
+  const at = SelfChatAppCore.isTodoOpen(message) || message.repeat ? SelfChatAppCore.todoDueAt(message) : null;
+  if (!at) return repeat;
+  const due = SelfChatAppCore.isTodoDue(message);
+  const label = `${due ? "Due · " : ""}${escapeHtml(formatTodoTime(at))}`;
+  const icon = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg>';
+  return (readOnly ? `<span class="todo-time${due ? " due" : ""}">${icon}${label}</span>`
+    : `<button class="todo-time${due ? " due" : ""}" type="button" data-todo-time title="Change or remove the time">${icon}${label}</button>`) + repeat;
+}
+
+// What the passing of time changes: which to-dos are open, which are due, and the day's name.
+let todoSignature = "";
+function todoSignatureNow() {
+  const chatId = powerChatId("todo");
+  if (!chatId) return "";
+  const open = state.messages.filter(message => message.chatId === chatId && SelfChatAppCore.isTodoOpen(message));
+  return JSON.stringify([SelfChatAppCore.chatDayOf(), open.map(message => [message.id, SelfChatAppCore.isTodoDue(message)])]);
+}
+function checkTodoClock() {
+  if (appBlocked || messageDrag || marqueeSelection) return;
+  const now = todoSignatureNow();
+  if (now === todoSignature) return;
+  todoSignature = now;
+  redrawTodoLists();
+  renderChats();
+}
+setInterval(checkTodoClock, 10000);
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") checkTodoClock(); });
+
+function drawTodoMenu(message) {
+  const open = !globalViewOpen && Boolean(message) && isTodoChat(message.chatId) && SelfChatAppCore.isTodoOpen(message);
+  const item = name => elements.contextMenu.querySelector(`[data-action="${name}"]`);
+  item("todo-remind").hidden = !open || Boolean(SelfChatAppCore.todoDueAt(message));
+  ["todo-snooze", "todo-repeat"].forEach(name => {
+    item(name).hidden = !open;
+    item(name).setAttribute("aria-expanded", "false");
+  });
+  elements.contextMenu.querySelectorAll("[data-todo-choice]").forEach(button => { button.hidden = true; });
+}
+
+// Returns whether the menu entry was one of the to-do's.
+function handleTodoAction(action, message) {
+  if (!action.startsWith("todo-")) return false;
+  if (action === "todo-snooze" || action === "todo-repeat") {
+    const button = elements.contextMenu.querySelector(`[data-action="${action}"]`);
+    const show = button.getAttribute("aria-expanded") !== "true";
+    button.setAttribute("aria-expanded", String(show));
+    elements.contextMenu.querySelectorAll(`[data-todo-choice="${action}"]`).forEach(choice => {
+      choice.hidden = !show || (choice.dataset.action === "todo-repeat-none" && !message.repeat);
+      if (choice.dataset.repeat) choice.disabled = message.repeat?.every === choice.dataset.repeat;
+    });
+    const menu = elements.contextMenu;
+    menu.style.top = `${Math.max(6, Math.min(menu.offsetTop, window.innerHeight - menu.offsetHeight - 6))}px`;
+    return true;
+  }
+  closeContextMenu();
+  if (action === "todo-remind") openTodoTimeDialog(message.id);
+  else if (action.startsWith("todo-snooze-")) {
+    const set = SelfChatAppCore.todoSnoozeFields(action.slice("todo-snooze-".length));
+    changeTodo(message.id, set);
+    showToast(`Snoozed until ${formatTodoTime(set.snoozedUntil)}`, 3000);
+  } else {
+    const every = { "todo-repeat-day": "day", "todo-repeat-week": "week" }[action] || null;
+    changeTodo(message.id, SelfChatAppCore.todoRepeatFields(message, every));
+    showToast(every ? `Repeats ${TODO_REPEAT_LABELS[every].toLowerCase()}` : "No longer repeats", 3000);
+  }
+  return true;
+}
+
+let todoTimeMessageId = null;
+function openTodoTimeDialog(messageId) {
+  const message = state.messages.find(item => item.id === messageId);
+  if (!message) return;
+  todoTimeMessageId = messageId;
+  const at = SelfChatAppCore.todoDueAt(message);
+  // A new reminder starts at the next full hour.
+  const date = at ? new Date(at) : new Date(Math.ceil((Date.now() + 60000) / 3600000) * 3600000);
+  const two = value => String(value).padStart(2, "0");
+  $("#todoTimeInput").value = `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}T${two(date.getHours())}:${two(date.getMinutes())}`;
+  $("#todoTimeTitle").textContent = at ? "Change the time" : "Remind me";
+  $("#removeTodoTimeButton").hidden = !at;
+  $("#todoTimeDialog").showModal();
+}
+$("#todoTimeForm").addEventListener("submit", event => {
+  event.preventDefault();
+  const date = new Date($("#todoTimeInput").value);
+  if (Number.isNaN(date.getTime())) return;
+  $("#todoTimeDialog").close();
+  changeTodo(todoTimeMessageId, { remindAt: date.toISOString(), snoozedUntil: null });
+});
+$("#removeTodoTimeButton").addEventListener("click", () => {
+  $("#todoTimeDialog").close();
+  changeTodo(todoTimeMessageId, { remindAt: "", snoozedUntil: null });
+});
+$("#cancelTodoTimeButton").addEventListener("click", () => $("#todoTimeDialog").close());
 
 function redrawTodoLists() {
   if (globalViewOpen) return renderGlobalConversation({ scroll: false });

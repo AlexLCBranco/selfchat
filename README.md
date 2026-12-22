@@ -14,6 +14,8 @@ Chat powers (SC-42): the batch tools above live in the Backlog chat only (chat m
 
 To-do chat (SC-53): right-click (or long-press) a chat → Make To-do chat. Every message there has a tick box (not dividers, stickers or replies). Ticked ones go under their day's "Done" fold; open ones from earlier days are kept together under "Open" at the bottom, and the chat list shows how many are open. Ticks also work without a connection.
 
+To-do times (SC-54): a time written in a to-do ("at 4ish pm", "tomorrow", "friday 10am") shows as a clock chip; click it to change or remove it, or use "Remind me" in the menu of one without a time. At its time the item is marked "Due" and goes to the top of "Open" while SelfChat is open; nothing rings yet. The menu also has Snooze (later today, tomorrow, next week) and Repeat (every day, every week).
+
 Stickers on pictures (SC-41): with pictures waiting to send, pick a sticker and it goes on them; on a picture message already sent, its menu has Add sticker, Change sticker and Remove sticker.
 
 Passwords and keys (SC-35): a message, caption or edit that looks like a password or key (a GitHub, Cloudflare or similar token, or one long word of mixed letters and digits) asks first: "This looks like a password or key. Save it as a message?" "Don't save" (also Enter or Escape) keeps the text where it was and saves nothing, not even as a draft; "Save anyway" saves it unchanged. The check runs on the device only.
