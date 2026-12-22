@@ -4,6 +4,8 @@ Shipped work only, newest first. Planned work is in `FEATURE_BACKLOG.md`, never 
 Entries before 2026-11-24 were backfilled from the old status table in `FEATURE_BACKLOG.md`.
 
 ## 2026-12-22
+- Fix — no more false "The cloud returned less than this device saw" (v3.24.1)
+  SelfChat no longer blocks itself when a message is stored at the same moment it checks the cloud's log; a log that really is shorter or different still blocks.
 - SC-52 — Bets chat: change the game or bet of the selected messages from the selection bar (v3.24.0)
   With messages selected in the Bets chat, the bar at the top has a "Game / bet" button before "Move": pick a game or bet once and all of them get it, then the selection ends; without a connection the button is greyed out.
 

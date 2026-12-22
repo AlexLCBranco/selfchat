@@ -181,6 +181,51 @@ test("a big change made elsewhere (staged import) appears all at once; the data 
   await context.close();
 });
 
+// The app asks the cloud how long the log is; `answer(real)` is what it is told, and a message is
+// stored while that answer is on its way.
+async function sendWhileHeadIsOnItsWay(text, answer) {
+  const context = await browser.newContext();
+  const page = await signedInPage(context);
+  await page.waitForFunction(() => !seenAtStart && !gapFillTimer);
+  let asked, release;
+  const wasAsked = new Promise(resolve => { asked = resolve; });
+  const released = new Promise(resolve => { release = resolve; });
+  await page.route("**/api/head", async route => {
+    const real = await (await route.fetch()).json();
+    asked();
+    await released;
+    await route.fulfill({ json: answer(real) });
+  }, { times: 1 });
+  await page.evaluate(() => { window.syncResult = syncWithCloud().then(() => "ok", error => error.code); });
+  await wasAsked;
+  const before = await page.evaluate(() => serverSeq);
+  await page.fill("#messageInput", text);
+  await page.press("#messageInput", "Enter");
+  await page.waitForFunction(seq => serverSeq > seq, before);
+  release();
+  const result = await page.evaluate(() => window.syncResult);
+  return { context, page, result };
+}
+
+test("a message stored while the app asks how long the log is raises no alarm; a log that is shorter or different still blocks", async () => {
+  const stale = await sendWhileHeadIsOnItsWay("stored meanwhile", real => real);
+  assert.equal(stale.result, "ok");
+  assert.equal(await stale.page.isHidden("#storageScreen"), true);
+  await stale.page.waitForSelector('#messageList .message-text:text-is("stored meanwhile")');
+  await stale.context.close();
+
+  for (const [name, answer] of [
+    ["shorter than when it asked", real => ({ ...real, seq: real.seq - 1 })],
+    ["the same length but different", real => ({ ...real, hash: "0".repeat(64) })]
+  ]) {
+    const { context, page, result } = await sendWhileHeadIsOnItsWay(`sent, ${name}`, answer);
+    assert.equal(result, "SHORTER", name);
+    await page.waitForSelector("#storageScreen:has-text('returned less than this device saw')");
+    assert.equal(await page.isHidden("#app"), true, name);
+    await context.close();
+  }
+});
+
 test("a device that saw more records than the cloud now returns refuses to show anything", async () => {
   const context = await browser.newContext();
   const page = await signedInPage(context);

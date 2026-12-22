@@ -27,6 +27,12 @@ Implementation-continuity record. Keep the states **Implemented**, **Tested**, *
 - **Not measured:** CPU of login, reference checks and stage commits on Cloudflare's machines (PBKDF2 at 5,000 iterations ~2 ms on this PC).
 - **Next (SC-22c, owner's go needed):** serve the app from the Worker (gated by the session); teach `store-core.js` the `staged`/`stageCommit` ops; switch the app's client to the cloud API with clock-then-tick and the close-tab warning; PC copy, second backup, migration verified message by message, switch-over with the owner's approval.
 
+## Fix: false "The cloud returned less than this device saw" (2026-12-22, v3.24.1)
+
+- **Cause (reproduced on v3.23.0):** `syncWithCloud` compared the `/api/head` answer with `serverSeq` as it was when the answer arrived; a message stored while the answer was on its way made it look shorter. It also made cloud browser tests fail now and then ("element is not visible").
+- **Implemented:** `app.js` `syncWithCloud`: the answer must reach `serverSeq` as it was when asked, and the record it names must have the same hash in `cloudRecords`. Shorter or different logs still block.
+- **Tested:** `cloud/test/app-cloud.test.mjs` (1 new; fails on v3.24.0): stale answer, shorter log, same length with another hash.
+
 ## SC-52 "Game / bet" in the selection bar (2026-12-22, v3.24.0)
 
 - **Implemented:** `index.html` `#retagSelectedButton`; `app.js` `updateRetagSelectedButton()` (called where the selection bar is drawn, on `setServerReachable`, and on online/offline), its click opens `openRetagPicker` on the first selected message; `saveRetag` clears the selection after a successful save when the changed message was selected (also from the menu). `styles.css`: disabled look for the bar's buttons. No change to what is stored or how.

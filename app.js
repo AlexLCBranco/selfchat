@@ -345,8 +345,12 @@ function scheduleGapFill() {
 let seenAtStart = null;
 let awaitedChat = null;
 async function syncWithCloud() {
+  // A message can be stored while this answer is on its way, so the answer may be older than what
+  // this device holds by now. It must reach what the device held when it asked, and the record it
+  // names must be the same one here.
+  const askedAt = serverSeq;
   const head = await cloudCall(cloud => cloud.request("/api/head"));
-  if (head.seq < serverSeq || (head.seq === serverSeq && head.hash !== serverHash)) {
+  if (head.seq < askedAt || (head.seq <= serverSeq && head.hash !== cloudRecords[head.seq - 1]?.hash)) {
     const error = new Error(`This device has ${serverSeq} log records; the cloud now has ${head.seq}${head.seq >= serverSeq ? " and they differ" : ""}.`);
     showStorageScreen({ title: "The cloud returned less than this device saw", message: `${error.message} Nothing has been changed and nothing will be shown until this is understood. The PC copy and the second backup keep everything they already have.`, retry: true });
     throw Object.assign(error, { code: "SHORTER" });
