@@ -47,6 +47,7 @@ Listed at the top of `src/app.js`. Every route needs a session except `/api/logi
 3. `npm run hash-password` (the owner types the password; it is never written down), then `npx wrangler secret put OWNER_PASSWORD_HASH` and paste the result. A new password signs every device out.
 4. `npx wrangler secret put READER_TOKENS` with the JSON of token hashes.
 4b. (SC-39) `npx wrangler secret put RAMBLE_KEY`: the same 24+ character key as bettracker's `RAMBLE_KEY` (Vercel), so `GET /api/ramble?date=` can read the day's games and bets. Without it the Bets chat says the key is not set. `RAMBLE_URL` (a plain variable) points it at another bettracker; the default is `https://gauntlet-home.vercel.app/bets/api/ramble`.
+4c. (SC-54) `PUSH_KEY`: the key that signs to-do notifications, a P-256 private key as JWK. Made and stored without being shown: `node scripts/push-key.mjs`. A new key means turning "Ring for to-dos on this device" on again on each device. Without it that button says the key is not set.
 5. `npm run copy-app`, then `npx wrangler deploy`.
 
 ## Not covered here

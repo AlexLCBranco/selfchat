@@ -27,13 +27,20 @@ Implementation-continuity record. Keep the states **Implemented**, **Tested**, *
 - **Not measured:** CPU of login, reference checks and stage commits on Cloudflare's machines (PBKDF2 at 5,000 iterations ~2 ms on this PC).
 - **Next (SC-22c, owner's go needed):** serve the app from the Worker (gated by the session); teach `store-core.js` the `staged`/`stageCommit` ops; switch the app's client to the cloud API with clock-then-tick and the close-tab warning; PC copy, second backup, migration verified message by message, switch-over with the owner's approval.
 
-## SC-54 to-do times, snooze, repeat (2026-12-22, v3.26.0) — built except the phone notification
+## SC-54 the phone notification (2026-12-22, v3.27.0)
+
+- **Implemented:** `cloud/src/reminders.js` (`Reminders`: list, add, phone, forget, take, alarm, push), used by `LiveHub` in `cloud/src/index.js`; routes `/api/reminders...` in `cloud/src/app.js`; `todoReminders` in `app-core.js`; in `app.js` `scheduleReminders`/`sendReminders` (after every stored change and sync, from `persistedState`), `startRinging`/`stopRinging` (Settings button, sign-out); in `service-worker.js` `ring`, `push`, `notificationclick`, and the reminder of a message sent with SelfChat closed (`item.reminder` in the send queue). See `DECISIONS.md`.
+- **Rules:** a list from a device behind the log is refused (`seq`); a push that fails is tried again after 1, 5, 15 and 60 minutes; a 404/410 forgets the address; what rang is kept 24 hours.
+- **Tested:** `cloud/test/reminders.test.mjs` (9, fake clock), `cloud/test/reminders-e2e.test.mjs` (2, real alarm in the local runtime, stand-in push service), `tests/todo-reminders.test.js` (1 new). On a throwaway Cloudflare account with real Chrome and Google's real push service: rang 1 s after its time with SelfChat closed. **Not tested:** the owner's phone itself (its permission prompt, and sound with the phone locked).
+- **Checks 2026-12-22:** root `npm test` 221/221; `cloud` 94/95: `app-cloud.test.mjs` could not delete its temp folder on Windows (EPERM, a file still locked) after its 9 tests passed; 9/9 alone. Seen before; the cause of the lock is not found.
+- Chrome can take about 25 s to get its first push address; the button says "Turning on…" meanwhile.
+
+## SC-54 to-do times, snooze, repeat (2026-12-22, v3.26.0)
 
 - **Implemented:** `app-core.js`: `readTodoTime` (time from the text, as from when it was written), `todoDueAt`, `isTodoDue`, `todoTickFields`, `todoSnoozeFields`, `todoRepeatFields`; `isTodoDone`/`isTodoOpen` and `todoLayout` take `now`. Fields: `remindAt` (ISO, or "" = removed), `snoozedUntil`, `repeat` `{ every, from }`, `doneBefore` (for unticking a repeating item). `app.js`: time chip and `#todoTimeDialog`, menu entries `todo-*`, `checkTodoClock` every 10 s redraws only when something became due or open. All saved through SC-53's queue, so they work offline.
 - **Tested:** `tests/todo-reminders.test.js` (5, fake clock).
 - **Checks 2026-12-22:** `node --check` list; root `npm test` 220/220; `cloud` 84/84 (one file's temp folder could not be deleted on Windows after its 9 tests passed; it passes on rerun). **Pushed and deployed** as v3.26.0 (Worker version ad9f13d3); the page answers and `/api/head` refuses without a sign-in. The version was not read on the live page (it is behind the password).
 - **Test races fixed (no app change):** `picture-sticker` (typed before the edit box placed its cursor; also failed on v3.24.1) and `rambles` (counted a request too early). Seen once under load and not explained: `phone.test.mjs` "background send" reported 0 sent.
-- **Not built, waits for the owner (row stays in the backlog):** the phone notification. Cloudflare's documentation (read 2026-12-22) says Durable Object alarms and storage are in the free plan (100,000 requests a day, one alarm per object, 50 outbound requests per run); it states no timing precision and no free-plan CPU figure for alarms. **Not tried** on an account. It needs his yes for: the notification permission on the phone, a new Worker secret (the Web Push signing key), storing the phone's push address in the cloud, and a throwaway Cloudflare account for the check.
 
 ## SC-53 To-do chat (2026-12-22, v3.25.0)
 

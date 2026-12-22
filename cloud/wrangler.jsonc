@@ -1,7 +1,8 @@
 {
   // SelfChat cloud server. Secrets: OWNER_PASSWORD_HASH (npm run hash-password) and READER_TOKENS
   // (JSON { name: SHA-256 of token } for the PC copy and the second backup), and RAMBLE_KEY (SC-39: the
-  // key for reading bettracker's day list; same value as bettracker's RAMBLE_KEY). See README.md.
+  // key for reading bettracker's day list; same value as bettracker's RAMBLE_KEY), and
+  // PUSH_KEY (SC-54: signs the to-do notifications; made by scripts/push-key.mjs). See README.md.
   // Run `npm run copy-app` before `npx wrangler deploy`.
   "name": "selfchat",
   "main": "src/index.js",

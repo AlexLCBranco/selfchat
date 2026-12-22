@@ -7,7 +7,7 @@ const core = require("../app-core");
 const { tempDir, removeDir, startServer, stopServer, request } = require("./helpers");
 
 // SC-54: times read from a to-do's text, the time chip, "Due", snooze and repeat, with a fake clock.
-// Nothing rings: that part of SC-54 waits for the owner's approval.
+// The ringing itself: cloud/test/reminders.test.mjs and reminders-e2e.test.mjs.
 
 const TIME_ZONE = "America/Sao_Paulo";
 const local = text => new Date(`${text}:00-03:00`).toISOString();
@@ -186,4 +186,25 @@ test("SC-54: a repeating item comes back open on its next day", async t => {
   assert.equal(await page.locator(".todo-repeat").count(), 0);
   assert.equal(await page.locator('#messageList [data-message-id="plants"]').count(), 1, "still open");
   assert.deepEqual(errors, []);
+});
+
+test("what the phone rings for: open to-dos with a time to come, and a ticked repeating one at its next time", () => {
+  const now = new Date("2026-12-22T12:00:00-03:00");
+  const make = (id, fields) => ({ id, chatId: "todo", createdAt: "2026-12-22T11:00:00-03:00", ...fields });
+  const list = core.todoReminders([
+    make("evening", { text: "call mum at 5pm" }),
+    make("none", { text: "buy milk" }),
+    make("ticked", { text: "pay at 3pm", doneAt: "2026-12-22T11:30:00-03:00" }),
+    make("daily", { text: "vitamins at 10am", createdAt: "2026-12-21T08:00:00-03:00", repeat: { every: "day", from: "2026-12-21" }, doneAt: "2026-12-22T10:05:00-03:00" }),
+    make("removed", { text: "shop at 4pm", remindAt: "" }),
+    make("snoozed", { text: "email", snoozedUntil: "2026-12-22T15:00:00-03:00" }),
+    make("divider", { type: "divider", text: "at 5pm" }),
+    make("justDue", { text: "x", remindAt: "2026-12-22T11:59:00-03:00" }),
+    make("longPast", { text: "x", remindAt: "2026-12-20T11:59:00-03:00" })
+  ], now);
+  assert.deepEqual(list.map(item => [item.id, new Date(item.at).toISOString()]), [
+    ["justDue", "2026-12-22T14:59:00.000Z"], ["snoozed", "2026-12-22T18:00:00.000Z"], ["evening", "2026-12-22T20:00:00.000Z"], ["daily", "2026-12-23T13:00:00.000Z"]
+  ]);
+  assert.equal(list[2].text, "call mum at 5pm");
+  assert.equal(core.todoReminders([make("long", { text: `at 5pm ${"a".repeat(300)}` })], now)[0].text.length, 120);
 });

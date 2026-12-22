@@ -20,6 +20,9 @@
 //   GET  /api/backups                    the copies outside the cloud and how far they have synced
 //   GET  /api/ramble?date=YYYY-MM-DD     SC-39: the day's games and bets, read from bettracker with
 //                                        the RAMBLE_KEY secret (the key never reaches the browser)
+//   GET  /api/reminders                  SC-54: { key } the public key a phone needs for notifications
+//   POST /api/reminders/list|add|phone|forget|take   to-do times, and this phone's push address
+//                                        (reminders.js; kept by the Durable Object, not in the log)
 // Read-only tokens (Authorization: Bearer, for the PC copy and the second backup) may only use
 // GET /api/head, /api/log and /api/att..., and POST /api/reader/synced {seq, hash} to say how far
 // they have stored the log (checked against the chain). They can never change a record.
@@ -29,6 +32,7 @@ import { buildRecord, sha256Hex, GENESIS_HASH } from "./chain.js";
 import { core, validateChange, validateStageId } from "./ops.js";
 import { D1AttachmentStore, StorageError } from "./storage.js";
 import * as auth from "./auth.js";
+import { publicKey } from "./reminders.js";
 import { loginPage, signedInPage } from "./pages.js";
 import appCore from "../../app-core.js";
 import { MAX_RECORD_BYTES, LOG_PAGE_BYTES, LOG_PAGE_RECORDS, CHUNK_BYTES, MAX_ID } from "./limits.js";
@@ -337,6 +341,18 @@ async function rambleList(env, url) {
   return json(list);
 }
 
+// SC-54: to-do reminders live in the Durable Object that also sends the live updates.
+const REMINDER_ACTIONS = ["list", "add", "phone", "forget", "take"];
+async function reminderAction(env, request, url, action) {
+  const body = await readJson(request, 64 * 1024, "This request");
+  if (!body || typeof body !== "object") throw new ApiError(400, "INVALID", "Send a JSON object");
+  if (!env.LIVE) throw new ApiError(503, "REMINDERS_UNAVAILABLE", "Reminders are not available here");
+  const response = await env.LIVE.get(env.LIVE.idFromName("owner")).fetch(`${url.origin}/reminders/${action}`, { method: "POST", body: JSON.stringify(body) });
+  const result = await response.json();
+  if (!response.ok) throw new ApiError(400, "INVALID", result.message);
+  return json(result);
+}
+
 async function serveApp(env, request) {
   if (!env.ASSETS) return html(signedInPage());
   const response = await env.ASSETS.fetch(request);
@@ -390,6 +406,8 @@ async function route(request, env, ctx) {
   if (url.pathname === "/api/usage" && method === "GET") return json(await new D1AttachmentStore(env.DB).usage());
   if (url.pathname === "/api/backups" && method === "GET") return json(await backups(env));
   if (url.pathname === "/api/ramble" && method === "GET") return rambleList(env, url);
+  if (url.pathname === "/api/reminders" && method === "GET") return json({ key: env.LIVE ? publicKey(env) : null });
+  if (parts[1] === "reminders" && parts.length === 3 && method === "POST" && REMINDER_ACTIONS.includes(parts[2])) return reminderAction(env, request, url, parts[2]);
   if (url.pathname === "/api/live" && method === "GET") {
     if (request.headers.get("upgrade") !== "websocket") throw new ApiError(426, "UPGRADE_REQUIRED", "Open this as a WebSocket");
     const origin = request.headers.get("origin");

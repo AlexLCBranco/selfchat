@@ -55,7 +55,6 @@ IDs are SC-1, SC-2, ... (never reused or renumbered). Status: Candidate → Appr
 
 | ID | Feature | Notes |
 |---|---|---|
-| SC-54 | To-do chat: reminders, snooze and repeating items | From I-5, same "ok". After SC-53. (4) A time written in a to-do ("at 4ish pm", "tomorrow", "friday 10am") shows as a small clock chip with the time read from it; one click on the chip changes or removes it; a to-do with no time has "Remind me" in its menu. At that time the item is marked "Due" and moves to the top of "Open"; on the phone a notification rings. (5) An open item's menu has "Snooze": later today, tomorrow, next week; and "Repeat": every day, every week (ticking a repeating item brings it back open on its next day). NOT checked by Claude chat: whether the installed phone app can get a notification at a set time on the free Cloudflare plan while the app is closed. Check that first on a throwaway account. If it cannot, build everything else (chips, "Due", snooze, repeat: all shown when the app is open), leave the ringing out and say so in the report. Anything `AGENTS.md` says needs the owner's approval (a D1 migration, a new permission) still needs it: stop and ask. Tests: the time read from five example sentences, the chip's edit and removal, "Due" at the time, snooze and repeat with a fake clock. **Batch:** B |
 
 ## Candidate
 

@@ -1247,6 +1247,19 @@
     return Boolean(due) && Date.parse(due) <= new Date(now).getTime();
   }
 
+  // What the phone should ring for: each to-do with a time that is still to come (or came in the
+  // last day and is not ticked), soonest first. A ticked repeating to-do rings at its next time.
+  function todoReminders(messages, now = new Date(), limit = 100) {
+    const oldest = new Date(now).getTime() - 24 * 3600000;
+    return (messages || []).flatMap(message => {
+      if (!isTodoOpen(message, now) && !(isTodo(message) && message.repeat)) return [];
+      const at = todoDueAt(message);
+      if (!at || Date.parse(at) <= oldest) return [];
+      const text = String(message.text ?? message.caption ?? "").replace(/\s+/g, " ").trim();
+      return [{ id: message.id, at, text: text.length > 120 ? `${text.slice(0, 119)}…` : text || "A to-do is due" }];
+    }).sort((a, b) => Date.parse(a.at) - Date.parse(b.at)).slice(0, limit);
+  }
+
   // The fields each action sets (null removes one).
   function todoTickFields(message, now = new Date()) {
     if (isTodoDone(message, now)) return { doneAt: message.doneBefore || null, doneBefore: null };
@@ -1350,5 +1363,5 @@
     return result;
   }
 
-  return { readTodoTime, todoDueAt, isTodoDue, todoTickFields, todoSnoozeFields, todoRepeatFields, isTodo, isTodoDone, isTodoOpen, todoLayout, applyFields, withoutFields, CHAT_POWERS, chatPower, chatWithMostDividers, powerChatId, setChatPower, CHAT_DAY_START_HOUR, chatDayOf, chatDayDate, RAMBLE_DAY_START_HOUR, rambleDayOf, normalizeRambleList, normalizeRamble, rambleFieldFor, rambleTagText, parseRambleAddress, rambleBetGames, rambleViewMatcher, rambleViewTitle, setMessageRamble, findSecrets, needsSecretWarning, draftsWithoutSecrets, SECRET_WARNING, isBatchDivider, looksLikeDashDivider, isDashDividerText, batchNumbers, batchCopyText, batchImages, DEFAULT_PROJECTS, normalizeProjectName, parseProjectList, lastUsedProject, projectChoices, setMessageProject, ITEM_KINDS, normalizeKind, nextKind, setMessageKind, parseReceipt, normalizeReceiptOutcome, receiptTags, applyReceipt, batchReceiptStatus, receiptStatusText, batchSentStatus, sentDayText, setBatchSent, createTextSendController, sortChatsByPinAndActivity, groupGlobalMessages, reorderChat, moveChatByOffset, setChatPinned, setMessageFlag, messageMatchesFilters, normalizeMessageTags, setChatNote, resolveSplitChatId, duplicateMessage, parseFencedCode, moveMessages, moveMessagesToTrash, undoMessagesToTrash, messagePlainText, copySelectedText, chatSections, normalizeSectionName, addSection, renameSection, removeSection, sectionTimeBefore, buildTimeline, messagesBelowSection, sectionCopyText, resolveReply, createAttachmentBatch, messageImages, fitTextAtWord };
+  return { readTodoTime, todoReminders, todoDueAt, isTodoDue, todoTickFields, todoSnoozeFields, todoRepeatFields, isTodo, isTodoDone, isTodoOpen, todoLayout, applyFields, withoutFields, CHAT_POWERS, chatPower, chatWithMostDividers, powerChatId, setChatPower, CHAT_DAY_START_HOUR, chatDayOf, chatDayDate, RAMBLE_DAY_START_HOUR, rambleDayOf, normalizeRambleList, normalizeRamble, rambleFieldFor, rambleTagText, parseRambleAddress, rambleBetGames, rambleViewMatcher, rambleViewTitle, setMessageRamble, findSecrets, needsSecretWarning, draftsWithoutSecrets, SECRET_WARNING, isBatchDivider, looksLikeDashDivider, isDashDividerText, batchNumbers, batchCopyText, batchImages, DEFAULT_PROJECTS, normalizeProjectName, parseProjectList, lastUsedProject, projectChoices, setMessageProject, ITEM_KINDS, normalizeKind, nextKind, setMessageKind, parseReceipt, normalizeReceiptOutcome, receiptTags, applyReceipt, batchReceiptStatus, receiptStatusText, batchSentStatus, sentDayText, setBatchSent, createTextSendController, sortChatsByPinAndActivity, groupGlobalMessages, reorderChat, moveChatByOffset, setChatPinned, setMessageFlag, messageMatchesFilters, normalizeMessageTags, setChatNote, resolveSplitChatId, duplicateMessage, parseFencedCode, moveMessages, moveMessagesToTrash, undoMessagesToTrash, messagePlainText, copySelectedText, chatSections, normalizeSectionName, addSection, renameSection, removeSection, sectionTimeBefore, buildTimeline, messagesBelowSection, sectionCopyText, resolveReply, createAttachmentBatch, messageImages, fitTextAtWord };
 });

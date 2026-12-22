@@ -1,7 +1,7 @@
 importScripts("service-worker-core.js?v=4", "store-core.js?v=3", "cloud-client.js?v=2", "device-store.js?v=1");
 
-const CACHE_NAME = "selfchat-v97";
-const FILES = ["./", "index.html", "styles.css?v=66", "storage-core.js?v=12", "store-core.js?v=3", "cloud-client.js?v=2", "device-store.js?v=1", "app-core.js?v=30", "app.js?v=78", "service-worker-core.js?v=4", "icon.svg?v=3", "icon-192.png?v=1", "icon-512.png?v=1", "manifest.webmanifest"];
+const CACHE_NAME = "selfchat-v98";
+const FILES = ["./", "index.html", "styles.css?v=66", "storage-core.js?v=12", "store-core.js?v=3", "cloud-client.js?v=2", "device-store.js?v=1", "app-core.js?v=31", "app.js?v=79", "service-worker-core.js?v=4", "icon.svg?v=3", "icon-192.png?v=1", "icon-512.png?v=1", "manifest.webmanifest"];
 self.addEventListener("install", event => event.waitUntil(Promise.all([
   caches.open(CACHE_NAME).then(cache => cache.addAll(FILES)),
   self.skipWaiting()
@@ -61,7 +61,13 @@ async function receiveShare(request) {
 function sendQueued() {
   return SelfChatDevice.flushOutbox({
     uploadFile: blob => SelfChatCloud.uploadFile(blob),
-    commit: item => SelfChatCloud.commit(item.ops, { clientId: item.clientId, origin: item.origin })
+    commit: async item => {
+      const result = await SelfChatCloud.commit(item.ops, { clientId: item.clientId, origin: item.origin });
+      // SC-54: SelfChat may be closed, so the to-do's time is set from here. The message is stored
+      // either way; without this its time is set when SelfChat next opens.
+      if (item.reminder && result.record) await SelfChatCloud.request("/api/reminders/add", { method: "POST", json: { seq: result.record.seq, reminder: item.reminder } }).catch(() => {});
+      return result;
+    }
   });
 }
 self.addEventListener("sync", event => {
@@ -69,4 +75,31 @@ self.addEventListener("sync", event => {
   event.waitUntil(sendQueued().then(result => {
     if (result.waiting) throw new Error("Still waiting for the connection; the browser will try again");
   }));
+});
+
+// SC-54: a to-do is due. The push has no text; what is due is read from SelfChat itself, so the
+// browser's push service never sees a message. A push must always show something.
+async function ring() {
+  const show = (id, text, quiet = false) => self.registration.showNotification("To-do due", {
+    body: text, tag: id ? `todo-${id}` : "todo", renotify: !quiet, silent: quiet, icon: "icon-192.png?v=1", data: { id }
+  });
+  let due = null;
+  try {
+    const endpoint = (await self.registration.pushManager.getSubscription())?.endpoint;
+    due = await SelfChatCloud.request("/api/reminders/take", { method: "POST", json: { endpoint } });
+  } catch (_) {}
+  if (!due) return show(null, "Open SelfChat to see it");
+  if (due.items.length) return Promise.all(due.items.map(item => show(item.id, item.text)));
+  return due.again ? show(due.again.id, due.again.text, true) : show(null, "It was ticked or moved meanwhile", true);
+}
+self.addEventListener("push", event => event.waitUntil(ring()));
+self.addEventListener("notificationclick", event => {
+  event.notification.close();
+  const id = event.notification.data?.id;
+  event.waitUntil((async () => {
+    const [open] = await self.clients.matchAll({ type: "window" });
+    if (!open) return self.clients.openWindow(id ? `./#message=${encodeURIComponent(id)}` : "./");
+    await open.focus();
+    if (id) open.postMessage({ type: "open-message", id });
+  })());
 });

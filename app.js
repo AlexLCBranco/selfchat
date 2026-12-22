@@ -329,6 +329,7 @@ function acceptRecord(record) {
     scheduleRemoteRender();
   }
   renderDataStatus();
+  scheduleReminders();
 }
 
 function waitForSeq(seq) {
@@ -385,6 +386,7 @@ async function syncWithCloud() {
   cloudBehind = false;
   void runOutbox();
   scheduleQueuedEdits();
+  scheduleReminders();
 }
 
 let remoteRenderQueued = false;
@@ -3102,6 +3104,8 @@ async function queueSend(message, files = []) {
     { op: "put", store: "messages", value: message }
   ];
   const item = { id: message.id, clientId: `send:${message.id}`, origin: tabId, ops, files, chatId: message.chatId, queuedAt: new Date().toISOString() };
+  // SC-54: with SelfChat closed, the service worker sends this message; it then also sets its reminder.
+  if (isTodoChat(message.chatId)) [item.reminder] = SelfChatAppCore.todoReminders([message]);
   files.forEach(file => outboxFiles.set(file.id, file));
   pendingSends.set(message.id, structuredClone(message));
   state.messages.push(message);
@@ -4505,6 +4509,7 @@ $("#settingsButton").addEventListener("click", () => {
   renderRecoveryPoints();
   renderStorageDiagnostics();
   refreshOfflineAppStatus();
+  void renderRingButton();
 });
 elements.installAppButton.addEventListener("click", async () => {
   if (!deferredInstallPrompt) return refreshOfflineAppStatus();
@@ -4555,6 +4560,7 @@ if (CLOUD_MODE) {
       message: `Your messages stay in the cloud. The copy of your chats kept on this device for offline reading is removed. You will need the password to open SelfChat here again.${waiting ? ` ${waiting} message${waiting === 1 ? " is" : "s are"} still waiting to be stored (clock): ${waiting === 1 ? "it stays" : "they stay"} on this device and send after you sign in again.` : ""}`,
       confirmLabel: "Sign out"
     })) return;
+    await stopRinging().catch(() => {});
     await SelfChatCloud.request("/api/logout", { method: "POST", json: {} }).catch(() => {});
     await Promise.all([SelfChatDevice.clearRecords(), SelfChatDevice.clearFiles(), SelfChatDevice.clearShares()]).catch(() => {});
     location.reload();
@@ -5465,6 +5471,102 @@ function checkTodoClock() {
   redrawTodoLists();
   renderChats();
 }
+// ---- SC-54: ringing on the phone. After every stored change this device sends the To-do chat's
+// coming times to the cloud, which rings them with SelfChat closed (cloud/src/reminders.js). The
+// list is worked out from what is stored, so every device sends the same one for the same log.
+let sentReminders = null;
+let remindersTimer = null;
+function scheduleReminders() {
+  if (!CLOUD_MODE || appBlocked) return;
+  clearTimeout(remindersTimer);
+  remindersTimer = setTimeout(sendReminders, 200);
+}
+async function sendReminders() {
+  clearTimeout(remindersTimer);
+  remindersTimer = null;
+  if (!CLOUD_MODE || appBlocked || deviceCopy || !serverReachable) return;
+  const chatId = SelfChatAppCore.powerChatId("todo", persistedState.chats, persistedState.messages);
+  const reminders = chatId ? SelfChatAppCore.todoReminders(persistedState.messages.filter(message => message.chatId === chatId)) : [];
+  const signature = JSON.stringify(reminders);
+  if (signature === sentReminders) return;
+  sentReminders = signature;
+  try {
+    const result = await SelfChatCloud.request("/api/reminders/list", { method: "POST", json: { seq: serverSeq, reminders }, keepalive: true });
+    if (result.behind) sentReminders = null;
+  } catch (_) { sentReminders = null; } // sent again with the next change or connection
+}
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden" && remindersTimer) void sendReminders(); });
+
+const canRing = CLOUD_MODE && "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+async function ringSubscription() {
+  return (await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription() || null;
+}
+async function startRinging() {
+  const { key } = await SelfChatCloud.request("/api/reminders");
+  if (!key) throw new Error("The key for notifications is not set in SelfChat yet");
+  const registration = await navigator.serviceWorker.ready;
+  const wanted = Uint8Array.from(atob(key.replace(/-/g, "+").replace(/_/g, "/")), char => char.charCodeAt(0));
+  let subscription = await registration.pushManager.getSubscription();
+  const current = subscription?.options?.applicationServerKey;
+  if (current && String(new Uint8Array(current)) !== String(wanted)) {
+    await subscription.unsubscribe();
+    subscription = null;
+  }
+  subscription ||= await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: wanted });
+  await SelfChatCloud.request("/api/reminders/phone", { method: "POST", json: { endpoint: subscription.endpoint } });
+}
+async function stopRinging() {
+  const subscription = canRing ? await ringSubscription() : null;
+  if (!subscription) return;
+  const { endpoint } = subscription;
+  await subscription.unsubscribe();
+  await SelfChatCloud.request("/api/reminders/forget", { method: "POST", json: { endpoint } });
+}
+async function renderRingButton() {
+  const button = $("#phoneRemindersButton");
+  button.hidden = !canRing;
+  if (!canRing) return;
+  const on = Notification.permission === "granted" && Boolean(await ringSubscription().catch(() => null));
+  button.setAttribute("aria-pressed", String(on));
+  button.querySelector("b").textContent = Notification.permission === "denied" ? "Blocked" : on ? "On" : "Off";
+}
+$("#phoneRemindersButton").addEventListener("click", async event => {
+  const button = event.currentTarget;
+  button.disabled = true;
+  try {
+    if (button.getAttribute("aria-pressed") === "true") {
+      await stopRinging();
+      showToast("This device no longer rings for to-dos");
+    } else if (await Notification.requestPermission() !== "granted") {
+      showToast("Notifications are blocked for SelfChat. Allow them in the browser's site settings, then try again.", 6000);
+    } else {
+      // A browser can take half a minute to get its first push address.
+      button.querySelector("b").textContent = "Turning on…";
+      await startRinging();
+      sentReminders = null;
+      await sendReminders();
+      showToast("This device now rings when a to-do is due");
+    }
+  } catch (error) {
+    showToast(`Could not change notifications: ${error.message}`, 6000);
+  } finally {
+    button.disabled = false;
+    await renderRingButton();
+  }
+});
+if (canRing) {
+  // The browser may have given this device a new push address since the last visit.
+  window.addEventListener("load", async () => {
+    if (Notification.permission === "granted" && await ringSubscription().catch(() => null)) await startRinging().catch(() => {});
+  });
+  navigator.serviceWorker.addEventListener("message", event => {
+    if (event.data?.type !== "open-message" || typeof event.data.id !== "string") return;
+    const hash = new URLSearchParams({ message: event.data.id }).toString();
+    if (location.hash.slice(1) === hash) void openLinkedMessageFromLocation();
+    else location.hash = hash;
+  });
+}
+
 setInterval(checkTodoClock, 10000);
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") checkTodoClock(); });
 

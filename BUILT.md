@@ -4,6 +4,8 @@ Shipped work only, newest first. Planned work is in `FEATURE_BACKLOG.md`, never 
 Entries before 2026-11-24 were backfilled from the old status table in `FEATURE_BACKLOG.md`.
 
 ## 2026-12-22
+- SC-54 — To-do chat: reminders, snooze and repeating items (v3.27.0)
+  A time written in a to-do shows as a clock chip you can change or remove, the item is "Due" at that time, its menu has Snooze and Repeat, and a device with Settings → "Ring for to-dos on this device" turned on gets a notification, also with SelfChat closed.
 - SC-53 — To-do chat: a third chat power, with tick boxes, an open count and open items kept together (v3.25.0)
   Chat menu → "Make To-do chat": every message there gets a tick box (not dividers, stickers or replies); ticked ones go grey under their day's "Done" fold, open ones from earlier days wait together under "Open" at the bottom, and the chat list shows "3 open"; ticking also works without a connection.
 - Fix — no more false "The cloud returned less than this device saw" (v3.24.1)
