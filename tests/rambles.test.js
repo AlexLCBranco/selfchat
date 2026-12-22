@@ -212,6 +212,9 @@ test("SC-39: a chat that is not the Bets chat asks for no list, shows no chips a
   assert.equal(requests.length, 1, "opening and reloading a chat that is not the Bets chat made no request for the list");
   await openChat(page, "NBA");
   await page.waitForFunction(() => document.querySelector("[data-ramble-game]"));
+  // The chips draw from the kept list at once; the request follows.
+  for (const deadline = Date.now() + 5000; requests.length < 2 && Date.now() < deadline;) await page.waitForTimeout(50);
+  await page.waitForTimeout(300);
   assert.equal(requests.length, 2, "opening the Bets chat again asks once");
   // Only one chat is the Bets chat.
   await makeBetsChat(page, "Soccer");

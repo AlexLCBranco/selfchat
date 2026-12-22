@@ -136,6 +136,7 @@ test("a sticker added to a picture message already sent: change, caption edit, T
   await message.click({ button: "right", position: { x: 30, y: 30 } });
   await page.click('#messageContextMenu [data-action="edit"]');
   const editor = page.locator("#messageList .inline-message-edit textarea");
+  await page.waitForFunction(() => document.activeElement?.matches(".inline-message-edit textarea")); // the box places its cursor a frame later
   await editor.fill("sent earlier, edited");
   await editor.press("Control+Enter");
   const edited = pictureMessage(page, "sent earlier, edited");

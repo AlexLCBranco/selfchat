@@ -143,6 +143,8 @@ test("SC-54: at its time an item is \"Due\" at the top of Open; snooze sends it 
   const { page, errors, goTo } = await openApp(t, [put("edited", "2026-12-22T14:20", "bread at 5pm"), put("old", "2026-12-20T10:00", "renew passport"), put("milk", "2026-12-22T14:00", "buy milk"), put("bank", "2026-12-22T14:10", "call the bank at 4ish pm")]);
   // Editing the text reads its time again.
   await page.evaluate(() => { startInlineMessageEdit("edited"); });
+  await page.clock.runFor(100); // the box places its cursor a frame later
+  await page.waitForFunction(() => document.activeElement?.matches(".inline-message-edit textarea")); // the box places its cursor a frame later
   await page.fill(".inline-message-edit textarea", "bread at 9pm");
   await page.click('.inline-message-edit button[type="submit"]');
   await page.waitForFunction(() => /9:00/.test(document.querySelector('[data-message-id="edited"] .todo-time').textContent));

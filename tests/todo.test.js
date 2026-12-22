@@ -130,6 +130,7 @@ test("SC-53: sending, replies, dividers, a link into a closed fold, an open edit
   assert.deepEqual((await drawn(page)).slice(3, 6), ["-- Yesterday", "reply", "line"], "they stay on their own day");
   // An edit box open in the list survives a tick and a send.
   await page.evaluate(() => startInlineMessageEdit("t2"));
+  await page.waitForFunction(() => document.activeElement?.matches(".inline-message-edit textarea")); // the box places its cursor a frame later
   await page.fill(".inline-message-edit textarea", "t2 being written");
   await tick(page, "t1");
   await page.fill("#messageInput", "buy bread");
