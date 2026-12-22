@@ -54,6 +54,7 @@ IDs are SC-1, SC-2, ... (never reused or renumbered). Status: Candidate → Appr
 
 | ID | Feature | Notes |
 |---|---|---|
+| SC-52 | Bets chat: change the game or bet of the selected messages from the selection bar | Owner, 2026-12-22, with several Bets chat messages selected: "i should be able to move these to different games on that bets chat". It exists since SC-46 (v3.19.0), hidden: with several messages selected, a message's menu has "Change game / bet of N messages". The selection bar (Copy, Move, Delete, Cancel) has no button for it, and its "Move" moves to another chat. Build: in the Bets chat the selection bar gets a "Game / bet" button, before "Move", that opens SC-46's picker for all selected messages (same save, same offline rule: disabled with "Needs a connection"). Not shown in other chats. Tests: select 3 messages in the Bets chat, "Game / bet", pick a game: all 3 carry its tag; the button is absent in a normal chat. **Batch:** A |
 
 ## Candidate
 
