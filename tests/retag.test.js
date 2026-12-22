@@ -252,3 +252,100 @@ test("SC-46: phone width: a tap on the tag opens the picker as a sheet inside th
   await page.waitForFunction(text => document.querySelector("#messageList .ramble-tag")?.textContent.includes(text), WARRIORS.name);
   assert.deepEqual(errors, []);
 });
+
+// ---- SC-52: the selection bar's "Game / bet" button ----------------------------------------------
+
+async function selectMessages(page, texts) {
+  await bubble(page, texts[0]).click({ button: "right" });
+  await page.click('#messageContextMenu [data-action="select"]');
+  for (const text of texts.slice(1)) await bubble(page, text).click({ modifiers: ["Control"] });
+  await page.waitForFunction(count => document.querySelector("#selectionCount")?.textContent === `${count} selected`, texts.length);
+}
+
+test("SC-52: three selected messages get one game from the selection bar's button, before Move; it is absent in a normal chat and in All Messages", async t => {
+  const { page, errors, stored } = await openApp(t);
+  for (const text of ["one", "two", "three", "left alone"]) await send(page, text);
+  await selectMessages(page, ["three", "one", "two"]);
+  const button = page.locator("#retagSelectedButton");
+  assert.equal(await button.isVisible(), true);
+  assert.equal(await button.textContent(), "Game / bet");
+  assert.equal(await button.evaluate(item => item.nextElementSibling.id), "moveSelectedButton");
+  await button.click();
+  await page.waitForSelector("#retagPicker:not([hidden])");
+  assert.match(await page.textContent("#retagPicker .retag-head"), /Game or bet of 3 messages/);
+
+  // Cancel changes nothing and keeps the selection.
+  await page.click("#retagPicker [data-retag-cancel]");
+  assert.equal(await page.textContent("#selectionCount"), "3 selected");
+  assert.equal(await page.locator("#messageList .ramble-tag").count(), 0);
+
+  await button.click();
+  await page.click(`#retagPicker [data-retag-game="${WARRIORS.key}"]`);
+  await page.click("#retagPicker [data-retag-save]");
+  await page.waitForFunction(() => document.querySelectorAll("#messageList .ramble-tag").length === 3);
+  await page.waitForSelector("#selectionBar", { state: "hidden" });
+  for (const text of ["one", "two", "three"]) assert.equal(await tagOf(page, text), `Game${WARRIORS.name}`);
+  assert.equal(await tagOf(page, "left alone"), null);
+  const saved = (await stored()).messages;
+  for (const text of ["one", "two", "three"]) {
+    const message = saved.find(item => item.text === text);
+    assert.equal(message.ramble.game, WARRIORS.key);
+    assert.equal(message.editedAt, null);
+  }
+
+  // A game's view: messages changed to another game leave it, and none stays selected out of sight.
+  await openView(page, { kind: "game", date: saved.find(item => item.text === "one").ramble.date, game: WARRIORS.key });
+  await selectMessages(page, ["one", "two"]);
+  await button.click();
+  await page.click(`#retagPicker [data-retag-game="${LAKERS.key}"]`);
+  await page.click("#retagPicker [data-retag-save]");
+  await page.waitForFunction(() => document.querySelectorAll("#messageList [data-message-id]").length === 1);
+  assert.deepEqual(await shownTexts(page), ["three"]);
+  assert.equal(await page.evaluate(() => selectedMessageIds.size), 0);
+  await page.click("#closeRambleView");
+
+  // All Messages, then a chat that is not the Bets chat.
+  await page.evaluate(() => { selectedMessageIds.add(state.messages[0].id); updateSelectionUi(); });
+  assert.equal(await button.isVisible(), true);
+  await page.evaluate(() => { globalViewOpen = true; updateSelectionUi(); });
+  assert.equal(await page.isVisible("#selectionBar"), true);
+  assert.equal(await button.isVisible(), false);
+  await page.evaluate(() => { globalViewOpen = false; clearMessageSelection(); });
+  await page.locator('[data-chat-open-id]:not(:has(.chat-row-name:text-is("NBA")))').first().click();
+  await page.waitForFunction(() => document.querySelector("#activeChatName")?.textContent !== "NBA");
+  await send(page, "elsewhere");
+  await selectMessages(page, ["elsewhere"]);
+  assert.equal(await page.isVisible("#moveSelectedButton"), true);
+  assert.equal(await button.isVisible(), false);
+  assert.deepEqual(errors, []);
+});
+
+test("SC-52: offline the button is disabled with the hint, and works again when the connection returns", async t => {
+  const { page } = await openApp(t);
+  await send(page, "one");
+  await selectMessages(page, ["one"]);
+  const button = page.locator("#retagSelectedButton");
+  assert.equal(await button.isDisabled(), false);
+  await page.evaluate(() => setServerReachable(false));
+  assert.equal(await button.isDisabled(), true);
+  assert.equal(await button.getAttribute("title"), "Needs a connection");
+  await page.evaluate(() => setServerReachable(true));
+  assert.equal(await button.isDisabled(), false);
+  assert.equal(await button.getAttribute("title"), "");
+});
+
+test("SC-52: phone width: every selection bar button is inside the screen and the picker opens as a sheet", async t => {
+  const { page, errors } = await openApp(t, { viewport: { width: 360, height: 780 }, touch: true });
+  await send(page, "one");
+  await page.evaluate(() => { selectedMessageIds.add(state.messages.find(item => item.text === "one").id); updateSelectionUi(); });
+  for (const box of await page.$$eval("#selectionBar button:not([hidden])", items => items.map(item => item.getBoundingClientRect().toJSON()))) {
+    assert.ok(box.left >= 0 && box.right <= 360.5, JSON.stringify(box));
+  }
+  await page.tap("#retagSelectedButton");
+  await page.waitForSelector("#retagPicker.sheet:not([hidden])");
+  await page.tap(`#retagPicker [data-retag-game="${LAKERS.key}"]`);
+  await page.tap("#retagPicker [data-retag-save]");
+  await page.waitForSelector("#messageList .ramble-tag");
+  await page.waitForSelector("#selectionBar", { state: "hidden" });
+  assert.deepEqual(errors, []);
+});

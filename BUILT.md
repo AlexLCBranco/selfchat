@@ -3,6 +3,10 @@
 Shipped work only, newest first. Planned work is in `FEATURE_BACKLOG.md`, never here; unplanned ideas are in `IDEAS.md`.
 Entries before 2026-11-24 were backfilled from the old status table in `FEATURE_BACKLOG.md`.
 
+## 2026-12-22
+- SC-52 — Bets chat: change the game or bet of the selected messages from the selection bar (v3.24.0)
+  With messages selected in the Bets chat, the bar at the top has a "Game / bet" button before "Move": pick a game or bet once and all of them get it, then the selection ends; without a connection the button is greyed out.
+
 ## 2026-12-19
 - SC-51 — A chat's day turns at 06:00, not at midnight (v3.23.0)
   A message sent before 06:00 now sits under the day before, in every day line, "Today"/"Yesterday", the chat list, the date filter and "Sent 14 Dec", for old messages too; the time on the message stays the real one.

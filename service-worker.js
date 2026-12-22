@@ -1,7 +1,7 @@
 importScripts("service-worker-core.js?v=4", "store-core.js?v=3", "cloud-client.js?v=2", "device-store.js?v=1");
 
-const CACHE_NAME = "selfchat-v93";
-const FILES = ["./", "index.html", "styles.css?v=63", "storage-core.js?v=12", "store-core.js?v=3", "cloud-client.js?v=2", "device-store.js?v=1", "app-core.js?v=28", "app.js?v=74", "service-worker-core.js?v=4", "icon.svg?v=3", "icon-192.png?v=1", "icon-512.png?v=1", "manifest.webmanifest"];
+const CACHE_NAME = "selfchat-v94";
+const FILES = ["./", "index.html", "styles.css?v=64", "storage-core.js?v=12", "store-core.js?v=3", "cloud-client.js?v=2", "device-store.js?v=1", "app-core.js?v=28", "app.js?v=75", "service-worker-core.js?v=4", "icon.svg?v=3", "icon-192.png?v=1", "icon-512.png?v=1", "manifest.webmanifest"];
 self.addEventListener("install", event => event.waitUntil(Promise.all([
   caches.open(CACHE_NAME).then(cache => cache.addAll(FILES)),
   self.skipWaiting()

@@ -27,6 +27,11 @@ Implementation-continuity record. Keep the states **Implemented**, **Tested**, *
 - **Not measured:** CPU of login, reference checks and stage commits on Cloudflare's machines (PBKDF2 at 5,000 iterations ~2 ms on this PC).
 - **Next (SC-22c, owner's go needed):** serve the app from the Worker (gated by the session); teach `store-core.js` the `staged`/`stageCommit` ops; switch the app's client to the cloud API with clock-then-tick and the close-tab warning; PC copy, second backup, migration verified message by message, switch-over with the owner's approval.
 
+## SC-52 "Game / bet" in the selection bar (2026-12-22, v3.24.0)
+
+- **Implemented:** `index.html` `#retagSelectedButton`; `app.js` `updateRetagSelectedButton()` (called where the selection bar is drawn, on `setServerReachable`, and on online/offline), its click opens `openRetagPicker` on the first selected message; `saveRetag` clears the selection after a successful save when the changed message was selected (also from the menu). `styles.css`: disabled look for the bar's buttons. No change to what is stored or how.
+- **Tested:** `tests/retag.test.js` (3 new; all fail on v3.23.0): 3 selected messages get one game, Cancel, a game's view, absent in All Messages and a normal chat; offline and back; 360px phone width.
+
 ## SC-51 a chat's day turns at 06:00 (2026-12-19, v3.23.0)
 
 - **Implemented:** `app-core.js` `chatDayOf(value)` ("YYYY-MM-DD", local clock hours, so a clock change never moves the turn) and `chatDayDate(value)` (that day at noon, for writing it out). Used by `formatDay` and `formatSidebarTime` in `app.js`, and by `messageMatchesFilters` (date filter) and `sentDayText` in `app-core.js`. `rambleDayOf` (05:00) and the recovery points' `localDay` are unchanged.

@@ -159,7 +159,8 @@ svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width:
 .selection-bar strong { color: #dbe4e7; font-size: 12px; }
 .selection-bar > span { flex: 1 1 0; }
 .selection-bar button { padding: 7px 11px; border: 1px solid var(--border); border-radius: 7px; color: #dbe4e7; background: #111b21; cursor: pointer; font-size: 11px; }
-.selection-bar button:hover { border-color: var(--accent); }
+.selection-bar button:not(:disabled):hover { border-color: var(--accent); }
+.selection-bar button:disabled { opacity: .4; cursor: default; }
 .selection-bar button.danger { color: var(--danger); }
 
 .message-stage {

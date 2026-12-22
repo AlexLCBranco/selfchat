@@ -266,6 +266,7 @@ function setServerReachable(reachable) {
   serverReachable = reachable;
   renderDataStatus();
   if (retag) drawRetagPicker();
+  updateRetagSelectedButton();
   if (!reachable && !deviceCopy) showToast(CLOUD_MODE ? "No connection — new messages wait on this device and send when it returns; other changes need a connection" : "SelfChat server is not reachable — changes are not being saved", 6000);
   if (reachable && CLOUD_MODE) void runOutbox();
 }
@@ -1388,6 +1389,7 @@ function renderGlobalConversation({ scroll = true } = {}) {
   elements.messageSearchPanel.hidden = true;
   elements.pinnedMessageBanner.hidden = true;
   elements.selectionBar.hidden = !hasSelection();
+  updateRetagSelectedButton();
   elements.stickerPanel.hidden = true;
   elements.composer.hidden = true;
   elements.keyboardHint.hidden = true;
@@ -1960,6 +1962,7 @@ function renderMessages({ scroll = "bottom" } = {}) {
   elements.nextSearchResult.disabled = matchIds.length < 2;
   elements.selectionBar.hidden = !hasSelection();
   elements.selectionCount.textContent = `${selectionCount()} selected`;
+  updateRetagSelectedButton();
 
   elements.messageList.innerHTML = visibleMessages.map(message => messageArticleHtml(message, query, activeMatchId)).join("");
   drawnSearch = { chatId: state.activeChatId, query, activeMatchId };
@@ -2489,6 +2492,7 @@ function updateSelectionUi() {
   elements.selectionBar.hidden = !hasSelection() || Boolean(marqueeSelection?.active);
   elements.selectionCount.textContent = `${selectionCount()} selected`;
   $("#openSelectedButton").hidden = !globalViewOpen || selectedActionMessageIds().length !== 1;
+  updateRetagSelectedButton();
   elements.messageList.querySelectorAll("[data-message-id]").forEach(article => {
     const selected = selectedMessageIds.has(article.dataset.messageId);
     article.classList.toggle("selection-mode", hasSelection());
@@ -4369,6 +4373,12 @@ elements.moveDialog.addEventListener("close", () => {
   updateSelectionUi();
 });
 $("#moveSelectedButton").addEventListener("click", () => openMoveDialog(selectedActionMessageIds()));
+$("#retagSelectedButton").addEventListener("click", event => {
+  // The picker opens on the day and tag of the first selected message in the chat's order.
+  const selected = new Set(selectedActionMessageIds());
+  const first = messagesFor().find(message => selected.has(message.id) && message.type !== "divider");
+  if (first) openRetagPicker(first.id, event.currentTarget);
+});
 $("#openSelectedButton").addEventListener("click", () => {
   const message = state.messages.find(item => item.id === selectedActionMessageIds()[0]);
   if (message) selectChat(message.chatId, message.id);
@@ -5709,6 +5719,15 @@ function retagTargetIds(messageId) {
   });
 }
 
+// SC-52: the selection bar's "Game / bet" (Bets chat only) opens the picker for every selected message.
+function updateRetagSelectedButton() {
+  const button = $("#retagSelectedButton");
+  const selected = globalViewOpen || !isBetsChat(state.activeChatId) ? [] : selectedActionMessageIds();
+  button.hidden = !selected.some(id => retagTargetIds(id).length);
+  button.disabled = !connectedNow();
+  button.title = button.disabled ? "Needs a connection" : "";
+}
+
 function retagMessages() {
   return (retag?.ids || []).map(id => state.messages.find(item => item.id === id)).filter(Boolean);
 }
@@ -5834,6 +5853,7 @@ async function saveRetag(ramble) {
   const blocker = retagBlocker();
   if (blocker) return void showToast(blocker, 5000);
   const messages = retagMessages();
+  const wasSelection = selectedActionMessageIds().includes(retag?.firstId);
   closeRetagPicker();
   const now = new Date().toISOString();
   const before = new Map();
@@ -5848,6 +5868,8 @@ async function saveRetag(ramble) {
   const words = ramble ? `About ${SelfChatAppCore.rambleTagText(ramble)}` : "No game or bet";
   try {
     await saveState();
+    // As after Move: a message that left the open game's view must not stay selected out of sight.
+    if (wasSelection) clearMessageSelection();
     renderMessages({ scroll: "preserve" });
     if (rambleView) renderRambleViewStatus();
     showToast(before.size > 1 ? `${before.size} messages · ${words}` : words);
@@ -5895,11 +5917,13 @@ $("#retagPicker").addEventListener("keydown", event => {
     closeRetagPicker();
   }
 });
-window.addEventListener("online", () => { if (retag) drawRetagPicker(); });
-window.addEventListener("offline", () => { if (retag) drawRetagPicker(); });
+["online", "offline"].forEach(name => window.addEventListener(name, () => {
+  if (retag) drawRetagPicker();
+  updateRetagSelectedButton();
+}));
 document.addEventListener("click", event => {
   // The path, not the target: a chip clicked in the picker is drawn again (detached) by then.
-  if (retag && !event.composedPath().some(node => node instanceof Element && node.matches("#retagPicker, [data-ramble-tag], #messageContextMenu"))) closeRetagPicker();
+  if (retag && !event.composedPath().some(node => node instanceof Element && node.matches("#retagPicker, [data-ramble-tag], #messageContextMenu, #retagSelectedButton"))) closeRetagPicker();
 });
 
 // ---- SC-26: Share to SelfChat from another phone app --------------------------------------------
