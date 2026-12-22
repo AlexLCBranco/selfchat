@@ -95,6 +95,13 @@ svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width:
 .chat-row.active .chat-row-menu-button { background: #2a3942; }
 .chat-row:hover .chat-row-menu-button, .chat-row:focus-within .chat-row-menu-button { display: grid; }
 .chat-row:hover .chat-row-pin, .chat-row:focus-within .chat-row-pin { visibility: hidden; }
+/* Touch screens have no hover, and a long press there picks the chat up to move it: the options
+   button always shows, big enough for a finger, with the pin and the text kept clear of it. */
+@media (hover: none) {
+  .chat-row .chat-row-menu-button, .chat-row.active .chat-row-menu-button { right: 4px; bottom: 2px; display: grid; width: 44px; height: 40px; padding-bottom: 10px; background: transparent; font-size: 20px; }
+  .chat-row[data-chat-id] .chat-row-preview-line { padding-right: 36px; }
+  .chat-row:hover .chat-row-pin, .chat-row:focus-within .chat-row-pin { visibility: visible; }
+}
 .chat-row[draggable="true"] .chat-row-main { cursor: grab; }
 .chat-row.dragging { opacity: .45; }
 .chat-row.drag-before::before, .chat-row.drag-after::after { content: ""; position: absolute; z-index: 2; right: 12px; left: 12px; height: 2px; border-radius: 2px; background: var(--accent); box-shadow: 0 0 8px rgba(0,168,132,.65); }

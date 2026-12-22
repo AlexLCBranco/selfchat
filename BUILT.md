@@ -4,6 +4,8 @@ Shipped work only, newest first. Planned work is in `FEATURE_BACKLOG.md`, never 
 Entries before 2026-11-24 were backfilled from the old status table in `FEATURE_BACKLOG.md`.
 
 ## 2026-12-22
+- Fix — the chat menu can be opened on the phone (v3.27.1)
+  Every chat in the list has a ⌄ button on touch screens (pin, move, Make To-do chat and the rest); a long press there picks the chat up to move it instead of opening the menu.
 - SC-54 — To-do chat: reminders, snooze and repeating items (v3.27.0)
   A time written in a to-do shows as a clock chip you can change or remove, the item is "Due" at that time, its menu has Snooze and Repeat, and a device with Settings → "Ring for to-dos on this device" turned on gets a notification, also with SelfChat closed.
 - SC-53 — To-do chat: a third chat power, with tick boxes, an open count and open items kept together (v3.25.0)

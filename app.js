@@ -6068,7 +6068,7 @@ function renderRambleViewStatus() {
 async function openRambleView(view) {
   const chat = betsChatOf();
   if (!chat) {
-    showToast("No Bets chat yet: right-click or long-press a chat, then Make Bets chat", 6000);
+    showToast("No Bets chat yet: open a chat's ⌄ menu in the list, then Make Bets chat", 6000);
     return false;
   }
   if (globalViewOpen || state.activeChatId !== chat.id) await selectChat(chat.id);

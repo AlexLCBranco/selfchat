@@ -199,6 +199,8 @@ test("SC-53: a tick made offline shows its clock, is kept after a reload, and jo
 test("background send: with SelfChat closed, the service worker sends what waits once the connection returns", async () => {
   const { context, page } = await signedInPhone();
   await readyForOffline(page);
+  // The browser would start its own background send at any moment; here only the test starts it.
+  await page.evaluate(() => { SyncManager.prototype.register = async () => {}; });
   await context.setOffline(true);
   await page.fill("#messageInput", "sent while closed");
   await page.press("#messageInput", "Enter");

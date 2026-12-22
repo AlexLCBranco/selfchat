@@ -12,7 +12,7 @@ Several pictures (SC-40): pictures pasted, dropped or picked together, with or w
 
 Chat powers (SC-42): the batch tools above live in the Backlog chat only (chat menu → Make Backlog chat; the chat that already had the dividers is it from the start). The Bets chat (SC-39) is the other power.
 
-To-do chat (SC-53): right-click (or long-press) a chat → Make To-do chat. Every message there has a tick box (not dividers, stickers or replies). Ticked ones go under their day's "Done" fold; open ones from earlier days are kept together under "Open" at the bottom, and the chat list shows how many are open. Ticks also work without a connection.
+To-do chat (SC-53): right-click a chat (on the phone: its ⌄ button) → Make To-do chat. Every message there has a tick box (not dividers, stickers or replies). Ticked ones go under their day's "Done" fold; open ones from earlier days are kept together under "Open" at the bottom, and the chat list shows how many are open. Ticks also work without a connection.
 
 To-do times (SC-54): a time written in a to-do ("at 4ish pm", "tomorrow", "friday 10am") shows as a clock chip; click it to change or remove it, or use "Remind me" in the menu of one without a time. At its time the item is marked "Due" and goes to the top of "Open". Settings → "Ring for to-dos on this device" makes that phone or computer show a notification at the time, also with SelfChat closed. The menu also has Snooze (later today, tomorrow, next week) and Repeat (every day, every week).
 
@@ -20,7 +20,7 @@ Stickers on pictures (SC-41): with pictures waiting to send, pick a sticker and 
 
 Passwords and keys (SC-35): a message, caption or edit that looks like a password or key (a GitHub, Cloudflare or similar token, or one long word of mixed letters and digits) asks first: "This looks like a password or key. Save it as a message?" "Don't save" (also Enter or Escape) keeps the text where it was and saves nothing, not even as a draft; "Save anyway" saves it unchanged. The check runs on the device only.
 
-Rambles (SC-39): right-click (or long-press) a chat → Make Bets chat. Above its typing box, one row of today's games that have a bet in bettracker (the day ends at 05:00); tap one and every message you send is tied to it, until you tap it again. Under it, its bets: tap one to tie messages to that bet only. Each tied message shows a small tag; tap the tag, or "show" on a chip, to see only that game's or bet's messages (a bet's view also shows its game's own messages, marked). bettracker's 💬 links open those views (`?ramble=bet:<id>`, `?ramble=game:<date>:<game>`). ⟳ refreshes the list; offline the chips are the last list fetched. The list is read by SelfChat's cloud server with its own key (`RAMBLE_KEY`), which never reaches the browser.
+Rambles (SC-39): right-click a chat (on the phone: its ⌄ button) → Make Bets chat. Above its typing box, one row of today's games that have a bet in bettracker (the day ends at 05:00); tap one and every message you send is tied to it, until you tap it again. Under it, its bets: tap one to tie messages to that bet only. Each tied message shows a small tag; tap the tag, or "show" on a chip, to see only that game's or bet's messages (a bet's view also shows its game's own messages, marked). bettracker's 💬 links open those views (`?ramble=bet:<id>`, `?ramble=game:<date>:<game>`). ⟳ refreshes the list; offline the chips are the last list fetched. The list is read by SelfChat's cloud server with its own key (`RAMBLE_KEY`), which never reaches the browser.
 
 The layout follows the window: two panes when wide, one pane with a back arrow under 700px, and split view from 1000px.
 
@@ -30,7 +30,7 @@ The layout follows the window: two panes when wide, one pane with a back arrow u
 - **No connection:** SelfChat opens from the copy kept on the phone (read-only). New messages, pictures, files and stickers still send: they show a clock, wait on the phone (also when the app is closed and reopened) and send by themselves when the connection returns. Edits, moves, deletes and pins need a connection. Each waiting message has its own change ID, so it can never be stored twice.
 - **Ticks (SC-29):** a yellow clock while a message waits to be stored in the cloud; once stored, the yellow double "seen" tick. No other tick.
 - **Share to SelfChat** (Android, installed app): share a link, text, photo or file from any app, pick a chat, and it lands in the composer ready to send. iPhones do not offer this for web apps.
-- Long-press a message or chat for its menu.
+- Long-press a message for its menu; tap a chat's ⌄ button for the chat's menu (a long press on a chat moves it).
 - Signing out removes the phone's copy of your chats; messages still waiting stay and send after signing in again.
 
 ## Use

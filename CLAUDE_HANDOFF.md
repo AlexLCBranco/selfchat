@@ -27,6 +27,13 @@ Implementation-continuity record. Keep the states **Implemented**, **Tested**, *
 - **Not measured:** CPU of login, reference checks and stage commits on Cloudflare's machines (PBKDF2 at 5,000 iterations ~2 ms on this PC).
 - **Next (SC-22c, owner's go needed):** serve the app from the Worker (gated by the session); teach `store-core.js` the `staged`/`stageCommit` ops; switch the app's client to the cloud API with clock-then-tick and the close-tab warning; PC copy, second backup, migration verified message by message, switch-over with the owner's approval.
 
+## Fix: no way into the chat menu on the phone (2026-12-22, v3.27.1)
+
+- **Cause:** the row's ⌄ button showed only on hover or focus, and chat rows are `draggable`, so on the owner's phone a long press starts moving the chat instead of opening the menu (his report; the drag itself was read from the code, not reproduced).
+- **Implemented:** `styles.css` `@media (hover: none)`: the button always shows, 44 × 40 px. Long press is unchanged.
+- **Tested:** `tests/chat-menu-touch.test.js` (fails on v3.27.0).
+- **Test race fixed (no app change):** the two tests that start the background send themselves sometimes found nothing left to send, because the browser's own Background Sync had already sent it (confirmed 2026-12-22). They now turn that trigger off. This was the unexplained "background send" failure of v3.26.0.
+
 ## SC-54 the phone notification (2026-12-22, v3.27.0)
 
 - **Implemented:** `cloud/src/reminders.js` (`Reminders`: list, add, phone, forget, take, alarm, push), used by `LiveHub` in `cloud/src/index.js`; routes `/api/reminders...` in `cloud/src/app.js`; `todoReminders` in `app-core.js`; in `app.js` `scheduleReminders`/`sendReminders` (after every stored change and sync, from `persistedState`), `startRinging`/`stopRinging` (Settings button, sign-out); in `service-worker.js` `ring`, `push`, `notificationclick`, and the reminder of a message sent with SelfChat closed (`item.reminder` in the send queue). See `DECISIONS.md`.

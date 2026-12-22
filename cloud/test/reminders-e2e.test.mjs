@@ -184,6 +184,8 @@ test("a to-do sent by the service worker with SelfChat closed still rings", asyn
   await page.press("#password", "Enter");
   await page.waitForFunction(() => document.querySelector("#storageScreen")?.hidden === true && document.querySelector("[data-chat-open-id]"), null, { timeout: 30000 });
   await page.evaluate(() => navigator.serviceWorker.ready);
+  // The browser would start its own background send at any moment; here only the test starts it.
+  await page.evaluate(() => { SyncManager.prototype.register = async () => {}; });
   await page.evaluate(() => selectChat("todo"));
   await page.route("**/api/commit", route => route.abort("connectionreset")); // the page cannot send it
   await page.fill("#messageInput", "ring the plumber in 1 minute");
