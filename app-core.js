@@ -189,7 +189,7 @@
     if (!message || !id || !createdAt) return null;
     const copy = JSON.parse(JSON.stringify(message));
     Object.assign(copy, { id, createdAt, editedAt: null });
-    ["updatedAt", "movedAt", "editHistory", "starredAt", "pinnedAt", "replyToId", "replyPreview"].forEach(field => delete copy[field]);
+    ["updatedAt", "movedAt", "editHistory", "starredAt", "pinnedAt", "replyToId", "replyPreview", "doneAt"].forEach(field => delete copy[field]);
     return copy;
   }
 
@@ -1053,7 +1053,8 @@
   // anything. Once the owner turns the power on or off anywhere, the field decides alone.
   const CHAT_POWERS = [
     { key: "bets", field: "bets", name: "Bets chat", make: "Make Bets chat", unmake: "Not the Bets chat" },
-    { key: "backlog", field: "backlog", name: "Backlog chat", make: "Make Backlog chat", unmake: "Not the Backlog chat", adopt: chatWithMostDividers }
+    { key: "backlog", field: "backlog", name: "Backlog chat", make: "Make Backlog chat", unmake: "Not the Backlog chat", adopt: chatWithMostDividers },
+    { key: "todo", field: "todo", name: "To-do chat", make: "Make To-do chat", unmake: "Not the To-do chat" }
   ];
   function chatPower(key) {
     return CHAT_POWERS.find(power => power.key === key) || null;
@@ -1110,5 +1111,90 @@
     return changed;
   }
 
-  return { CHAT_POWERS, chatPower, chatWithMostDividers, powerChatId, setChatPower, CHAT_DAY_START_HOUR, chatDayOf, chatDayDate, RAMBLE_DAY_START_HOUR, rambleDayOf, normalizeRambleList, normalizeRamble, rambleFieldFor, rambleTagText, parseRambleAddress, rambleBetGames, rambleViewMatcher, rambleViewTitle, setMessageRamble, findSecrets, needsSecretWarning, draftsWithoutSecrets, SECRET_WARNING, isBatchDivider, looksLikeDashDivider, isDashDividerText, batchNumbers, batchCopyText, batchImages, DEFAULT_PROJECTS, normalizeProjectName, parseProjectList, lastUsedProject, projectChoices, setMessageProject, ITEM_KINDS, normalizeKind, nextKind, setMessageKind, parseReceipt, normalizeReceiptOutcome, receiptTags, applyReceipt, batchReceiptStatus, receiptStatusText, batchSentStatus, sentDayText, setBatchSent, createTextSendController, sortChatsByPinAndActivity, groupGlobalMessages, reorderChat, moveChatByOffset, setChatPinned, setMessageFlag, messageMatchesFilters, normalizeMessageTags, setChatNote, resolveSplitChatId, duplicateMessage, parseFencedCode, moveMessages, moveMessagesToTrash, undoMessagesToTrash, messagePlainText, copySelectedText, chatSections, normalizeSectionName, addSection, renameSection, removeSection, sectionTimeBefore, buildTimeline, messagesBelowSection, sectionCopyText, resolveReply, createAttachmentBatch, messageImages, fitTextAtWord };
+  // ---- SC-53: the To-do chat. Every message is a to-do except dividers, stickers and replies. The
+  // tick is one field, `doneAt` (when it was ticked); no field means open.
+  function isTodo(message) {
+    return Boolean(message) && message.type !== "divider" && message.type !== "sticker" && !message.replyToId;
+  }
+  function isTodoDone(message) {
+    return isTodo(message) && Boolean(message.doneAt);
+  }
+  function isTodoOpen(message) {
+    return isTodo(message) && !message.doneAt;
+  }
+
+  // The order the To-do chat is drawn in, as a list of blocks:
+  //   { type: "day", day, at }          a day line
+  //   { type: "fold", day, messages }   that day's ticked to-dos ("Done · 4")
+  //   { type: "open", count }           the "Open" heading
+  //   { type: "message", message, moved }   moved: drawn away from its own day
+  //   { type: "section", section }
+  // First the days before the newest message's day (ticked to-dos, and what is no to-do), then
+  // "Open" with every open to-do from those days, oldest first, then the newest day itself, whose
+  // open to-dos end the list. Only the drawing order: no message is changed.
+  function todoLayout(messages, sections = []) {
+    const list = messages || [];
+    const days = new Map();
+    const dayEntry = (day, at) => {
+      if (!days.has(day)) days.set(day, { day, at, done: [], rest: [] });
+      return days.get(day);
+    };
+    const newestDay = list.reduce((latest, message) => {
+      const day = chatDayOf(message.createdAt);
+      return day > latest ? day : latest;
+    }, "");
+    const moved = [];
+    let openCount = 0;
+    buildTimeline(list, sections).forEach(item => {
+      const at = item.type === "section" ? item.section.at : item.message.createdAt;
+      const day = chatDayOf(at);
+      if (item.type === "section") return void dayEntry(day, at).rest.push({ type: "section", section: item.section });
+      const { message } = item;
+      if (isTodoOpen(message)) {
+        openCount += 1;
+        if (day < newestDay) return void moved.push(message);
+      }
+      const entry = dayEntry(day, at);
+      if (isTodoDone(message)) entry.done.push(message);
+      else entry.rest.push({ type: "message", message, moved: false });
+    });
+    const blocks = [];
+    const openBlocks = openCount ? [{ type: "open", count: openCount }, ...moved.map(message => ({ type: "message", message, moved: true }))] : [];
+    let openPlaced = false;
+    [...days.values()].sort((a, b) => a.day.localeCompare(b.day)).forEach(entry => {
+      if (!openPlaced && entry.day >= newestDay) {
+        blocks.push(...openBlocks);
+        openPlaced = true;
+      }
+      blocks.push({ type: "day", day: entry.day, at: entry.at });
+      if (entry.done.length) blocks.push({ type: "fold", day: entry.day, messages: entry.done });
+      blocks.push(...entry.rest);
+    });
+    if (!openPlaced) blocks.push(...openBlocks);
+    return blocks;
+  }
+
+  // ---- Queued edits (SC-53): a few fields of a message changed on this device and not stored yet.
+  // An edit is { set: { field: value or null } }; null removes the field.
+  function applyFields(message, set) {
+    Object.entries(set || {}).forEach(([field, value]) => {
+      if (value === null) delete message[field];
+      else message[field] = value;
+    });
+    return message;
+  }
+  // `shown` as it would be without the queued fields: those come from `base` (the stored message),
+  // in the stored order, so an unchanged message compares equal to the stored one.
+  function withoutFields(shown, base, set) {
+    const fields = new Set(Object.keys(set || {}));
+    const result = {};
+    Object.keys(base).forEach(key => {
+      if (fields.has(key)) result[key] = base[key];
+      else if (key in shown) result[key] = shown[key];
+    });
+    Object.keys(shown).forEach(key => { if (!(key in base) && !fields.has(key)) result[key] = shown[key]; });
+    return result;
+  }
+
+  return { isTodo, isTodoDone, isTodoOpen, todoLayout, applyFields, withoutFields, CHAT_POWERS, chatPower, chatWithMostDividers, powerChatId, setChatPower, CHAT_DAY_START_HOUR, chatDayOf, chatDayDate, RAMBLE_DAY_START_HOUR, rambleDayOf, normalizeRambleList, normalizeRamble, rambleFieldFor, rambleTagText, parseRambleAddress, rambleBetGames, rambleViewMatcher, rambleViewTitle, setMessageRamble, findSecrets, needsSecretWarning, draftsWithoutSecrets, SECRET_WARNING, isBatchDivider, looksLikeDashDivider, isDashDividerText, batchNumbers, batchCopyText, batchImages, DEFAULT_PROJECTS, normalizeProjectName, parseProjectList, lastUsedProject, projectChoices, setMessageProject, ITEM_KINDS, normalizeKind, nextKind, setMessageKind, parseReceipt, normalizeReceiptOutcome, receiptTags, applyReceipt, batchReceiptStatus, receiptStatusText, batchSentStatus, sentDayText, setBatchSent, createTextSendController, sortChatsByPinAndActivity, groupGlobalMessages, reorderChat, moveChatByOffset, setChatPinned, setMessageFlag, messageMatchesFilters, normalizeMessageTags, setChatNote, resolveSplitChatId, duplicateMessage, parseFencedCode, moveMessages, moveMessagesToTrash, undoMessagesToTrash, messagePlainText, copySelectedText, chatSections, normalizeSectionName, addSection, renameSection, removeSection, sectionTimeBefore, buildTimeline, messagesBelowSection, sectionCopyText, resolveReply, createAttachmentBatch, messageImages, fitTextAtWord };
 });

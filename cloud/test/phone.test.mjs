@@ -153,6 +153,49 @@ test("offline: messages and pictures sent with no connection show a clock, survi
   assert.deepEqual(errors, []);
 });
 
+test("SC-53: a tick made offline shows its clock, is kept after a reload, and joins a change made meanwhile on another device", async () => {
+  const { context, page } = await signedInPhone();
+  await page.fill("#messageInput", "call the dentist");
+  await page.press("#messageInput", "Enter");
+  await page.waitForSelector("#messageList .delivery-status.seen");
+  const id = await messageIdOf(page, "call the dentist");
+  await page.evaluate(() => toggleChatPower("todo", state.activeChatId));
+  await page.waitForSelector(`[data-message-id="${id}"] > .todo-tick`);
+  await readyForOffline(page);
+  await until(page, async () => (await SelfChatDevice.loadRecords()).some(record => record.ops.some(op => op.store === "chats" && op.value?.todo)));
+  const stored = async () => putsOf(await records(), id).at(-1).ops.find(op => op.value?.id === id).value;
+
+  await context.setOffline(true);
+  await page.click(`[data-message-id="${id}"] > .todo-tick`);
+  await page.waitForSelector(`.todo-fold:text-is("Done · 1")`);
+  // A message written and ticked with no connection: both wait.
+  await page.fill("#messageInput", "written on the train");
+  await page.press("#messageInput", "Enter");
+  const second = await messageIdOf(page, "written on the train");
+  await page.click(`[data-message-id="${second}"] > .todo-tick`);
+  await page.reload();
+  await appReady(page);
+  await page.click(`.todo-fold:text-is("Done · 2")`);
+  assert.equal(await page.locator("#messageList .todo-done .delivery-status.pending").count(), 2, "both ticks are still here, with a clock");
+  assert.equal("doneAt" in await stored(), false, "nothing reached the cloud");
+
+  // Meanwhile another device changes the text of the same message.
+  const changed = { ...await stored(), text: "call the dentist at 9", editedAt: new Date().toISOString() };
+  assert.equal((await api.commit([{ op: "put", store: "messages", value: changed }], { clientId: `other-device-${id}` })).status, 200);
+  await context.setOffline(false);
+  await page.waitForFunction(() => document.querySelectorAll("#messageList .delivery-status.pending").length === 0, null, { timeout: 40000 });
+  const final = await stored();
+  assert.ok(final.doneAt, "the tick is stored");
+  assert.equal(final.text, "call the dentist at 9", "the other device's edit is kept");
+  assert.ok(putsOf(await records(), second).at(-1).ops[0].value.doneAt);
+  await page.waitForSelector(`[data-message-id="${id}"] .message-text:text-is("call the dentist at 9")`);
+  assert.equal(await page.evaluate(() => localStorage.getItem("selfchat-queued-edits-v1")), null, "nothing waits any more");
+  await page.evaluate(() => toggleChatPower("todo", state.activeChatId));
+  await page.waitForSelector(".todo-tick", { state: "detached" });
+  await context.close();
+  assert.deepEqual(errors, []);
+});
+
 test("background send: with SelfChat closed, the service worker sends what waits once the connection returns", async () => {
   const { context, page } = await signedInPhone();
   await readyForOffline(page);

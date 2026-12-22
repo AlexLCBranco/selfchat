@@ -4,6 +4,8 @@ Shipped work only, newest first. Planned work is in `FEATURE_BACKLOG.md`, never 
 Entries before 2026-11-24 were backfilled from the old status table in `FEATURE_BACKLOG.md`.
 
 ## 2026-12-22
+- SC-53 — To-do chat: a third chat power, with tick boxes, an open count and open items kept together (v3.25.0)
+  Chat menu → "Make To-do chat": every message there gets a tick box (not dividers, stickers or replies); ticked ones go grey under their day's "Done" fold, open ones from earlier days wait together under "Open" at the bottom, and the chat list shows "3 open"; ticking also works without a connection.
 - Fix — no more false "The cloud returned less than this device saw" (v3.24.1)
   SelfChat no longer blocks itself when a message is stored at the same moment it checks the cloud's log; a log that really is shorter or different still blocks.
 - SC-52 — Bets chat: change the game or bet of the selected messages from the selection bar (v3.24.0)

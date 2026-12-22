@@ -27,6 +27,12 @@ Implementation-continuity record. Keep the states **Implemented**, **Tested**, *
 - **Not measured:** CPU of login, reference checks and stage commits on Cloudflare's machines (PBKDF2 at 5,000 iterations ~2 ms on this PC).
 - **Next (SC-22c, owner's go needed):** serve the app from the Worker (gated by the session); teach `store-core.js` the `staged`/`stageCommit` ops; switch the app's client to the cloud API with clock-then-tick and the close-tab warning; PC copy, second backup, migration verified message by message, switch-over with the owner's approval.
 
+## SC-53 To-do chat (2026-12-22, v3.25.0)
+
+- **Implemented:** `app-core.js`: `todo` in `CHAT_POWERS`; `isTodo` / `isTodoDone` / `isTodoOpen` (field `doneAt`); `todoLayout(messages, sections)` gives the drawing order as blocks (day, fold, open heading, message, section); `applyFields` / `withoutFields`. `app.js` "SC-53: the To-do chat": `todoListHtml` draws the open chat and the split view; `renderMessages` draws the whole list there (no paging) and `insertMessageElement` / `refreshDayDividers` / `ensureMessageDrawn` redraw instead of patching; an open inline edit is kept over a redraw.
+- **Saving a tick:** `changeTodo` changes the screen at once and queues `{ set }` per message in localStorage (`selfchat-queued-edits-v1`); `sendQueuedEdits` puts the fields on the message as stored now and commits it. After a lost connection the log is read first (`cloudBehind`). Ordinary saves leave queued fields out (`stateWithoutQueuedEdits`). The service worker does not send these: they go when SelfChat is next open.
+- **Tested:** `tests/todo.test.js` (5), `cloud/test/phone.test.mjs` (offline tick, reload, another device's edit kept).
+
 ## Fix: false "The cloud returned less than this device saw" (2026-12-22, v3.24.1)
 
 - **Cause (reproduced on v3.23.0):** `syncWithCloud` compared the `/api/head` answer with `serverSeq` as it was when the answer arrived; a message stored while the answer was on its way made it look shorter. It also made cloud browser tests fail now and then ("element is not visible").

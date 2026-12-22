@@ -12,6 +12,8 @@ Several pictures (SC-40): pictures pasted, dropped or picked together, with or w
 
 Chat powers (SC-42): the batch tools above live in the Backlog chat only (chat menu → Make Backlog chat; the chat that already had the dividers is it from the start). The Bets chat (SC-39) is the other power.
 
+To-do chat (SC-53): right-click (or long-press) a chat → Make To-do chat. Every message there has a tick box (not dividers, stickers or replies). Ticked ones go under their day's "Done" fold; open ones from earlier days are kept together under "Open" at the bottom, and the chat list shows how many are open. Ticks also work without a connection.
+
 Stickers on pictures (SC-41): with pictures waiting to send, pick a sticker and it goes on them; on a picture message already sent, its menu has Add sticker, Change sticker and Remove sticker.
 
 Passwords and keys (SC-35): a message, caption or edit that looks like a password or key (a GitHub, Cloudflare or similar token, or one long word of mixed letters and digits) asks first: "This looks like a password or key. Save it as a message?" "Don't save" (also Enter or Escape) keeps the text where it was and saves nothing, not even as a draft; "Save anyway" saves it unchanged. The check runs on the device only.

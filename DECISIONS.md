@@ -557,3 +557,7 @@ Reason: the owner found the one-line quote cut in the middle of a thought (2026-
 ## 2026-12-19 — A chat's day turns at 06:00 (SC-51, v3.23.0)
 Before 06:00 local time a message belongs to the day before, in every day line, day word and the date filter (`chatDayOf`); `createdAt` and the shown clock time stay the real ones. The Bets chat's betting day stays 05:00, as in bettracker.
 Reason: the owner is often up past midnight, so a midnight line split one subject in two (2026-12-19); 06:00 is calendarkit's `DAY_TURNS_AT`.
+
+## 2026-12-22 — To-do chat: a tick is a field, saved through its own small queue; open items are only drawn elsewhere (SC-53, v3.25.0)
+A ticked to-do has `doneAt` (when it was ticked) on its message; no field means open. "Open" lists the open items from days before the newest message's day, oldest first; the newest day follows with its own open items, so all open items end the chat in time order and a new message still appears last. Moving is drawing only. Unlike other edits, a tick works with no connection: the changed fields (not a copy of the message) wait in this device's localStorage and are put on the message as the cloud has it after the log was read again. No adoption: no chat is the To-do chat until the owner makes one.
+Reason: the row asks for offline ticks, and queuing whole messages could overwrite an edit made meanwhile on another device. The send queue in IndexedDB was not reused because the service worker, which sends it, has no log to merge with.

@@ -97,6 +97,12 @@ let cloudBackups = null;
 // Messages shown with a clock until the cloud confirms it stored them (spec item 4).
 const pendingSends = new Map();
 const pendingRecords = new Map();
+// SC-53: to-do changes (a tick) made on this device and not stored yet: message id -> { set, at }.
+// Kept in localStorage, so they survive a reload with no connection. See "To-do chat" below.
+const QUEUED_EDITS_KEY = "selfchat-queued-edits-v1";
+const queuedEdits = new Map();
+let cloudBehind = false; // the connection was lost (or only the device copy was read): read the log before sending queued edits
+const openTodoFolds = new Set(); // the days whose "Done" fold is open
 const pendingDeletes = { chats: new Set(), messages: new Set(), customStickers: new Set(), trash: new Set() };
 // SC-22d: files of messages still waiting in this device's send queue (attachment id -> file).
 const outboxFiles = new Map();
@@ -262,6 +268,7 @@ async function sendOps(ops, { label = null, keepalive = false, clientId = null, 
 }
 
 function setServerReachable(reachable) {
+  if (!reachable) cloudBehind = true;
   if (serverReachable === reachable) return;
   serverReachable = reachable;
   renderDataStatus();
@@ -269,6 +276,7 @@ function setServerReachable(reachable) {
   updateRetagSelectedButton();
   if (!reachable && !deviceCopy) showToast(CLOUD_MODE ? "No connection — new messages wait on this device and send when it returns; other changes need a connection" : "SelfChat server is not reachable — changes are not being saved", 6000);
   if (reachable && CLOUD_MODE) void runOutbox();
+  if (reachable) scheduleQueuedEdits(CLOUD_MODE ? 0 : 1000);
 }
 
 // Staged parts of a big change (cloud log, SC-22c) take effect only with their commit record.
@@ -316,7 +324,10 @@ function acceptRecord(record) {
     return false;
   });
   if (pendingRecords.size) scheduleGapFill();
-  if (remoteChange) scheduleRemoteRender();
+  if (remoteChange) {
+    applyQueuedEdits();
+    scheduleRemoteRender();
+  }
   renderDataStatus();
 }
 
@@ -371,7 +382,9 @@ async function syncWithCloud() {
     deviceCopy = false;
     renderDataStatus();
   }
+  cloudBehind = false;
   void runOutbox();
+  scheduleQueuedEdits();
 }
 
 let remoteRenderQueued = false;
@@ -435,6 +448,7 @@ function rollbackToPersisted() {
   if (state.chats.some(chat => chat.id === activeChatId)) state.activeChatId = activeChatId;
   // A message still showing its clock stays on screen while its own send is in flight.
   pendingSends.forEach(message => { if (!state.messages.some(item => item.id === message.id)) state.messages.push(structuredClone(message)); });
+  applyQueuedEdits();
   Object.values(pendingDeletes).forEach(ids => ids.clear());
   requestAnimationFrame(() => {
     renderStickerGrid();
@@ -484,6 +498,7 @@ function withoutSecretDrafts(next) {
 // A message still showing its clock is sent by the send queue, never by an ordinary save; until
 // it is stored it cannot be edited, moved or deleted (offline is send-only, spec item 5).
 function stateWithoutQueuedSends() {
+  const state = stateWithoutQueuedEdits();
   if (!pendingSends.size) return state;
   const stored = new Set((persistedState.messages || []).map(message => message.id));
   for (const [id, queued] of pendingSends) {
@@ -593,6 +608,7 @@ async function loadFromCloud() {
   if (cached.length) {
     showCloudRecords(cached);
     deviceCopy = true;
+    cloudBehind = true;
     seenAtStart = seen;
     await restoreOutbox();
     connectEvents();
@@ -906,6 +922,7 @@ function renderDataStatus() {
     const cloudWarnings = [
       ...(offline ? ["No connection to the SelfChat cloud: you are reading the copy on this device. New messages wait here (clock) and send by themselves when the connection returns; other changes need a connection."] : []),
       ...(pendingSends.size ? [`${pendingSends.size} message${pendingSends.size === 1 ? "" : "s"} waiting on this device to be stored.`] : []),
+      ...(queuedEdits.size ? [`${queuedEdits.size} to-do change${queuedEdits.size === 1 ? "" : "s"} waiting on this device to be stored.`] : []),
       ...backupAgeWarnings()
     ];
     elements.dataStatusWarning.textContent = cloudWarnings.join(" ");
@@ -1063,7 +1080,7 @@ function renderSplitConversation() {
   const sections = SelfChatAppCore.chatSections(chat);
   elements.splitEmptyState.hidden = messages.length > 0 || sections.length > 0;
   elements.splitMessageList.hidden = messages.length === 0 && sections.length === 0;
-  elements.splitMessageList.innerHTML = SelfChatAppCore.buildTimeline(messages, sections).map(item => {
+  elements.splitMessageList.innerHTML = isTodoChat(chat.id) ? todoListHtml(messages, sections, message => messageArticleHtml(message), true) : SelfChatAppCore.buildTimeline(messages, sections).map(item => {
     const date = formatDay(item.type === "section" ? item.section.at : item.message.createdAt);
     const divider = date !== previousDate ? `<div class="day-divider">${escapeHtml(date)}</div>` : "";
     previousDate = date;
@@ -1294,13 +1311,14 @@ function renderChats() {
     const lastMessage = messagesFor(chat.id).at(-1);
     const time = lastMessage ? formatSidebarTime(lastMessage.createdAt) : "";
     const preview = lastMessage ? (lastMessage.type === "divider" ? "Batch divider" : lastMessage.type === "sticker" ? "Sticker" : lastMessage.type === "image" ? `${SelfChatAppCore.messageImages(lastMessage).length > 1 ? `${SelfChatAppCore.messageImages(lastMessage).length} photos` : "Photo"}${lastMessage.caption ? ` · ${lastMessage.caption}` : ""}` : lastMessage.text) : "No messages yet";
+    const openTodos = lastMessage && isTodoChat(chat.id) ? state.messages.filter(message => message.chatId === chat.id && SelfChatAppCore.isTodoOpen(message)).length : null;
     const pin = chat.pinnedAt ? '<svg class="chat-row-pin" viewBox="0 0 24 24" aria-label="Pinned chat"><path d="M8 3h8l-1 6 3 3v2H6v-2l3-3-1-6ZM12 14v7"/></svg>' : "";
     return `<div class="chat-row ${!globalViewOpen && chat.id === state.activeChatId ? "active" : ""}" data-chat-id="${escapeHtml(chat.id)}" draggable="true">
       <button class="chat-row-main" data-chat-open-id="${escapeHtml(chat.id)}" type="button">
         ${chatAvatarHtml(chat, "chat-row-avatar")}
         <span class="chat-row-body">
           <span class="chat-row-line"><span class="chat-row-name">${escapeHtml(chat.name)}</span><span class="chat-row-time">${time}</span></span>
-          <span class="chat-row-preview-line"><span class="chat-row-preview">${escapeHtml(preview)}</span>${pin}</span>
+          <span class="chat-row-preview-line"><span class="chat-row-preview${openTodos ? " todo-count" : ""}">${escapeHtml(openTodos === null ? preview : openTodos ? `${openTodos} open` : "Nothing open")}</span>${pin}</span>
         </span>
       </button>
       <button class="chat-row-menu-button" data-chat-menu-id="${escapeHtml(chat.id)}" type="button" aria-label="Options for ${escapeHtml(chat.name)}" title="Chat options">⌄</button>
@@ -1477,7 +1495,7 @@ function messageFlagIconsHtml(message) {
 function messageMetaHtml(message) {
   // SC-29: two states only, both yellow: a clock until the cloud confirms it stored the message,
   // then the double "seen" tick (the owner is the only reader, so delivered and seen are the same).
-  const status = pendingSends.has(message.id)
+  const status = pendingSends.has(message.id) || queuedEdits.has(message.id)
     ? `<svg class="delivery-status pending" viewBox="0 0 24 24" role="img" aria-label="Waiting to be stored"><title>Waiting to be stored in the cloud</title><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg>`
     : `<svg class="delivery-status seen" viewBox="0 0 24 24" role="img" aria-label="Seen"><title>${CLOUD_MODE ? "Stored in the cloud" : "In this copy"}</title><path d="m2 13 4 4L16 7"/><path d="m9 16 2 2L22 7"/></svg>`;
   return `${messageFlagIconsHtml(message)}${message.editedAt ? "edited · " : ""}${formatTime(message.createdAt)}${status}`;
@@ -1741,8 +1759,10 @@ function messageArticleHtml(message, query = "", activeMatchId = null, readOnly 
   const expanded = expandedMessageIds.has(message.id);
   const title = message.title ? `<strong class="message-title">${query ? highlightMatch(message.title, query) : escapeHtml(message.title)}</strong>` : "";
   const tags = (message.tags || []).length ? `<span class="message-tags">${message.tags.map(tag => `<span class="message-tag">#${escapeHtml(tag)}</span>`).join("")}</span>` : "";
-  return `<article class="message${sticker ? " sticker-message" : image ? " image-message" : file ? " file-message" : " text-message"}${rambleGameMarks.has(message.id) && !readOnly ? " ramble-of-game" : ""}${message.editedAt ? " message-edited" : ""}${message.starredAt || message.pinnedAt ? " message-flagged" : ""}${long ? " message-long" : ""}${expanded ? " message-expanded" : ""}${hasSelection() ? " selection-mode" : ""}${selectedMessageIds.has(message.id) ? " selected" : ""}${message.id === activeMatchId ? " search-match-active" : ""}${message.id === focusedMessageId ? " flash-target" : ""}${readOnly ? " global-message" : ""}" data-message-id="${escapeHtml(message.id)}" aria-selected="${selectedMessageIds.has(message.id)}"${readOnly ? ' tabindex="0" title="Select this message; press Enter to open its chat"' : ""}>
-    ${readOnly ? "" : `<span class="batch-number" hidden></span><button class="message-copy-trigger" type="button" aria-label="Copy message" title="Copy message">
+  const todo = isTodoChat(message.chatId) && SelfChatAppCore.isTodo(message);
+  const done = todo && SelfChatAppCore.isTodoDone(message);
+  return `<article class="message${done ? " todo-done" : ""}${sticker ? " sticker-message" : image ? " image-message" : file ? " file-message" : " text-message"}${rambleGameMarks.has(message.id) && !readOnly ? " ramble-of-game" : ""}${message.editedAt ? " message-edited" : ""}${message.starredAt || message.pinnedAt ? " message-flagged" : ""}${long ? " message-long" : ""}${expanded ? " message-expanded" : ""}${hasSelection() ? " selection-mode" : ""}${selectedMessageIds.has(message.id) ? " selected" : ""}${message.id === activeMatchId ? " search-match-active" : ""}${message.id === focusedMessageId ? " flash-target" : ""}${readOnly ? " global-message" : ""}" data-message-id="${escapeHtml(message.id)}" aria-selected="${selectedMessageIds.has(message.id)}"${readOnly ? ' tabindex="0" title="Select this message; press Enter to open its chat"' : ""}>
+    ${todo && !readOnly ? todoTickHtml(done) : ""}${readOnly ? "" : `<span class="batch-number" hidden></span><button class="message-copy-trigger" type="button" aria-label="Copy message" title="Copy message">
       <svg class="message-copy-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="11" height="11" rx="1.5"/><path d="M16 8V5.5A1.5 1.5 0 0 0 14.5 4h-9A1.5 1.5 0 0 0 4 5.5v9A1.5 1.5 0 0 0 5.5 16H8"/></svg>
       <svg class="message-copy-feedback" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4 10-10"/></svg>
     </button><button class="message-menu-trigger" type="button" aria-label="Message options">
@@ -1750,7 +1770,7 @@ function messageArticleHtml(message, query = "", activeMatchId = null, readOnly 
     </button>`}
     ${replyQuoteHtml(message)}${title}<div class="message-content">${content}</div>${tags}
     ${long ? `<button class="message-collapse-button" type="button" data-toggle-message-collapse>${expanded ? "Show less" : "Read more"}</button>` : ""}
-    <div class="message-foot">${rambleTagHtml(message, readOnly)}${projectChipHtml(message, readOnly)}${kindChipHtml(message, readOnly)}${receiptTagsHtml(message)}<span class="message-meta">${messageMetaHtml(message)}</span></div>
+    <div class="message-foot">${todo ? todoDayHtml(message) : ""}${rambleTagHtml(message, readOnly)}${projectChipHtml(message, readOnly)}${kindChipHtml(message, readOnly)}${receiptTagsHtml(message)}<span class="message-meta">${messageMetaHtml(message)}</span></div>
   </article>`;
 }
 
@@ -1956,7 +1976,8 @@ function renderMessages({ scroll = "bottom" } = {}) {
   const matchIds = searchActive ? allMessages.filter(messageMatchesCurrentSearch).map(message => message.id) : [];
   if (messageSearchIndex >= matchIds.length) messageSearchIndex = Math.max(0, matchIds.length - 1);
   const activeMatchId = matchIds[messageSearchIndex];
-  const visibleMessages = allMessages.slice(messageWindowStart(allMessages, scroll, activeMatchId || focusedMessageId));
+  const todoChat = isTodoChat(state.activeChatId);
+  const visibleMessages = todoChat ? allMessages : allMessages.slice(messageWindowStart(allMessages, scroll, activeMatchId || focusedMessageId));
   messageWindow = { chatId: state.activeChatId, size: visibleMessages.length, total: allMessages.length };
   const hasTimeline = allMessages.length > 0 || activeSections().length > 0;
   elements.emptyState.hidden = hasTimeline;
@@ -1968,9 +1989,15 @@ function renderMessages({ scroll = "bottom" } = {}) {
   elements.selectionCount.textContent = `${selectionCount()} selected`;
   updateRetagSelectedButton();
 
-  elements.messageList.innerHTML = visibleMessages.map(message => messageArticleHtml(message, query, activeMatchId)).join("");
+  const keptEdit = todoChat ? detachInlineEdit() : null;
+  if (todoChat) {
+    openTodoFoldOf(activeMatchId || focusedMessageId);
+    elements.messageList.innerHTML = todoListHtml(visibleMessages, activeSections(), message => messageArticleHtml(message, query, activeMatchId));
+  } else elements.messageList.innerHTML = visibleMessages.map(message => messageArticleHtml(message, query, activeMatchId)).join("");
   drawnSearch = { chatId: state.activeChatId, query, activeMatchId };
-  refreshDayDividers();
+  if (todoChat) refreshBatchNumbers();
+  else refreshDayDividers();
+  keptEdit?.();
 
   const stickToBottom = scroll === "bottom" && !query && !activeMatchId && !focusedMessageId;
   // At once as well as after the frame: the new, shorter list would otherwise sit scrolled to the
@@ -2000,7 +2027,7 @@ function messageWindowStart(allMessages, scroll, targetId) {
 
 // The drawn part of the open chat runs from its first drawn message to the newest one.
 function syncMessageWindow() {
-  if (globalViewOpen) return;
+  if (globalViewOpen || isTodoChat(state.activeChatId)) return;
   const all = messagesFor();
   const firstId = elements.messageList.querySelector("[data-message-id]")?.dataset.messageId;
   const index = firstId ? all.findIndex(message => message.id === firstId) : -1;
@@ -2037,6 +2064,10 @@ function loadOlderMessages(toIndex = null) {
 
 function ensureMessageDrawn(messageId) {
   if (globalViewOpen || !messageId || elements.messageList.querySelector(`[data-message-id="${CSS.escape(messageId)}"]`)) return;
+  if (isTodoChat(state.activeChatId)) {
+    if (openTodoFoldOf(messageId)) renderMessages({ scroll: "preserve" });
+    return;
+  }
   const index = messagesFor().findIndex(message => message.id === messageId);
   if (index >= 0) loadOlderMessages(Math.max(0, index - MESSAGE_TARGET_MARGIN));
 }
@@ -2189,6 +2220,8 @@ function sectionDividerHtml(section, readOnly = false) {
 // messages were just drawn above it and everything below it is unchanged (SC-36: placing every
 // divider again made the whole list lay out once more on each page of older messages).
 function refreshDayDividers(upTo = null) {
+  // SC-53: the To-do chat has its own order (todoListHtml), drawn as a whole.
+  if (!globalViewOpen && isTodoChat(state.activeChatId)) return renderMessages({ scroll: "preserve" });
   if (upTo) {
     for (let node = elements.messageList.firstElementChild; node && node !== upTo;) {
       const next = node.nextElementSibling;
@@ -2463,6 +2496,7 @@ function openSectionDialog(sectionId) {
 
 function insertMessageElement(message, { scroll = false } = {}) {
   if (message.chatId !== state.activeChatId || elements.messageList.querySelector(`[data-message-id="${CSS.escape(message.id)}"]`)) return;
+  if (!globalViewOpen && isTodoChat(message.chatId)) return renderMessages({ scroll: scroll ? "bottom" : "preserve" });
   const ordered = messagesFor();
   const index = ordered.findIndex(item => item.id === message.id);
   if (index < 0) return; // not in the game's or bet's view that is open (SC-39)
@@ -3155,6 +3189,7 @@ function markStored(id) {
   pendingSends.delete(id);
   updateMessageMeta(id);
   renderDataStatus();
+  if (queuedEdits.has(id)) scheduleQueuedEdits();
   clearTimeout(draftSaveTimer);
   draftSaveTimer = setTimeout(() => saveState().catch(() => {}), 400);
 }
@@ -4513,7 +4548,7 @@ if (CLOUD_MODE) {
   $("#settingsDialog .dialog-copy").textContent = "Every message is saved in the SelfChat cloud behind your password. The PC copy and the second backup keep full copies outside it. Export a backup any time.";
   $("#signOutButton").hidden = false;
   $("#signOutButton").addEventListener("click", async () => {
-    const waiting = pendingSends.size;
+    const waiting = pendingSends.size + queuedEdits.size;
     if (!await requestConfirmation({
       title: "Sign out of this device?",
       message: `Your messages stay in the cloud. The copy of your chats kept on this device for offline reading is removed. You will need the password to open SelfChat here again.${waiting ? ` ${waiting} message${waiting === 1 ? " is" : "s are"} still waiting to be stored (clock): ${waiting === 1 ? "it stays" : "they stay"} on this device and send after you sign in again.` : ""}`,
@@ -4797,6 +4832,7 @@ function openChatContextMenu(chatId, x, y) {
 }
 
 elements.splitMessageList.addEventListener("click", async event => {
+  if (handleTodoClick(event)) return;
   const imageCopyButton = event.target.closest("[data-copy-image-id]");
   if (imageCopyButton) {
     event.preventDefault();
@@ -4842,6 +4878,7 @@ elements.messageList.addEventListener("click", async event => {
     else openRetagPicker(messageId, rambleTag);
     return;
   }
+  if (handleTodoClick(event)) return;
   const projectChip = event.target.closest("[data-project-chip]");
   if (projectChip) {
     event.preventDefault();
@@ -5278,6 +5315,7 @@ document.addEventListener("visibilitychange", () => {
 
 async function startApp() {
   if (!await loadFromServer()) return;
+  restoreQueuedEdits();
   restoreSplitView();
   renderStickerGrid();
   render();
@@ -5290,6 +5328,218 @@ async function startApp() {
   elements.messageInput.focus();
   setInterval(() => { if (!appBlocked && document.visibilityState === "visible") void refreshServerStatus(); }, 60000);
   await openIncomingShare();
+}
+
+// ---- SC-53: the To-do chat ----------------------------------------------------------------------
+// In the To-do chat (`todo: true` on the chat) every message has a tick box, except dividers,
+// stickers and replies. Ticked ones go under their day's "Done" fold; open ones from earlier days
+// are drawn together under "Open" (SelfChatAppCore.todoLayout). The whole list is drawn (closed
+// folds are not), so the paging of long chats is not used here.
+function isTodoChat(chatId) {
+  return Boolean(chatId) && powerChatId("todo") === chatId;
+}
+
+function todoTickHtml(done) {
+  return `<button class="todo-tick" type="button" role="checkbox" data-todo-tick aria-checked="${done}" aria-label="Done" title="${done ? "Mark as not done" : "Mark as done"}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg></button>`;
+}
+
+// An open to-do drawn away from its own day says which day it is from.
+let movedTodoIds = new Set();
+function todoDayHtml(message) {
+  return movedTodoIds.has(message.id) ? `<span class="todo-day">${escapeHtml(formatDay(message.createdAt))}</span>` : "";
+}
+
+function todoListHtml(messages, sections, articleHtml, splitView = false) {
+  const blocks = SelfChatAppCore.todoLayout(messages, sections);
+  movedTodoIds = new Set(blocks.filter(block => block.moved).map(block => block.message.id));
+  const html = blocks.map(block => {
+    if (block.type === "day") return `<div class="day-divider">${escapeHtml(formatDay(block.at))}</div>`;
+    if (block.type === "section") return sectionDividerHtml(block.section, splitView);
+    if (block.type === "open") return `<div class="todo-open-head">Open · ${block.count}</div>`;
+    if (block.type === "fold") {
+      const open = openTodoFolds.has(block.day);
+      return `<button class="todo-fold" type="button" data-todo-fold="${block.day}" aria-expanded="${open}">Done · ${block.messages.length}</button>${open ? block.messages.map(articleHtml).join("") : ""}`;
+    }
+    return block.message.type === "divider" ? batchDividerHtml(block.message, splitView) : articleHtml(block.message);
+  }).join("");
+  movedTodoIds = new Set();
+  return html;
+}
+
+// Opens the fold a message is in (a search match, a link, a reply's original); returns whether it was closed.
+function openTodoFoldOf(messageId) {
+  const message = messageId && state.messages.find(item => item.id === messageId);
+  if (!message || !SelfChatAppCore.isTodoDone(message)) return false;
+  const day = SelfChatAppCore.chatDayOf(message.createdAt);
+  if (openTodoFolds.has(day)) return false;
+  openTodoFolds.add(day);
+  return true;
+}
+
+// Drawing the list again must not lose the edit box open in it. Returns what puts it back.
+function detachInlineEdit() {
+  const form = inlineEditingMessageId && elements.messageList.querySelector(".inline-message-edit");
+  if (!form) return null;
+  const input = form.querySelector("textarea");
+  const focused = document.activeElement === input;
+  const { selectionStart, selectionEnd } = input;
+  form.remove();
+  return () => {
+    openTodoFoldOf(inlineEditingMessageId);
+    const article = elements.messageList.querySelector(`[data-message-id="${CSS.escape(inlineEditingMessageId)}"]`);
+    if (!article) { inlineEditingMessageId = null; return; }
+    article.classList.add("inline-editing");
+    article.append(form);
+    if (!focused) return;
+    input.focus({ preventScroll: true });
+    input.setSelectionRange(selectionStart, selectionEnd);
+  };
+}
+
+// The tick boxes and folds of both lists (the open chat and the split view).
+function handleTodoClick(event) {
+  const fold = event.target.closest("[data-todo-fold]");
+  const tick = event.target.closest("[data-todo-tick]");
+  if (!fold && !tick) return false;
+  event.preventDefault();
+  event.stopPropagation();
+  if (fold) {
+    const day = fold.dataset.todoFold;
+    if (openTodoFolds.has(day)) openTodoFolds.delete(day); else openTodoFolds.add(day);
+    const inSplit = Boolean(fold.closest("#splitMessageList"));
+    redrawTodoLists();
+    (inSplit ? elements.splitMessageList : elements.messageList).querySelector(`[data-todo-fold="${day}"]`)?.focus({ preventScroll: true });
+  } else toggleTodo(tick.closest("[data-message-id]").dataset.messageId);
+  return true;
+}
+
+function toggleTodo(messageId) {
+  const message = state.messages.find(item => item.id === messageId);
+  if (!message) return;
+  const done = !SelfChatAppCore.isTodoDone(message);
+  changeTodo(messageId, { doneAt: done ? new Date().toISOString() : null });
+  if (done) showToast("Done", 4000, { label: "Undo", run: () => changeTodo(messageId, { doneAt: null }) });
+}
+
+function redrawTodoLists() {
+  if (globalViewOpen) return renderGlobalConversation({ scroll: false });
+  if (isTodoChat(state.activeChatId)) renderMessages({ scroll: "preserve" });
+  if (isTodoChat(splitChatId)) {
+    const { scrollTop } = elements.splitMessageStage;
+    renderSplitConversation();
+    requestAnimationFrame(() => { elements.splitMessageStage.scrollTop = scrollTop; });
+  }
+}
+
+// Changes fields of a to-do at once on screen; the change waits on this device (clock) until stored.
+function changeTodo(messageId, set) {
+  const message = state.messages.find(item => item.id === messageId);
+  if (!message) return;
+  const edit = { set: { ...(queuedEdits.get(messageId)?.set || {}), ...set, updatedAt: new Date().toISOString() }, at: new Date().toISOString() };
+  queuedEdits.set(messageId, edit);
+  keepQueuedEdit(messageId, edit);
+  SelfChatAppCore.applyFields(message, edit.set);
+  redrawTodoLists();
+  renderChats();
+  renderDataStatus();
+  scheduleQueuedEdits();
+}
+
+function storedQueuedEdits() {
+  try {
+    const value = JSON.parse(localStorage.getItem(QUEUED_EDITS_KEY) || "{}");
+    return value && typeof value === "object" && !Array.isArray(value) ? value : {};
+  } catch (_) { return {}; }
+}
+
+// Reads the list again before each write: another tab of this device may have added its own.
+function keepQueuedEdit(messageId, edit) {
+  const all = storedQueuedEdits();
+  if (edit) all[messageId] = edit; else delete all[messageId];
+  try {
+    if (Object.keys(all).length) localStorage.setItem(QUEUED_EDITS_KEY, JSON.stringify(all));
+    else localStorage.removeItem(QUEUED_EDITS_KEY);
+  } catch (error) { console.warn("A to-do change could not be kept on this device", error); }
+}
+
+function restoreQueuedEdits() {
+  Object.entries(storedQueuedEdits()).forEach(([id, edit]) => { if (edit?.set && !queuedEdits.has(id)) queuedEdits.set(id, edit); });
+  applyQueuedEdits();
+  scheduleQueuedEdits();
+}
+
+function applyQueuedEdits() {
+  if (!queuedEdits.size) return;
+  state.messages.forEach(message => {
+    const edit = queuedEdits.get(message.id);
+    if (edit) SelfChatAppCore.applyFields(message, edit.set);
+  });
+}
+
+// An ordinary save leaves the queued fields to the queue: they are saved once, by it.
+function stateWithoutQueuedEdits() {
+  if (!queuedEdits.size) return state;
+  const stored = new Map((persistedState.messages || []).map(message => [message.id, message]));
+  return { ...state, messages: state.messages.map(message => {
+    const edit = queuedEdits.get(message.id);
+    const base = edit && (stored.get(message.id) || pendingSends.get(message.id));
+    return base ? SelfChatAppCore.withoutFields(message, base, edit.set) : message;
+  }) };
+}
+
+let queuedEditsTimer = null;
+let queuedEditsRunning = false;
+let queuedEditsDelay = 5000;
+function scheduleQueuedEdits(delay = 0) {
+  if (!queuedEdits.size) return;
+  clearTimeout(queuedEditsTimer);
+  queuedEditsTimer = setTimeout(() => void sendQueuedEdits(), delay);
+}
+
+// Each queued change is put on the message as it is stored now, never on an old copy of it: after
+// a lost connection the log is read first, so a change made meanwhile on another device stays.
+async function sendQueuedEdits() {
+  if (appBlocked || queuedEditsRunning) return;
+  const retry = () => {
+    scheduleQueuedEdits(queuedEditsDelay);
+    queuedEditsDelay = Math.min(queuedEditsDelay * 2, 60000);
+  };
+  if (CLOUD_MODE && cloudBehind) {
+    scheduleGapFill();
+    return retry();
+  }
+  queuedEditsRunning = true;
+  try {
+    for (const [id, edit] of [...queuedEdits]) {
+      if (pendingSends.has(id)) continue; // its message goes first; markStored comes back here
+      let refused = null;
+      try {
+        const run = commitQueue.then(async () => {
+          const base = persistedState.messages.find(message => message.id === id);
+          if (!base) return;
+          const value = SelfChatAppCore.applyFields(structuredClone(base), edit.set);
+          if (JSON.stringify(value) !== JSON.stringify(base)) await sendOps([{ op: "put", store: "messages", value }]);
+        });
+        commitQueue = run.catch(() => {});
+        await run;
+      } catch (error) {
+        if (SelfChatDevice.shouldWait(error)) return retry();
+        refused = error;
+      }
+      queuedEditsDelay = 5000;
+      if (queuedEdits.get(id) !== edit) { scheduleQueuedEdits(); continue; } // changed again meanwhile
+      queuedEdits.delete(id);
+      keepQueuedEdit(id, null);
+      if (refused) {
+        const base = persistedState.messages.find(message => message.id === id);
+        state.messages = state.messages.map(message => message.id === id && base ? SelfChatAppCore.withoutFields(message, base, edit.set) : message);
+        redrawTodoLists();
+        renderChats();
+        showToast(`The to-do was not changed: ${refused.message}`, 6000);
+      } else updateMessageMeta(id);
+      renderDataStatus();
+    }
+  } finally { queuedEditsRunning = false; }
 }
 
 // ---- SC-39: rambles. The Bets chat ties each message to one of today's games, or to one bet ------

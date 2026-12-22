@@ -13,7 +13,7 @@ const { tempDir, removeDir, startServer, stopServer, request, makeBacklogChat } 
 const at = ms => new Date(Date.UTC(2026, 11, 1) + ms).toISOString();
 
 test("powers are one list; Backlog is adopted by the chat with the dividers until the owner chooses", () => {
-  assert.deepEqual(core.CHAT_POWERS.map(power => power.key), ["bets", "backlog"]);
+  assert.deepEqual(core.CHAT_POWERS.map(power => power.key), ["bets", "backlog", "todo"]);
   const chats = () => [{ id: "a" }, { id: "ideas" }, { id: "misc" }];
   const messages = [
     { id: "d0", chatId: "misc", type: "divider", createdAt: at(0) },
