@@ -830,7 +830,7 @@ test("SC-56: sending on the phone keeps the keyboard open and the list still at 
     for (const how of ["button", "enter"]) {
       await page.evaluate(() => { const stage = document.querySelector("#messageStage"); stage.scrollTop = stage.scrollHeight; });
       await watchSending(page);
-      const texts = [1, 2, 3].map(index => `${mode} ${how} ${index}${index === 2 ? " with enough words to need a second line in the box while it is typed" : ""}`);
+      const texts = [1, 2, 3].map(index => `${mode} ${how} ${index}${index === 2 ? " with enough words to need more lines in the box and a tall bubble".repeat(4) : ""}`);
       for (const text of texts) {
         await page.locator("#messageInput").pressSequentially(text.slice(0, 9));
         await page.waitForTimeout(600); // a pause while typing: the draft is saved
