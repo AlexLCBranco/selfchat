@@ -33,6 +33,8 @@ Implementation-continuity record. Keep the states **Implemented**, **Tested**, *
 - **Implemented:** `app.js`: `mousedown` on Send keeps the focus; a draft-only save that fails with `UNREACHABLE` is not rolled back (the draft goes with the next save); a `ResizeObserver` on the message list keeps its end in view when its height changes. `styles.css`: the last 20 messages are always laid out for real.
 - **Tested:** `cloud/test/phone.test.mjs` "SC-56" (every painted frame watched, online/offline, button/Enter; fails on v3.28.0). The keyboard itself is simulated by a shorter screen and by "the box lost focus". **Not tested:** the owner's phone.
 
+- **Checks 2026-12-23 (SC-55 and SC-56, v3.28.1):** `node --check` list; root `npm test` 224/224; `cloud` 95/95. **Pushed. Not deployed:** the session's permission check blocked `wrangler deploy`; the live app is still the version before SC-55. To deploy: `cd cloud`, `npm run copy-app`, `npx wrangler deploy` (no migration, no stored data touched).
+
 ## SC-55 swipe in the picture viewer (2026-12-23, v3.28.0)
 
 - **Implemented:** `app.js` `startViewerSwipe`/`moveViewerSwipe`/`endViewerSwipe` (touch events on `.image-viewer-stage`). Same set as the arrows (`viewerPictures`: already the whole open chat; the "2 of 3" in the title counts within one message). Zoom is the browser's own: with `visualViewport.scale` above 1 or two fingers down the code stands aside. The slide uses timers, not `transitionend`, because reduced motion turns transitions off.
