@@ -27,6 +27,12 @@ Implementation-continuity record. Keep the states **Implemented**, **Tested**, *
 - **Not measured:** CPU of login, reference checks and stage commits on Cloudflare's machines (PBKDF2 at 5,000 iterations ~2 ms on this PC).
 - **Next (SC-22c, owner's go needed):** serve the app from the Worker (gated by the session); teach `store-core.js` the `staged`/`stageCommit` ops; switch the app's client to the cloud API with clock-then-tick and the close-tab warning; PC copy, second backup, migration verified message by message, switch-over with the owner's approval.
 
+## SC-56 the glitch when sending on the phone (2026-12-23, v3.28.1)
+
+- **Causes, measured on v3.28.0** at phone size on the local Worker: (1) a tap on Send took the focus from the typing box and gave it back after the queue write, which closes and reopens an on-screen keyboard; Enter did not do this. (2) With no connection, each pause in typing tried to save the draft, failed, and `rollbackToPersisted` redrew the whole chat. (3) In a chat short enough to fit the screen, the keyboard covered the newest messages (223 px). No message showed twice and the tick did not redraw the list.
+- **Implemented:** `app.js`: `mousedown` on Send keeps the focus; a draft-only save that fails with `UNREACHABLE` is not rolled back (the draft goes with the next save); a `ResizeObserver` on the message list keeps its end in view when its height changes.
+- **Tested:** `cloud/test/phone.test.mjs` "SC-56" (every painted frame watched, online/offline, button/Enter; fails on v3.28.0). The keyboard itself is simulated by a shorter screen and by "the box lost focus". **Not tested:** the owner's phone.
+
 ## SC-55 swipe in the picture viewer (2026-12-23, v3.28.0)
 
 - **Implemented:** `app.js` `startViewerSwipe`/`moveViewerSwipe`/`endViewerSwipe` (touch events on `.image-viewer-stage`). Same set as the arrows (`viewerPictures`: already the whole open chat; the "2 of 3" in the title counts within one message). Zoom is the browser's own: with `visualViewport.scale` above 1 or two fingers down the code stands aside. The slide uses timers, not `transitionend`, because reduced motion turns transitions off.

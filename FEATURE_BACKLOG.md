@@ -55,7 +55,6 @@ IDs are SC-1, SC-2, ... (never reused or renumbered). Status: Candidate → Appr
 
 | ID | Feature | Notes |
 |---|---|---|
-| SC-56 | Phone: the chat glitches when a message is sent | Owner, 2026-12-23: "on the phone selfchat glitches when i send a message". He did not say what the glitch looks like. First reproduce it at a phone's size with the on-screen keyboard open, online and offline (jump of the list, the box losing focus or the keyboard closing, the new message flashing or showing twice, the clock tick redrawing the whole list), on the live site's own code path. Fix what is found so that after Send the list stays still, the new message appears once at the bottom, the box keeps focus and the keyboard stays open. If nothing can be reproduced, change nothing and ask the owner for a screen recording in the report. Tests: touch-emulated e2e: send three messages in a row; the scroll position stays at the bottom, the box keeps focus, each message is in the page once. **Batch:** A |
 
 ## Candidate
 

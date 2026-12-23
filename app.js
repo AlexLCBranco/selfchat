@@ -485,6 +485,9 @@ async function commitChanges(label) {
     ops.filter(op => op.op === "delete").forEach(op => pendingDeletes[op.store]?.delete(op.id));
     return record;
   } catch (error) {
+    // SC-56: a draft that could not be saved for want of a connection is still what the box holds.
+    // Nothing on screen is wrong, so nothing is redrawn, and the next save takes the draft along.
+    if (error.code === "UNREACHABLE" && ops.every(op => op.op === "draft")) throw error;
     rollbackToPersisted();
     throw error;
   }
@@ -2734,6 +2737,17 @@ function finishMarqueeSelection(pointerId, cancelled = false) {
 }
 
 elements.messageStage.addEventListener("scroll", loadOlderMessagesNearTop, { passive: true });
+// SC-56: when the phone's keyboard opens, or the typing box grows a line, the list gets shorter.
+// If its end was in view it stays in view.
+if ("ResizeObserver" in window) {
+  let height = elements.messageStage.clientHeight;
+  new ResizeObserver(() => {
+    const stage = elements.messageStage;
+    const wasAtBottom = stage.scrollHeight - stage.scrollTop - height < 4;
+    height = stage.clientHeight;
+    if (wasAtBottom) scrollToBottom();
+  }).observe(elements.messageStage);
+}
 elements.messageStage.addEventListener("pointerdown", event => {
   if (event.button !== 0 || event.pointerType === "touch" || document.querySelector("dialog[open]") || appBlocked) return;
   if (event.target.closest("[data-message-id], .day-divider, .section-divider, button, a, input, textarea, select")) return;
@@ -3709,6 +3723,9 @@ function renderTrash() {
 }
 
 elements.composer.addEventListener("submit", event => { event.preventDefault(); submitComposer(); });
+// SC-56: a tap on Send leaves the focus in the typing box; losing it closed the phone's keyboard,
+// which opened again a moment later, and the whole page jumped twice.
+elements.sendButton.addEventListener("mousedown", event => event.preventDefault());
 elements.confirmationForm.addEventListener("submit", event => {
   event.preventDefault();
   const resolve = confirmationResolver;

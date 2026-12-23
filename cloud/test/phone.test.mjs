@@ -779,3 +779,77 @@ test("with a slow cloud (1 s per request) a sent message shows at once and a reo
   assert.ok(openMs < 1500, `reopened app took ${openMs} ms to show its chats (each cloud request takes 1 s)`);
   await context.close();
 });
+
+// SC-56: sending on the phone. The keyboard is up (a short screen); every painted frame is watched.
+// The on-screen keyboard closes the moment the typing box loses focus, so a blur, even one that is
+// put right a few milliseconds later, is the keyboard closing and opening again.
+async function watchSending(page) {
+  await page.evaluate(() => {
+    const stage = document.querySelector("#messageStage");
+    const list = document.querySelector("#messageList");
+    const box = document.querySelector("#messageInput");
+    const seen = window.__sending = { blurs: 0, gaps: [], tops: [], doubles: 0, removed: 0, on: true };
+    box.addEventListener("blur", () => { if (seen.on) seen.blurs += 1; });
+    new MutationObserver(changes => changes.forEach(change => change.removedNodes.forEach(node => { if (seen.on && node.matches?.("[data-message-id]")) seen.removed += 1; }))).observe(list, { childList: true });
+    const frame = () => {
+      if (!seen.on) return;
+      // After the frame's own callbacks: what was painted.
+      setTimeout(() => {
+        seen.gaps.push(Math.round(stage.scrollHeight - stage.scrollTop - stage.clientHeight));
+        seen.tops.push(Math.round(stage.scrollTop));
+        const ids = [...list.querySelectorAll("[data-message-id]")].map(node => node.dataset.messageId);
+        if (new Set(ids).size !== ids.length) seen.doubles += 1;
+      });
+      requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+  });
+}
+
+test("SC-56: sending on the phone keeps the keyboard open and the list still at the bottom, online and offline, with the button and with Enter", async () => {
+  const { context, page } = await signedInPhone();
+  for (let index = 1; index <= 14; index += 1) {
+    await page.fill("#messageInput", `history ${index}`);
+    await page.press("#messageInput", "Enter");
+  }
+  await page.waitForFunction(() => document.querySelectorAll("#messageList .delivery-status.pending").length === 0);
+  await readyForOffline(page);
+  const full = page.viewportSize();
+  const bottomGap = () => page.evaluate(() => { const stage = document.querySelector("#messageStage"); return Math.round(stage.scrollHeight - stage.scrollTop - stage.clientHeight); });
+
+  // The keyboard comes up: the page gets shorter and the newest message must stay in view.
+  assert.ok(await bottomGap() <= 1);
+  await page.tap("#messageInput");
+  await page.setViewportSize({ width: full.width, height: full.height - 330 });
+  await page.waitForTimeout(300);
+  const afterKeyboard = await bottomGap();
+
+  const results = {};
+  for (const mode of ["online", "offline"]) {
+    await context.setOffline(mode === "offline");
+    for (const how of ["button", "enter"]) {
+      await page.evaluate(() => { const stage = document.querySelector("#messageStage"); stage.scrollTop = stage.scrollHeight; });
+      await watchSending(page);
+      const texts = [1, 2, 3].map(index => `${mode} ${how} ${index}${index === 2 ? " with enough words to need a second line in the box while it is typed" : ""}`);
+      for (const text of texts) {
+        await page.locator("#messageInput").pressSequentially(text.slice(0, 9));
+        await page.waitForTimeout(600); // a pause while typing: the draft is saved
+        await page.locator("#messageInput").pressSequentially(text.slice(9));
+        if (how === "button") await page.tap("#sendButton"); else await page.keyboard.press("Enter");
+      }
+      await page.waitForTimeout(1500); // the answer, the tick and the draft save after it
+      const seen = await page.evaluate(() => { window.__sending.on = false; return window.__sending; });
+      results[`${mode} ${how}`] = {
+        blurs: seen.blurs, worstGap: Math.max(...seen.gaps), upwards: seen.tops.filter((top, index) => index && top < seen.tops[index - 1] - 1).length, doubles: seen.doubles, removed: seen.removed,
+        focus: await page.evaluate(() => document.activeElement?.id), gap: await bottomGap(),
+        copies: await Promise.all(texts.map(text => page.locator(`#messageList .message-text:text-is("${text}")`).count()))
+      };
+    }
+  }
+  if (process.env.SC56_LOG) console.log("after keyboard", afterKeyboard, JSON.stringify(results, null, 1));
+  assert.ok(afterKeyboard <= 1, `the keyboard covers ${afterKeyboard}px of the newest messages`);
+  for (const [name, result] of Object.entries(results)) {
+    assert.deepEqual({ ...result, worstGap: result.worstGap <= 1, gap: result.gap <= 1 }, { blurs: 0, worstGap: true, upwards: 0, doubles: 0, removed: 0, focus: "messageInput", gap: true, copies: [1, 1, 1] }, name);
+  }
+  await context.close();
+});
