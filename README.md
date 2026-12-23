@@ -30,6 +30,7 @@ The layout follows the window: two panes when wide, one pane with a back arrow u
 - **No connection:** SelfChat opens from the copy kept on the phone (read-only). New messages, pictures, files and stickers still send: they show a clock, wait on the phone (also when the app is closed and reopened) and send by themselves when the connection returns. Edits, moves, deletes and pins need a connection. Each waiting message has its own change ID, so it can never be stored twice.
 - **Ticks (SC-29):** a yellow clock while a message waits to be stored in the cloud; once stored, the yellow double "seen" tick. No other tick.
 - **Share to SelfChat** (Android, installed app): share a link, text, photo or file from any app, pick a chat, and it lands in the composer ready to send. iPhones do not offer this for web apps.
+- In the picture viewer, swipe left or right for the next or previous picture of the chat, swipe down to close, pinch to zoom.
 - Long-press a message for its menu; tap a chat's ⌄ button for the chat's menu (a long press on a chat moves it).
 - Signing out removes the phone's copy of your chats; messages still waiting stay and send after signing in again.
 

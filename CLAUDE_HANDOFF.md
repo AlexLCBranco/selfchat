@@ -27,6 +27,11 @@ Implementation-continuity record. Keep the states **Implemented**, **Tested**, *
 - **Not measured:** CPU of login, reference checks and stage commits on Cloudflare's machines (PBKDF2 at 5,000 iterations ~2 ms on this PC).
 - **Next (SC-22c, owner's go needed):** serve the app from the Worker (gated by the session); teach `store-core.js` the `staged`/`stageCommit` ops; switch the app's client to the cloud API with clock-then-tick and the close-tab warning; PC copy, second backup, migration verified message by message, switch-over with the owner's approval.
 
+## SC-55 swipe in the picture viewer (2026-12-23, v3.28.0)
+
+- **Implemented:** `app.js` `startViewerSwipe`/`moveViewerSwipe`/`endViewerSwipe` (touch events on `.image-viewer-stage`). Same set as the arrows (`viewerPictures`: already the whole open chat; the "2 of 3" in the title counts within one message). Zoom is the browser's own: with `visualViewport.scale` above 1 or two fingers down the code stands aside. The slide uses timers, not `transitionend`, because reduced motion turns transitions off.
+- **Tested:** `tests/viewer-swipe.test.js` (2, real touch events through CDP, including a pinch).
+
 ## Fix: no way into the chat menu on the phone (2026-12-22, v3.27.1)
 
 - **Cause:** the row's ⌄ button showed only on hover or focus, and chat rows are `draggable`, so on the owner's phone a long press starts moving the chat instead of opening the menu (his report; the drag itself was read from the code, not reproduced).

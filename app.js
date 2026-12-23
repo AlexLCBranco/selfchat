@@ -4745,10 +4745,10 @@ async function openImageViewer(messageId, imageId = null) {
   const images = viewerPictures();
   const index = images.findIndex(entry => entry.message.id === messageId && (!imageId || entry.picture.imageId === imageId));
   const entry = images[index];
-  if (!entry) return;
+  if (!entry) return false;
   const { message, picture } = entry;
   const record = await getImage(picture.imageId).catch(() => null);
-  if (loadToken !== viewerLoadToken || !record?.blob) return;
+  if (loadToken !== viewerLoadToken || !record?.blob) return false;
   if (viewerObjectUrl) URL.revokeObjectURL(viewerObjectUrl);
   viewerObjectUrl = URL.createObjectURL(record.blob);
   viewerMessageId = messageId;
@@ -4762,13 +4762,84 @@ async function openImageViewer(messageId, imageId = null) {
   $("#previousViewerImage").disabled = index <= 0;
   $("#nextViewerImage").disabled = index < 0 || index >= images.length - 1;
   if (!elements.imageViewerDialog.open) elements.imageViewerDialog.showModal();
+  return true;
 }
 
-function navigateViewer(direction) {
+function viewerNeighbour(direction) {
   const images = viewerPictures();
   const index = images.findIndex(entry => entry.message.id === viewerMessageId && entry.picture.imageId === viewerImageId);
-  const next = images[index + direction];
-  if (next) openImageViewer(next.message.id, next.picture.imageId);
+  return index < 0 ? null : images[index + direction] || null;
+}
+
+async function navigateViewer(direction) {
+  const next = viewerNeighbour(direction);
+  return next ? openImageViewer(next.message.id, next.picture.imageId) : false;
+}
+
+// SC-55: one finger on the picture. Sideways goes to the next or previous picture, down closes the
+// viewer. Pinch zoom is the browser's own: while the page is zoomed in, or with two fingers down,
+// nothing here runs and the browser moves the picture.
+const VIEWER_SLIDE_MS = 150;
+let viewerSwipe = null;
+let viewerSliding = false;
+
+function moveViewerImage(x, y, ms = 0) {
+  const image = elements.imageViewerImage;
+  image.style.transition = ms ? `transform ${ms}ms ease-out` : "none";
+  image.style.transform = x || y ? `translate(${x}px, ${y}px)` : "";
+  return new Promise(resolve => setTimeout(resolve, ms));
+}
+
+const viewerZoomed = () => (window.visualViewport?.scale || 1) > 1.01;
+
+function startViewerSwipe(event) {
+  if (event.touches.length !== 1 || viewerSliding || viewerZoomed()) {
+    if (viewerSwipe) void moveViewerImage(0, 0, VIEWER_SLIDE_MS);
+    viewerSwipe = null;
+    return;
+  }
+  const touch = event.touches[0];
+  viewerSwipe = { x: touch.clientX, y: touch.clientY, dx: 0, dy: 0, axis: null, at: event.timeStamp };
+}
+
+function moveViewerSwipe(event) {
+  if (!viewerSwipe) return;
+  event.preventDefault(); // or the browser takes the finger for its own scroll or pull-to-refresh
+  const swipe = viewerSwipe;
+  swipe.dx = event.touches[0].clientX - swipe.x;
+  swipe.dy = event.touches[0].clientY - swipe.y;
+  if (!swipe.axis && Math.max(Math.abs(swipe.dx), Math.abs(swipe.dy)) > 8) swipe.axis = Math.abs(swipe.dx) > Math.abs(swipe.dy) ? "x" : "y";
+  if (swipe.axis === "x") void moveViewerImage(viewerNeighbour(swipe.dx < 0 ? 1 : -1) ? swipe.dx : swipe.dx / 4, 0);
+  else if (swipe.axis === "y") void moveViewerImage(0, Math.max(0, swipe.dy));
+}
+
+async function endViewerSwipe(event) {
+  const swipe = viewerSwipe;
+  viewerSwipe = null;
+  if (!swipe?.axis) return;
+  const distance = swipe.axis === "x" ? Math.abs(swipe.dx) : swipe.dy;
+  const quick = distance > 30 && distance / Math.max(1, event.timeStamp - swipe.at) > 0.5;
+  const far = distance > Math.min(120, window.innerWidth / 4);
+  if (event.type === "touchcancel" || !(quick || far)) return void moveViewerImage(0, 0, VIEWER_SLIDE_MS);
+  if (swipe.axis === "y") return elements.imageViewerDialog.close();
+  const direction = swipe.dx < 0 ? 1 : -1;
+  if (!viewerNeighbour(direction)) return void moveViewerImage(0, 0, VIEWER_SLIDE_MS);
+  viewerSliding = true;
+  try {
+    const width = window.innerWidth;
+    await moveViewerImage(-direction * width, 0, VIEWER_SLIDE_MS);
+    if (!elements.imageViewerDialog.open) return;
+    const shown = await navigateViewer(direction);
+    if (!elements.imageViewerDialog.open) return;
+    if (shown) {
+      await elements.imageViewerImage.decode().catch(() => {});
+      void moveViewerImage(direction * width, 0);
+      elements.imageViewerImage.getBoundingClientRect(); // the slide in starts from this side
+    } else elements.imageViewerTime.textContent = `The ${direction > 0 ? "next" : "previous"} picture could not be loaded`; // a toast would be under the viewer
+    await moveViewerImage(0, 0, VIEWER_SLIDE_MS);
+  } finally {
+    viewerSliding = false;
+  }
 }
 
 function openMessageContextMenu(messageElement, x, y) {
@@ -5065,7 +5136,16 @@ elements.imageViewerDialog.addEventListener("keydown", event => {
   if (event.key === "ArrowLeft") navigateViewer(-1);
   if (event.key === "ArrowRight") navigateViewer(1);
 });
+{
+  const stage = elements.imageViewerDialog.querySelector(".image-viewer-stage");
+  stage.addEventListener("touchstart", startViewerSwipe, { passive: true });
+  stage.addEventListener("touchmove", moveViewerSwipe, { passive: false });
+  stage.addEventListener("touchend", endViewerSwipe);
+  stage.addEventListener("touchcancel", endViewerSwipe);
+}
 elements.imageViewerDialog.addEventListener("close", () => {
+  viewerSwipe = null;
+  void moveViewerImage(0, 0);
   viewerLoadToken += 1;
   viewerMessageId = null;
   elements.imageViewerImage.removeAttribute("src");

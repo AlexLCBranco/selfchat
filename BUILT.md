@@ -4,6 +4,8 @@ Shipped work only, newest first. Planned work is in `FEATURE_BACKLOG.md`, never 
 Entries before 2026-11-24 were backfilled from the old status table in `FEATURE_BACKLOG.md`.
 
 ## 2026-12-23
+- SC-55 — Phone: swipe between pictures in the viewer (v3.28.0)
+  On a touch screen a swipe left or right in the full-size viewer goes through every picture of the chat, a swipe down closes it, and while zoomed in a swipe moves the picture instead.
 
 ### Internal
 - Only one full check runs on the PC at a time: a second one waits its turn (`scripts/full-check.mjs`, backlogkit BL-76)
