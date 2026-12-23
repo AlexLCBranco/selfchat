@@ -3,6 +3,11 @@
 Shipped work only, newest first. Planned work is in `FEATURE_BACKLOG.md`, never here; unplanned ideas are in `IDEAS.md`.
 Entries before 2026-11-24 were backfilled from the old status table in `FEATURE_BACKLOG.md`.
 
+## 2026-12-23
+
+### Internal
+- Only one full check runs on the PC at a time: a second one waits its turn (`scripts/full-check.mjs`, backlogkit BL-76)
+
 ## 2026-12-22
 - Fix — the chat menu can be opened on the phone (v3.27.1)
   Every chat in the list has a ⌄ button on touch screens (pin, move, Make To-do chat and the rest); a long press there picks the chat up to move it instead of opening the menu.
