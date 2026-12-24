@@ -32,13 +32,15 @@ Implementation-continuity record. Keep the states **Implemented**, **Tested**, *
 - **Implemented:** `app.js` `openPendingViewer` shows an item of `pendingImages` in the viewer of sent pictures; `viewerPendingId` says the viewer is on the tray, and `viewerNeighbour`/`navigateViewer` (arrows, keys, SC-55's swipe) then walk the waiting pictures, passing over other files. A file that is not a picture shows `#imageViewerFile` (name, size). The picture uses the tray's own object URL, so the viewer never revokes it; if the tray changes under it, `renderPendingImages` redraws or closes the viewer. Closing puts the focus in the typing box.
 - **Tested:** `tests/pending-viewer.test.js` (2). The swipe and the look at phone size were checked once by hand-run script, not kept as a test.
 
+- **Checks 2026-12-24 (v3.29.0):** `node --check` list; root `npm test` 226/226; `cloud` 95/95. **Pushed and deployed** (Worker version 3bf6517d, 100% of traffic). This deploy also put SC-55 and SC-56 live (the deploy before it was of 2026-12-22). The live site was checked only up to its sign-in page: the version text is behind the login.
+
 ## SC-56 the glitch when sending on the phone (2026-12-23, v3.28.1)
 
 - **Causes, measured on v3.28.0** at phone size on the local Worker: (1) a tap on Send took the focus from the typing box and gave it back after the queue write, which closes and reopens an on-screen keyboard; Enter did not do this. (2) With no connection, each pause in typing tried to save the draft, failed, and `rollbackToPersisted` redrew the whole chat. (3) In a chat short enough to fit the screen, the keyboard covered the newest messages (223 px). (4) A new message was first laid out at a guessed height (`content-visibility: auto`, 64 px), so after a longer one the list stopped short of the bottom. No message showed twice and the tick did not redraw the list.
 - **Implemented:** `app.js`: `mousedown` on Send keeps the focus; a draft-only save that fails with `UNREACHABLE` is not rolled back (the draft goes with the next save); a `ResizeObserver` on the message list keeps its end in view when its height changes. `styles.css`: the last 20 messages are always laid out for real.
 - **Tested:** `cloud/test/phone.test.mjs` "SC-56" (every painted frame watched, online/offline, button/Enter; fails on v3.28.0). The keyboard itself is simulated by a shorter screen and by "the box lost focus". **Not tested:** the owner's phone.
 
-- **Checks 2026-12-23 (SC-55 and SC-56, v3.28.1):** `node --check` list; root `npm test` 224/224; `cloud` 95/95. **Pushed. Not deployed:** the session's permission check blocked `wrangler deploy`; the live app is still the version before SC-55. To deploy: `cd cloud`, `npm run copy-app`, `npx wrangler deploy` (no migration, no stored data touched).
+- **Checks 2026-12-23 (SC-55 and SC-56, v3.28.1):** `node --check` list; root `npm test` 224/224; `cloud` 95/95. **Pushed; deployed 2026-12-24 with SC-57.** At the time the session's permission check blocked `wrangler deploy`. To deploy: `cd cloud`, `npm run copy-app`, `npx wrangler deploy` (no migration, no stored data touched).
 
 ## SC-55 swipe in the picture viewer (2026-12-23, v3.28.0)
 
