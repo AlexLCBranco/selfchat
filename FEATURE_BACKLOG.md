@@ -55,6 +55,7 @@ IDs are SC-1, SC-2, ... (never reused or renumbered). Status: Candidate → Appr
 
 | ID | Feature | Notes |
 |---|---|---|
+| SC-57 | Click a picture waiting to be sent to see it big | Approved 2026-12-24 (owner, Claude chat): "clicking an image like this while its sitting on the message box to be sent should make it bigger like on whatsapp cause i gotta double check what im sending sometimes". In the "File ready to send" tray (`pendingImages`, app.js), a click on a thumbnail opens it in the picture viewer the sent messages already use (`openImageViewer`): full size, Esc or a click outside closes it, arrows go through the other waiting pictures, and the × on the thumbnail still removes it. Nothing is sent by opening it; the caption box keeps its text and focus comes back to it on close. A file that is not a picture shows its name and size instead. Tests (automated): open from the tray, Esc closes and the caption is intact; two pictures, arrow goes to the second; × still removes. |
 
 ## Candidate
 
