@@ -10,6 +10,7 @@ Entries before 2026-11-24 were backfilled from the old status table in `FEATURE_
   On a touch screen a swipe left or right in the full-size viewer goes through every picture of the chat, a swipe down closes it, and while zoomed in a swipe moves the picture instead.
 
 ### Internal
+- Full checks that wait stand in line, first come first served; a session the build runner started goes first (`scripts/full-check.mjs`, backlogkit BL-77)
 - Only one full check runs on the PC at a time: a second one waits its turn (`scripts/full-check.mjs`, backlogkit BL-76)
 
 ## 2026-12-22
