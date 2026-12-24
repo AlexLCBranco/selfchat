@@ -66,7 +66,7 @@ const elements = {
   moveDialog: $("#moveMessagesDialog"), moveForm: $("#moveMessagesForm"), moveTitle: $("#moveMessagesTitle"), moveDestination: $("#moveDestinationSelect"), confirmMoveButton: $("#confirmMoveButton"),
   stickerPanelTitle: $("#stickerPanelTitle"),
   imageViewerDialog: $("#imageViewerDialog"), imageViewerImage: $("#imageViewerImage"), imageViewerTitle: $("#imageViewerTitle"),
-  imageViewerTime: $("#imageViewerTime"), imageViewerCaption: $("#imageViewerCaption"),
+  imageViewerFile: $("#imageViewerFile"), imageViewerTime: $("#imageViewerTime"), imageViewerCaption: $("#imageViewerCaption"),
   dataFolderStatus: $("#dataFolderStatus"), integrityStatus: $("#integrityStatus"), messageCountStatus: $("#messageCountStatus"),
   backupStatus: $("#backupStatus"), dataStatusWarning: $("#dataStatusWarning"), backupFolderButton: $("#backupFolderButton"),
   backupFolderDialog: $("#backupFolderDialog"), backupFolderForm: $("#backupFolderForm"), backupFolderInput: $("#backupFolderInput"), backupFolderError: $("#backupFolderError"),
@@ -129,6 +129,7 @@ let pendingStickerImage = null;
 let pendingStickerUrl = null;
 let viewerMessageId = null;
 let viewerImageId = null;
+let viewerPendingId = null; // SC-57: the viewer shows this waiting file of the tray, not a message's picture
 // SC-41: a sticker picked while pictures wait in the tray goes on their message; the sticker panel
 // can also be opened for one picture message already sent.
 let pendingPictureSticker = null;
@@ -3397,11 +3398,13 @@ function renderPendingImages() {
   elements.imagePreviewTray.hidden = pendingImages.length === 0;
   elements.imagePreviewTitle.textContent = pendingImages.length === 1 ? "File ready to send" : `${pendingImages.length} files ready to send`;
   elements.imagePreviewList.innerHTML = pendingImages.map(item => item.url
-    ? `<div class="pending-image"><img src="${item.url}" alt="${escapeHtml(item.file.name || "Pasted image")}"><button type="button" data-remove-pending-image="${item.id}" aria-label="Remove file" title="Remove file">×</button></div>`
-    : `<div class="pending-file"><strong>${escapeHtml(item.file.name || "Pasted file")}</strong><small>${escapeHtml(formatFileSize(item.file.size))}</small><button type="button" data-remove-pending-image="${item.id}" aria-label="Remove file" title="Remove file">×</button></div>`).join("")
+    ? `<div class="pending-image"><button class="pending-open" type="button" data-open-pending="${item.id}" title="See it big"><img src="${item.url}" alt="${escapeHtml(item.file.name || "Pasted image")}"></button><button type="button" data-remove-pending-image="${item.id}" aria-label="Remove file" title="Remove file">×</button></div>`
+    : `<div class="pending-file"><button class="pending-open" type="button" data-open-pending="${item.id}" title="See its name and size"><strong>${escapeHtml(item.file.name || "Pasted file")}</strong><small>${escapeHtml(formatFileSize(item.file.size))}</small></button><button type="button" data-remove-pending-image="${item.id}" aria-label="Remove file" title="Remove file">×</button></div>`).join("")
     + pendingStickerHtml();
   hydrateImages(imageRenderToken, null, elements.imagePreviewList);
   updateComposerState();
+  // The tray changed under the open viewer (a paste, or a send that finished): new arrows, or nothing left to show.
+  if (viewerPendingId && !openPendingViewer(viewerPendingId)) elements.imageViewerDialog.close();
 }
 
 function pendingStickerHtml() {
@@ -3792,7 +3795,11 @@ elements.imagePreviewList.addEventListener("click", event => {
     return;
   }
   const button = event.target.closest("[data-remove-pending-image]");
-  if (!button) return;
+  if (!button) {
+    const open = event.target.closest("[data-open-pending]");
+    if (open) openPendingViewer(open.dataset.openPending);
+    return;
+  }
   const image = pendingImages.find(item => item.id === button.dataset.removePendingImage);
   if (image?.url) URL.revokeObjectURL(image.url);
   pendingImages = pendingImages.filter(item => item !== image);
@@ -4770,6 +4777,9 @@ async function openImageViewer(messageId, imageId = null) {
   viewerObjectUrl = URL.createObjectURL(record.blob);
   viewerMessageId = messageId;
   viewerImageId = picture.imageId;
+  viewerPendingId = null;
+  elements.imageViewerFile.hidden = true;
+  elements.imageViewerImage.hidden = false;
   elements.imageViewerImage.src = viewerObjectUrl;
   elements.imageViewerImage.alt = picture.imageName || "Image";
   elements.imageViewerTitle.textContent = `${picture.imageName || "Image"}${entry.count > 1 ? ` · ${entry.index + 1} of ${entry.count}` : ""}`;
@@ -4782,7 +4792,38 @@ async function openImageViewer(messageId, imageId = null) {
   return true;
 }
 
+// SC-57: a file waiting in the tray, before it is sent. Its picture is the tray's own object URL (the
+// tray revokes it); a file that is not a picture shows its name and size. Nothing is sent or changed.
+function openPendingViewer(id) {
+  const item = pendingImages.find(entry => entry.id === id);
+  if (!item) return false;
+  viewerLoadToken += 1;
+  viewerPendingId = id;
+  const name = item.file.name || (item.url ? "Pasted image" : "Pasted file");
+  const pictures = pendingImages.filter(entry => entry.url);
+  elements.imageViewerImage.hidden = !item.url;
+  elements.imageViewerFile.hidden = Boolean(item.url);
+  if (item.url) elements.imageViewerImage.src = item.url;
+  else elements.imageViewerImage.removeAttribute("src");
+  elements.imageViewerImage.alt = item.url ? name : "";
+  elements.imageViewerFile.querySelector("strong").textContent = name;
+  elements.imageViewerFile.querySelector("small").textContent = formatFileSize(item.file.size);
+  elements.imageViewerTitle.textContent = `${name}${item.url && pictures.length > 1 ? ` · ${pictures.indexOf(item) + 1} of ${pictures.length}` : ""}`;
+  elements.imageViewerTime.textContent = "Not sent yet";
+  elements.imageViewerCaption.textContent = "";
+  elements.imageViewerCaption.hidden = true;
+  $("#previousViewerImage").disabled = !viewerNeighbour(-1);
+  $("#nextViewerImage").disabled = !viewerNeighbour(1);
+  if (!elements.imageViewerDialog.open) elements.imageViewerDialog.showModal();
+  return true;
+}
+
 function viewerNeighbour(direction) {
+  if (viewerPendingId) {
+    const at = pendingImages.findIndex(item => item.id === viewerPendingId);
+    if (at < 0) return null;
+    return (direction > 0 ? pendingImages.slice(at + 1) : pendingImages.slice(0, at).reverse()).find(item => item.url) || null;
+  }
   const images = viewerPictures();
   const index = images.findIndex(entry => entry.message.id === viewerMessageId && entry.picture.imageId === viewerImageId);
   return index < 0 ? null : images[index + direction] || null;
@@ -4790,6 +4831,7 @@ function viewerNeighbour(direction) {
 
 async function navigateViewer(direction) {
   const next = viewerNeighbour(direction);
+  if (next && viewerPendingId) return openPendingViewer(next.id);
   return next ? openImageViewer(next.message.id, next.picture.imageId) : false;
 }
 
@@ -5165,6 +5207,8 @@ elements.imageViewerDialog.addEventListener("close", () => {
   void moveViewerImage(0, 0);
   viewerLoadToken += 1;
   viewerMessageId = null;
+  if (viewerPendingId) elements.messageInput.focus(); // back to the caption
+  viewerPendingId = null;
   elements.imageViewerImage.removeAttribute("src");
   if (viewerObjectUrl) URL.revokeObjectURL(viewerObjectUrl);
   viewerObjectUrl = null;

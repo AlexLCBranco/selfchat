@@ -27,6 +27,11 @@ Implementation-continuity record. Keep the states **Implemented**, **Tested**, *
 - **Not measured:** CPU of login, reference checks and stage commits on Cloudflare's machines (PBKDF2 at 5,000 iterations ~2 ms on this PC).
 - **Next (SC-22c, owner's go needed):** serve the app from the Worker (gated by the session); teach `store-core.js` the `staged`/`stageCommit` ops; switch the app's client to the cloud API with clock-then-tick and the close-tab warning; PC copy, second backup, migration verified message by message, switch-over with the owner's approval.
 
+## SC-57 see a waiting picture big (2026-12-24, v3.29.0)
+
+- **Implemented:** `app.js` `openPendingViewer` shows an item of `pendingImages` in the viewer of sent pictures; `viewerPendingId` says the viewer is on the tray, and `viewerNeighbour`/`navigateViewer` (arrows, keys, SC-55's swipe) then walk the waiting pictures, passing over other files. A file that is not a picture shows `#imageViewerFile` (name, size). The picture uses the tray's own object URL, so the viewer never revokes it; if the tray changes under it, `renderPendingImages` redraws or closes the viewer. Closing puts the focus in the typing box.
+- **Tested:** `tests/pending-viewer.test.js` (2). The swipe and the look at phone size were checked once by hand-run script, not kept as a test.
+
 ## SC-56 the glitch when sending on the phone (2026-12-23, v3.28.1)
 
 - **Causes, measured on v3.28.0** at phone size on the local Worker: (1) a tap on Send took the focus from the typing box and gave it back after the queue write, which closes and reopens an on-screen keyboard; Enter did not do this. (2) With no connection, each pause in typing tried to save the draft, failed, and `rollbackToPersisted` redrew the whole chat. (3) In a chat short enough to fit the screen, the keyboard covered the newest messages (223 px). (4) A new message was first laid out at a guessed height (`content-visibility: auto`, 64 px), so after a longer one the list stopped short of the bottom. No message showed twice and the tick did not redraw the list.

@@ -401,14 +401,19 @@ body.marquee-selecting { user-select: none; cursor: crosshair; }
 .image-preview-header button:hover { color: white; }
 .image-preview-list { display: flex; gap: 9px; min-width: 0; overflow-x: auto; padding: 2px; scrollbar-width: thin; }
 .pending-image { position: relative; flex: 0 0 auto; width: 104px; height: 82px; overflow: hidden; border: 1px solid #4b5f69; border-radius: 9px; background: #0b141a; }
+.pending-open { padding: 0; border: 0; color: inherit; background: none; cursor: zoom-in; font: inherit; text-align: left; }
+.pending-open:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.pending-image > .pending-open { display: block; width: 100%; height: 100%; }
+.pending-file > .pending-open { min-width: 0; display: grid; gap: 3px; cursor: pointer; }
+.pending-file > .pending-open::before { content: ""; position: absolute; inset: 0; }
 .pending-image img { width: 100%; height: 100%; object-fit: cover; }
-.pending-image button { position: absolute; right: 4px; top: 4px; display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 50%; color: white; background: rgba(11,20,26,.82); cursor: pointer; font-size: 15px; line-height: 1; }
-.pending-image button:hover { background: var(--danger); }
+.pending-image > [data-remove-pending-image] { position: absolute; right: 4px; top: 4px; display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 50%; color: white; background: rgba(11,20,26,.82); cursor: pointer; font-size: 15px; line-height: 1; }
+.pending-image > [data-remove-pending-image]:hover { background: var(--danger); }
 .pending-file { position: relative; flex: 0 0 auto; width: 180px; min-height: 64px; display: grid; align-content: center; gap: 3px; padding: 10px 34px 10px 12px; border: 1px solid #4b5f69; border-radius: 9px; background: #111b21; }
 .pending-file strong, .pending-file small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pending-file strong { font-size: 11px; }
 .pending-file small { color: var(--muted); font-size: 9px; }
-.pending-file button { position: absolute; right: 5px; top: 5px; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 50%; color: white; background: rgba(32,44,51,.9); cursor: pointer; }
+.pending-file > [data-remove-pending-image] { position: absolute; right: 5px; top: 5px; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 50%; color: white; background: rgba(32,44,51,.9); cursor: pointer; }
 .composer-tool { display: grid; place-items: center; width: var(--composer-control-size); height: var(--composer-control-size); padding: 0; border: 0; border-radius: 50%; color: #aebac1; background: transparent; cursor: pointer; }
 .composer-tool:hover, .composer-tool[aria-expanded="true"] { color: var(--accent); background: rgba(255,255,255,.07); }
 .composer textarea { width: 100%; min-width: 0; min-height: var(--composer-control-size); max-height: 160px; padding: 11px 14px; resize: none; border: 0; border-radius: 9px; outline: 0; overflow-y: auto; color: var(--text); background: var(--input); font-size: 14px; line-height: 1.4; scrollbar-width: thin; }
@@ -446,6 +451,9 @@ dialog::backdrop { background: rgba(0,0,0,.68); backdrop-filter: blur(3px); }
 .image-viewer-header button:hover { background: rgba(255,255,255,.09); }
 .image-viewer-stage { position: relative; min-width: 0; min-height: 0; display: grid; place-items: center; padding: 24px 78px; overflow: hidden; }
 .image-viewer-stage img { display: block; width: min(90vw, 1100px); max-width: 100%; height: min(76vh, 820px); max-height: 100%; object-fit: contain; image-rendering: auto; filter: drop-shadow(0 14px 32px rgba(0,0,0,.5)); }
+.image-viewer-file { display: grid; gap: 8px; max-width: min(520px, 100%); padding: 28px 44px; border: 1px solid #4b5f69; border-radius: 12px; background: #111b21; text-align: center; }
+.image-viewer-file strong { overflow-wrap: anywhere; font-size: 16px; font-weight: 500; }
+.image-viewer-file small { color: var(--muted); font-size: 13px; }
 .image-viewer-nav { position: absolute; z-index: 2; top: 50%; display: grid; place-items: center; width: 50px; height: 50px; padding: 0 0 5px; border: 0; border-radius: 50%; color: white; background: rgba(32,44,51,.82); box-shadow: 0 5px 20px rgba(0,0,0,.35); cursor: pointer; font-size: 42px; line-height: 1; transform: translateY(-50%); }
 .image-viewer-nav:hover:not(:disabled) { background: #2f424b; }
 .image-viewer-nav:disabled { opacity: .2; cursor: default; }

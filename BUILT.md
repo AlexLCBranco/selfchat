@@ -3,6 +3,10 @@
 Shipped work only, newest first. Planned work is in `FEATURE_BACKLOG.md`, never here; unplanned ideas are in `IDEAS.md`.
 Entries before 2026-11-24 were backfilled from the old status table in `FEATURE_BACKLOG.md`.
 
+## 2026-12-24
+- SC-57 — Click a picture waiting to be sent to see it big (v3.29.0)
+  A click on a picture above the typing box opens it full size, with arrows (or a swipe) through the other waiting pictures; closing it goes back to your caption, and a file that is not a picture shows its full name and size.
+
 ## 2026-12-23
 - SC-56 — Phone: the chat glitches when a message is sent (v3.28.1)
   Tapping Send no longer closes and reopens the keyboard, the newest message stays in view when the keyboard opens, and typing without a connection no longer redraws the whole chat.
