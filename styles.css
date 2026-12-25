@@ -802,6 +802,8 @@ button.ramble-tag:hover { background: rgba(0,0,0,.35); }
 .message-foot:has(> :not(.message-meta):not([hidden])) { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 4px 6px; margin-top: 5px; }
 .message-foot:has(> :not(.message-meta):not([hidden])) > :not(.message-meta) { flex: 0 1 auto; min-width: 0; margin: 0; }
 .message-foot:has(> :not(.message-meta):not([hidden])) > :is(.ramble-tag, .receipt-tags) { max-width: 100%; }
+/* SC-58: the receipt line's note, on its own line under the tags; it wraps and is never cut. */
+.message-foot:has(> :not(.message-meta):not([hidden])) > .receipt-note { flex: 1 0 100%; max-width: 100%; color: #aebac1; font-size: 11px; line-height: 1.4; white-space: normal; overflow-wrap: anywhere; }
 .message-foot:has(> :not(.message-meta):not([hidden])) > .message-meta { position: static; flex: none; margin: 0 0 0 auto; transform: none; }
 .image-message .message-foot:has(> :not(.message-meta):not([hidden])) > .message-meta { padding: 0; background: none; }
 .sticker-message:has(> .message-foot > :not(.message-meta):not([hidden])) { width: fit-content; min-width: 152px; }

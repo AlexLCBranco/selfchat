@@ -171,3 +171,54 @@ test("SC-33 phone width: the divider's receipt count and the tags fit the screen
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
   assert.deepEqual(errors, []);
 });
+
+test("SC-58: a receipt line's note shows whole under the item's tags, survives a reload, is not in Copy batch, and a newer receipt drops it", async t => {
+  const { page, errors, server } = await openApp(t);
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.click("#dividerButton");
+  await page.waitForSelector("#messageList .batch-divider");
+  for (const text of ["one", "two"]) await sendText(page, text);
+  const note = "Option A: a header line per rung, <b>3 → 4</b> rungs, " + "and some more words to make it wrap ".repeat(4).trim();
+  await pasteReceipt(page, `RECEIPT 2026-12-24\n1 → bettracker BT-205 | ${note}\n2 → not recorded: question`);
+  const shown = page.locator(`${bubble("one")} .receipt-note`);
+  await shown.waitFor();
+  const check = async width => {
+    await page.setViewportSize({ width, height: 850 });
+    assert.equal(await shown.textContent(), note);
+    assert.deepEqual(await tagsOf("one")(page), ["BT-205"]);
+    assert.equal(await page.locator("#messageList .receipt-note").count(), 1, "only the noted item has a note");
+    const box = await shown.evaluate(element => {
+      const rect = element.getBoundingClientRect();
+      const article = element.closest(".message").getBoundingClientRect();
+      const tag = element.closest(".message").querySelector(".receipt-tag").getBoundingClientRect();
+      const meta = element.closest(".message").querySelector(".message-meta").getBoundingClientRect();
+      return {
+        whole: element.scrollWidth <= element.clientWidth + 1 && element.scrollHeight <= element.clientHeight + 1,
+        lines: rect.height > 20, inside: rect.left >= article.left && rect.right <= article.right + 0.5 && article.right <= innerWidth,
+        underTags: rect.top >= tag.bottom, aboveTime: meta.top >= rect.bottom - 0.5
+      };
+    });
+    assert.deepEqual(box, { whole: true, lines: true, inside: true, underTags: true, aboveTime: true }, `at ${width}px`);
+    if (process.env.SC58_SHOTS) await page.screenshot({ path: `${process.env.SC58_SHOTS}/note-${width}.png` });
+  };
+  await check(1300);
+  assert.equal(await divider(page).locator(".batch-receipt").textContent(), "2 sent · 2 accounted for");
+  assert.equal((await request(server, "GET", "/api/export")).json.messages.find(message => message.text === "one").becameNote, note);
+  await page.reload();
+  await openNba(page);
+  await shown.waitFor();
+  await check(1300);
+  await check(412);
+  await page.setViewportSize({ width: 1300, height: 850 });
+
+  await divider(page).locator("[data-batch-copy]").click();
+  await page.waitForFunction(() => /^Sent/.test(document.querySelector("#messageList .batch-divider .batch-state")?.textContent || ""));
+  const copied = await page.evaluate(() => navigator.clipboard.readText());
+  assert.match(copied, /1\. one/);
+  assert.doesNotMatch(copied, /Option A/);
+
+  await pasteReceipt(page, "RECEIPT 2026-12-24\n1 → bettracker BT-205\n2 → not recorded: question");
+  await shown.waitFor({ state: "detached" });
+  assert.deepEqual(await tagsOf("one")(page), ["BT-205"]);
+  assert.deepEqual(errors, []);
+});

@@ -577,6 +577,51 @@ test("SC-33 receipts: only the RECEIPT block is read, in odd formats too; items 
   assert.equal(core.applyReceipt(messages, "nope", newer), null);
 });
 
+test("SC-58 receipt notes: everything after the first \" | \" is the item's note, kept as typed; a newer receipt replaces or clears it", () => {
+  const receipt = core.parseReceipt([
+    "RECEIPT 2026-12-24",
+    "1 → bettracker BT-205 | Option A: a header line per rung",
+    "2 → calendarkit CK-55, footykit FK-113",
+    "3 → gauntlet GT-41, gauntlet GT-42 | first, second: 3 → 4 rungs, 5 → gauntlet GT-9 | and `code`",
+    "- 4 → not recorded: question | waits; for you.",
+    "5 → selfchat SC-1 |",
+    "**6 → selfchat SC-2 | bold line**",
+    `7 → selfchat SC-3 | ${"😀".repeat(250)}`
+  ].join("\n"));
+  assert.deepEqual([...receipt.items], [
+    [1, "bettracker BT-205"], [2, "calendarkit CK-55, footykit FK-113"], [3, "gauntlet GT-41, gauntlet GT-42"],
+    [4, "not recorded: question"], [5, "selfchat SC-1"], [6, "selfchat SC-2"], [7, "selfchat SC-3"]
+  ]);
+  assert.deepEqual([...receipt.notes], [
+    [1, "Option A: a header line per rung"], [3, "first, second: 3 → 4 rungs, 5 → gauntlet GT-9 | and `code`"],
+    [4, "waits; for you."], [6, "bold line"], [7, "😀".repeat(200)]
+  ]);
+  // The block run into one line: a note ends where the next item starts, not at any arrow.
+  const run = core.parseReceipt("RECEIPT 2026-12-24 1 → bettracker BT-1 | from 3 → 4 rungs, not 5 2 → not recorded: question | ask, later 3 → footykit FK-9 4 → gauntlet GT-2 | last");
+  assert.deepEqual([...run.items], [[1, "bettracker BT-1"], [2, "not recorded: question"], [3, "footykit FK-9"], [4, "gauntlet GT-2"]]);
+  assert.deepEqual([...run.notes], [[1, "from 3 → 4 rungs, not 5"], [2, "ask, later"], [4, "last"]]);
+
+  const at = ms => new Date(Date.UTC(2026, 11, 24, 0, 0, 0, ms)).toISOString();
+  const messages = [
+    { id: "d", type: "divider", createdAt: at(1) },
+    { id: "a", text: "one", createdAt: at(10) },
+    { id: "b", text: "two", createdAt: at(20) },
+    { id: "r", text: "more", replyToId: "a", createdAt: at(30) }
+  ];
+  const notes = () => messages.map(message => message.becameNote);
+  const noted = core.parseReceipt("RECEIPT 2026-12-24\n1 → bettracker BT-1 | first note\n2 → bettracker BT-2 | second note\n9 → bettracker BT-9 | no such item");
+  assert.deepEqual(core.applyReceipt(messages, "d", noted).extra, [9]);
+  assert.deepEqual(notes(), [undefined, "first note", "second note", undefined]);
+  assert.equal(core.receiptStatusText(core.batchReceiptStatus(messages, "d")), "2 sent · 2 accounted for");
+  assert.deepEqual(core.applyReceipt(messages, "d", noted).changedIds, []);
+  // Same tags, same day: only the notes differ.
+  assert.deepEqual(core.applyReceipt(messages, "d", core.parseReceipt("RECEIPT 2026-12-24\n1 → bettracker BT-1 | new note\n2 → bettracker BT-2")).changedIds, ["a", "b"]);
+  assert.deepEqual(notes(), [undefined, "new note", undefined, undefined]);
+  assert.equal("becameNote" in messages[2], false, "a dropped note is removed, not left empty");
+  core.applyReceipt(messages, "d", core.parseReceipt("RECEIPT 2026-12-25\n2 → bettracker BT-2"));
+  assert.equal("becameNote" in messages[1], false, "an item with no line loses its note too");
+});
+
 test("SC-34 sent state: copy stores sentAt on the divider; items written after it are new since sent; the receipt part says no fact twice", () => {
   const at = minute => new Date(Date.UTC(2026, 11, 14, 10, minute)).toISOString();
   const messages = [

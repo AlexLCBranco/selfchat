@@ -1825,12 +1825,13 @@ function cycleKind(messageId) {
   return kindSaves;
 }
 
-// SC-33: what the item became, from the receipt pasted on its divider (stored as `became`).
+// SC-33: what the item became, from the receipt pasted on its divider (stored as `became`),
+// and under the tags the line's note, if it had one (SC-58, `becameNote`).
 function receiptTagsHtml(message) {
   if (!isBacklogChat(message.chatId)) return "";
   const tags = SelfChatAppCore.receiptTags(message.became);
   if (!tags.length) return "";
-  return `<span class="receipt-tags" aria-label="Became: ${escapeHtml(SelfChatAppCore.normalizeReceiptOutcome(message.became))}">${tags.map(tag => `<span class="receipt-tag${tag.recorded ? "" : " not-recorded"}" title="${escapeHtml(tag.title)}">${escapeHtml(tag.text)}</span>`).join("")}</span>`;
+  return `<span class="receipt-tags" aria-label="Became: ${escapeHtml(SelfChatAppCore.normalizeReceiptOutcome(message.became))}">${tags.map(tag => `<span class="receipt-tag${tag.recorded ? "" : " not-recorded"}" title="${escapeHtml(tag.title)}">${escapeHtml(tag.text)}</span>`).join("")}</span>${message.becameNote ? `<span class="receipt-note">${escapeHtml(message.becameNote)}</span>` : ""}`;
 }
 
 let receiptDividerId = null;

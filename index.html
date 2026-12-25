@@ -13,7 +13,7 @@
   <link rel="icon" href="icon.svg?v=3" type="image/svg+xml">
   <link rel="apple-touch-icon" href="apple-touch-icon.png?v=1">
   <link rel="manifest" href="manifest.webmanifest" crossorigin="use-credentials">
-  <link rel="stylesheet" href="styles.css?v=69">
+  <link rel="stylesheet" href="styles.css?v=70">
 </head>
 <body>
   <div class="app" id="app" inert>
@@ -47,7 +47,7 @@
       </div>
       <div class="sidebar-foot">
         <span class="local-status"><span class="status-dot" aria-hidden="true"></span>Saved on this PC</span>
-        <span class="app-version" title="SelfChat version">v3.29.0</span>
+        <span class="app-version" title="SelfChat version">v3.30.0</span>
       </div>
     </aside>
 
@@ -387,8 +387,8 @@
       <div class="dialog-label">BATCH RECEIPT</div>
       <h2>Paste receipt</h2>
       <label for="receiptInput">Claude chat's answer, or just its RECEIPT block</label>
-      <textarea id="receiptInput" rows="10" maxlength="200000" spellcheck="false" placeholder="RECEIPT 2026-12-10&#10;1 → bettracker BT-88&#10;2 → calendarkit I-11&#10;3 → not recorded: question"></textarea>
-      <p class="dialog-copy">Only the block that starts with "RECEIPT" and the day is read; the rest is ignored. Each item then shows what it became. A newer receipt replaces the tags. Nothing is fetched from anywhere.</p>
+      <textarea id="receiptInput" rows="10" maxlength="200000" spellcheck="false" placeholder="RECEIPT 2026-12-10&#10;1 → bettracker BT-88 | a header line per rung&#10;2 → calendarkit I-11&#10;3 → not recorded: question"></textarea>
+      <p class="dialog-copy">Only the block that starts with "RECEIPT" and the day is read; the rest is ignored. Each item then shows what it became, with the note after " | " under it. A newer receipt replaces the tags and notes. Nothing is fetched from anywhere.</p>
       <p class="receipt-error" id="receiptError" role="alert" hidden></p>
       <div class="dialog-actions"><button class="button secondary" id="cancelReceiptButton" type="button">Cancel</button><button class="button primary" type="submit">Read receipt</button></div>
     </form>
@@ -617,7 +617,7 @@
   <script src="store-core.js?v=3"></script>
   <script src="cloud-client.js?v=2"></script>
   <script src="device-store.js?v=1"></script>
-  <script src="app-core.js?v=31"></script>
-  <script src="app.js?v=83"></script>
+  <script src="app-core.js?v=32"></script>
+  <script src="app.js?v=84"></script>
 </body>
 </html>

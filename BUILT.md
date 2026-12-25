@@ -4,6 +4,8 @@ Shipped work only, newest first. Planned work is in `FEATURE_BACKLOG.md`, never 
 Entries before 2026-11-24 were backfilled from the old status table in `FEATURE_BACKLOG.md`.
 
 ## 2026-12-24
+- SC-58 — A receipt line can carry a short note, shown under the item (v3.30.0)
+  What stands after " | " on a line of a pasted receipt shows in small text under that item's tags; a newer receipt replaces or clears it, and "Copy batch" never copies it.
 - SC-57 — Click a picture waiting to be sent to see it big (v3.29.0)
   A click on a picture above the typing box opens it full size, with arrows (or a swipe) through the other waiting pictures; closing it goes back to your caption, and a file that is not a picture shows its full name and size.
 

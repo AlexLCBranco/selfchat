@@ -578,6 +578,8 @@
   //   1 → bettracker BT-88
   //   14 → calendarkit CK-55, footykit FK-113, gauntlet GT-41
   //   4 → not recorded: question
+  //   7 → bettracker BT-205 | Option A: a header line per rung
+  // Everything after the first " | " of a line is its note (SC-58), kept as typed.
   // Only that block is read; anything else pasted with it (the table above it) is ignored.
   // Tolerated: Markdown code fences, bullets, bold, "->" or "=>" for the arrow, blank lines in the
   // block, "\r\n", and the whole block run into one line (text selected from a rendered page).
@@ -589,6 +591,32 @@
     return String(line || "").replace(/[  ]/g, " ").trim()
       .replace(/^(?:>\s*)+/, "").replace(/^(?:[-*•+]\s+)/, "")
       .replace(/^(?:\*\*|__|`)+|(?:\*\*|__|`)+$/g, "").trim();
+  }
+  // In a block run into one line a note ends where the next item starts: a number, an arrow, and
+  // then a backlog ID or "not recorded" (so "3 → 4 rungs" in a note stays text).
+  const RECEIPT_NOTE = /\s\|(?:\s|$)/;
+  const RECEIPT_NOTE_LENGTH = 200;
+  const RECEIPT_NEXT = new RegExp(`(?:^|\\s)\\s*(?=\\d{1,4}\\s*[.)]?\\s*${RECEIPT_ARROW}\\s*(?:not\\s+recorded\\b|(?:[\\w.-]+\\s*[\\s/:]\\s*)?[A-Za-z]+-\\d))`, "i");
+  // A line with a note keeps the marks at its end (they are the note's), unless they wrap the line.
+  function receiptLine(line) {
+    const open = String(line || "").trim().replace(/^(?:>\s*)+/, "").replace(/^(?:[-*•+]\s+)/, "");
+    return RECEIPT_NOTE.test(open) && !/^(?:\*\*|__|`)/.test(open) ? open : cleanReceiptLine(line);
+  }
+  // One line of the block → [{ text: "7 → bettracker BT-205", note }], more than one when run together.
+  function receiptPieces(line, oneLine) {
+    const pieces = [];
+    let left = line;
+    while (left) {
+      const bar = left.search(RECEIPT_NOTE);
+      const items = (bar < 0 ? left : left.slice(0, bar)).split(RECEIPT_SPLIT).map(text => ({ text: cleanReceiptLine(text), note: "" }));
+      pieces.push(...items);
+      if (bar < 0) break;
+      const rest = left.slice(bar + 2);
+      const next = oneLine ? rest.search(RECEIPT_NEXT) : -1;
+      items.at(-1).note = Array.from((next < 0 ? rest : rest.slice(0, next)).trim()).slice(0, RECEIPT_NOTE_LENGTH).join("");
+      left = next < 0 ? "" : rest.slice(next).trim();
+    }
+    return pieces;
   }
   // The right side of one line, as stored on the message: "calendarkit CK-55, footykit FK-113"
   // or "not recorded: question".
@@ -613,36 +641,40 @@
       return { text: id, title: part, repo: words.join(" "), recorded: true };
     });
   }
-  // → { day, items: Map(item number → outcome) }, or null when the text holds no receipt block.
+  // → { day, items: Map(item number → outcome), notes: Map(item number → note) }, or null when the text holds no receipt block.
   function parseReceipt(text) {
-    const lines = String(text || "").split(/\r\n|\r|\n/).map(cleanReceiptLine);
+    const lines = String(text || "").split(/\r\n|\r|\n/).map(receiptLine);
     let start = -1;
     lines.forEach((line, index) => { if (RECEIPT_HEAD.test(line)) start = index; });
     if (start < 0) return null;
     const [, day, rest] = lines[start].match(RECEIPT_HEAD);
     const items = new Map();
+    const notes = new Map();
     const body = [rest, ...lines.slice(start + 1)];
     for (let index = 0; index < body.length; index += 1) {
       const line = body[index];
       if (!line || /^(?:`{3,}|~{3,})\w*$/.test(line)) continue;
-      const pieces = line.split(RECEIPT_SPLIT).map(cleanReceiptLine);
-      if (!RECEIPT_ITEM.test(pieces[0])) {
+      const pieces = receiptPieces(line, index === 0);
+      if (!RECEIPT_ITEM.test(pieces[0].text)) {
         if (index === 0) continue;
         break;
       }
-      pieces.forEach(piece => {
+      pieces.forEach(({ text: piece, note }) => {
         const match = piece.match(RECEIPT_ITEM);
         if (!match) return;
         const outcome = normalizeReceiptOutcome(match[2]);
-        if (outcome) items.set(Number(match[1]), outcome);
+        if (!outcome) return;
+        items.set(Number(match[1]), outcome);
+        if (note) notes.set(Number(match[1]), note);
+        else notes.delete(Number(match[1]));
       });
     }
-    return items.size ? { day, items } : null;
+    return items.size ? { day, items, notes } : null;
   }
 
-  // The first message of each item carries the item's outcome as `became`; the batch's divider
-  // remembers the receipt's day. A newer receipt replaces every tag of the batch: an item with no
-  // line loses its tag. Returns null for an unknown divider.
+  // The first message of each item carries the item's outcome as `became` and the line's note as
+  // `becameNote`; the batch's divider remembers the receipt's day. A newer receipt replaces every
+  // tag and note of the batch: an item with no line loses its tag, a line with no note the note. Returns null for an unknown divider.
   function applyReceipt(messages, dividerId, receipt) {
     const { numbers, batches } = batchNumbers(messages);
     const batch = batches.get(dividerId);
@@ -655,11 +687,14 @@
     batch.itemIds.forEach(id => {
       const message = byId.get(id);
       const { item } = numbers.get(id);
-      const value = heads.get(item) === id ? receipt.items.get(item) || "" : "";
-      if ((message.became || "") === value) return;
-      if (value) message.became = value;
-      else delete message.became;
-      changedIds.push(id);
+      const head = heads.get(item) === id;
+      const next = { became: head && receipt.items.get(item) || "", becameNote: head && receipt.notes?.get(item) || "" };
+      const changed = Object.keys(next).filter(key => (message[key] || "") !== next[key]);
+      changed.forEach(key => {
+        if (next[key]) message[key] = next[key];
+        else delete message[key];
+      });
+      if (changed.length) changedIds.push(id);
     });
     if (divider.receiptDay !== receipt.day) {
       divider.receiptDay = receipt.day;
