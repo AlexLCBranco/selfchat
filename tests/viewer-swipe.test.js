@@ -47,13 +47,19 @@ async function openPhone(t) {
   const swipe = async (from, to) => { await drag(from, to); await touch("touchEnd", []); };
   const title = text => page.waitForFunction(value => document.querySelector("#imageViewerTitle").textContent === value && !viewerSliding, text);
   const offset = () => page.evaluate(() => new DOMMatrix(getComputedStyle(document.querySelector("#imageViewerImage")).transform));
-  return { page, cdp, touch, drag, swipe, title, offset, errors };
+  // The slide's timer can end a frame before its CSS transition does (0.000007px left), so wait for
+  // exactly the middle; a picture that never gets there fails here.
+  const centred = () => page.waitForFunction(() => {
+    const { e, f } = new DOMMatrix(getComputedStyle(document.querySelector("#imageViewerImage")).transform);
+    return e === 0 && f === 0;
+  });
+  return { page, cdp, touch, drag, swipe, title, offset, centred, errors };
 }
 const LEFT = [[320, 400], [70, 405]];
 const RIGHT = [[70, 400], [320, 405]];
 
 test("a swipe goes through the chat's pictures, does not wrap, and a swipe down closes the viewer", async t => {
-  const { page, touch, drag, swipe, title, offset, errors } = await openPhone(t);
+  const { page, touch, drag, swipe, title, offset, centred, errors } = await openPhone(t);
   await page.tap('#messageList .message-media[alt="shot 1.png"]');
   await title("shot 1.png · 1 of 3");
 
@@ -67,13 +73,12 @@ test("a swipe goes through the chat's pictures, does not wrap, and a swipe down 
   assert.equal((await offset()).e, -60, "follows the finger");
   await page.waitForTimeout(300); // slow, so it is not a flick
   await touch("touchEnd", []);
-  await page.waitForTimeout(250);
-  assert.equal((await offset()).e, 0);
+  await centred();
   assert.equal(await page.textContent("#imageViewerTitle"), "shot 1.png · 1 of 3");
 
   await swipe(...LEFT);
   await title("shot 2.png · 2 of 3");
-  assert.equal((await offset()).e, 0, "the next picture ends in the middle");
+  await centred(); // the next picture ends in the middle
   await swipe(...LEFT);
   await title("shot 3.png · 3 of 3");
   await swipe(...LEFT);
@@ -93,8 +98,7 @@ test("a swipe goes through the chat's pictures, does not wrap, and a swipe down 
   // Opened again it is in its place.
   await page.tap('#messageList .message-media[alt="shot 2.png"]');
   await title("shot 2.png · 2 of 3");
-  assert.equal((await offset()).e, 0);
-  assert.equal((await offset()).f, 0);
+  await centred();
   assert.deepEqual(errors, []);
 });
 

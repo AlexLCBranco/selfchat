@@ -31,6 +31,7 @@ Implementation-continuity record. Keep the states **Implemented**, **Tested**, *
 
 - **Implemented:** `app-core.js` `receiptPieces` takes the note off a line before the outcome is normalised; `parseReceipt` also returns `notes` (Map number → note); `applyReceipt` sets or deletes `becameNote` with `became`. `app.js` `receiptTagsHtml` draws `.receipt-note` after the tags (also in All Messages). See `DECISIONS.md` for the one-line block.
 - **Tested:** `tests/app-core.test.js` and `tests/receipt.test.js` "SC-58" (1300 and 412 px, reload, Copy batch).
+- **Test race fixed (no app change):** `tests/viewer-swipe.test.js` read the picture's place up to a frame before the slide's CSS transition ended (0.000007px, not 0; 3 of 8 runs failed). It now waits for exactly 0.
 
 ## SC-57 see a waiting picture big (2026-12-24, v3.29.0)
 
