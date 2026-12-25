@@ -33,6 +33,8 @@ Implementation-continuity record. Keep the states **Implemented**, **Tested**, *
 - **Tested:** `tests/app-core.test.js` and `tests/receipt.test.js` "SC-58" (1300 and 412 px, reload, Copy batch).
 - **Test race fixed (no app change):** `tests/viewer-swipe.test.js` read the picture's place up to a frame before the slide's CSS transition ended (0.000007px, not 0; 3 of 8 runs failed). It now waits for exactly 0.
 
+- **Checks 2026-12-24 (v3.30.0):** `node --check` list; root `npm test` 228/228 (the first run had the swipe race above); `cloud` 95/95. **Pushed and deployed** (Worker version 3bff0a2c, 100% of traffic). The live site was checked only up to its sign-in: the version text is behind the login.
+
 ## SC-57 see a waiting picture big (2026-12-24, v3.29.0)
 
 - **Implemented:** `app.js` `openPendingViewer` shows an item of `pendingImages` in the viewer of sent pictures; `viewerPendingId` says the viewer is on the tray, and `viewerNeighbour`/`navigateViewer` (arrows, keys, SC-55's swipe) then walk the waiting pictures, passing over other files. A file that is not a picture shows `#imageViewerFile` (name, size). The picture uses the tray's own object URL, so the viewer never revokes it; if the tray changes under it, `renderPendingImages` redraws or closes the viewer. Closing puts the focus in the typing box.
