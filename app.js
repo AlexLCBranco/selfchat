@@ -819,6 +819,37 @@ async function clipboardImageBlob(blob) {
   }
 }
 
+// SC-59: every copy button answers its click: a green tick for a second, or one shake when the copy
+// failed (the caller shows the error toast). Only classes change, so nothing in the layout moves.
+const COPY_FEEDBACK_MS = 1000;
+const copyFeedback = new WeakMap(); // button → { timer, label, title } while it shows a result
+function showCopyResult(button, ok) {
+  if (!button) return;
+  const showing = copyFeedback.get(button);
+  clearTimeout(showing?.timer);
+  const label = showing ? showing.label : button.getAttribute("aria-label");
+  const title = showing ? showing.title : button.getAttribute("title");
+  const restore = () => {
+    button.classList.remove("copied", "copy-failed");
+    if (label !== null) button.setAttribute("aria-label", label);
+    if (title !== null) button.title = title;
+  };
+  restore();
+  void button.offsetWidth; // a second click starts the animation again
+  button.classList.add(ok ? "copied" : "copy-failed");
+  if (ok && label !== null) button.setAttribute("aria-label", `${label.replace(/^Copy /, "").replace(/^./, letter => letter.toUpperCase())} copied`);
+  if (ok && title !== null) button.title = "Copied";
+  copyFeedback.set(button, { label, title, timer: setTimeout(() => { copyFeedback.delete(button); restore(); }, COPY_FEEDBACK_MS) });
+}
+
+// Runs one copy for a button and shows on it how that went; true when it was copied.
+async function copyFromButton(button, write) {
+  let ok = true;
+  try { await write(); } catch (_) { ok = false; }
+  showCopyResult(button, ok);
+  return ok;
+}
+
 async function copyImageToClipboard(imageId) {
   if (!navigator.clipboard?.write || typeof ClipboardItem === "undefined") throw new Error("Image clipboard is unavailable");
   const record = await getImage(imageId);
@@ -1733,7 +1764,7 @@ function mediaFrameHtml(picture) {
   const id = escapeHtml(picture.imageId);
   const name = escapeHtml(picture.imageName || "Image");
   const selected = selectedImageIds.has(picture.imageId);
-  return `<span class="message-media-frame${selected ? " selected" : ""}" data-selectable-image-id="${id}" role="option" aria-selected="${selected}"><span class="batch-img" hidden></span><img class="message-media" data-image-id="${id}" alt="${name}" draggable="false" hidden><span class="image-fallback">Loading image…<small>${name}</small></span><button class="image-copy-trigger" type="button" data-copy-image-id="${id}" aria-label="Copy image" title="Copy image" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="11" height="11" rx="1.5"/><path d="M16 8V5.5A1.5 1.5 0 0 0 14.5 4h-9A1.5 1.5 0 0 0 4 5.5v9A1.5 1.5 0 0 0 5.5 16H8"/></svg></button></span>`;
+  return `<span class="message-media-frame${selected ? " selected" : ""}" data-selectable-image-id="${id}" role="option" aria-selected="${selected}"><span class="batch-img" hidden></span><img class="message-media" data-image-id="${id}" alt="${name}" draggable="false" hidden><span class="image-fallback">Loading image…<small>${name}</small></span><button class="image-copy-trigger" type="button" data-copy-image-id="${id}" aria-label="Copy image" title="Copy image" hidden><svg class="message-copy-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="11" height="11" rx="1.5"/><path d="M16 8V5.5A1.5 1.5 0 0 0 14.5 4h-9A1.5 1.5 0 0 0 4 5.5v9A1.5 1.5 0 0 0 5.5 16H8"/></svg><svg class="message-copy-feedback" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4 10-10"/></svg></button></span>`;
 }
 
 function stickerArtHtml(sticker) {
@@ -2368,12 +2399,10 @@ async function sendDivider({ typed = false } = {}) {
   elements.messageInput.focus();
 }
 
-async function copyBatch(dividerId) {
+async function copyBatch(dividerId, button) {
   const text = SelfChatAppCore.batchCopyText(messagesFor(), dividerId, messagePlainText);
   if (!text) return showToast("Nothing in this batch yet");
-  try {
-    await navigator.clipboard.writeText(text);
-  } catch (_) { return showToast("Batch could not be copied", 5000); }
+  if (!await copyFromButton(button, () => navigator.clipboard.writeText(text))) return showToast("Batch could not be copied", 5000);
   const count = SelfChatAppCore.batchNumbers(messagesFor()).batches.get(dividerId)?.items || 0;
   const copied = `Batch copied · ${count} item${count === 1 ? "" : "s"}`;
   // SC-34: copying marks the batch sent today; Undo puts back what it said before.
@@ -2483,13 +2512,12 @@ async function deleteSection(sectionId) {
   });
 }
 
-async function copySectionBelow(sectionId) {
+async function copySectionBelow(sectionId, button) {
   const messages = SelfChatAppCore.messagesBelowSection(messagesFor(), activeSections(), sectionId);
   if (!messages.length) return showToast("Nothing below this divider yet");
-  try {
-    await navigator.clipboard.writeText(SelfChatAppCore.sectionCopyText(messagesFor(), activeSections(), sectionId, messagePlainText));
-    showToast(`${messages.length} message${messages.length === 1 ? "" : "s"} copied`);
-  } catch (_) { showToast("Messages could not be copied", 5000); }
+  const text = SelfChatAppCore.sectionCopyText(messagesFor(), activeSections(), sectionId, messagePlainText);
+  if (await copyFromButton(button, () => navigator.clipboard.writeText(text))) showToast(`${messages.length} message${messages.length === 1 ? "" : "s"} copied`);
+  else showToast("Messages could not be copied", 5000);
 }
 
 function openSectionDialog(sectionId) {
@@ -4452,24 +4480,23 @@ $("#openSelectedButton").addEventListener("click", () => {
   const message = state.messages.find(item => item.id === selectedActionMessageIds()[0]);
   if (message) selectChat(message.chatId, message.id);
 });
-$("#copySelectedButton").addEventListener("click", async () => {
+$("#copySelectedButton").addEventListener("click", async event => {
+  const button = event.currentTarget;
   const count = selectionCount();
   if (selectedImageIds.size > 1 || (selectedImageIds.size && selectedMessageIds.size)) {
+    showCopyResult(button, false);
     showToast("Copy multiple images separately; browsers cannot reliably place mixed items on the clipboard", 5000);
     return;
   }
   if (selectedImageIds.size === 1) {
-    try {
-      await copyImageToClipboard([...selectedImageIds][0]);
-    } catch (_) { showToast("Image could not be copied", 5000); }
+    const imageId = [...selectedImageIds][0];
+    if (!await copyFromButton(button, () => copyImageToClipboard(imageId))) showToast("Image could not be copied", 5000);
     return;
   }
   const text = SelfChatAppCore.copySelectedText(state.messages, selectedMessageIds, messagePlainText);
   if (!text) return;
-  try {
-    await navigator.clipboard.writeText(text);
-    if (count > 1) showToast(`${count} messages copied`);
-  } catch (_) { showToast("Messages could not be copied", 5000); }
+  if (!await copyFromButton(button, () => navigator.clipboard.writeText(text))) showToast("Messages could not be copied", 5000);
+  else if (count > 1) showToast(`${count} messages copied`);
 });
 $("#deleteSelectedButton").addEventListener("click", deleteSelectedMessages);
 $("#cancelSelectionButton").addEventListener("click", clearMessageSelection);
@@ -4977,9 +5004,9 @@ elements.splitMessageList.addEventListener("click", async event => {
     event.preventDefault();
     event.stopPropagation();
     imageCopyButton.disabled = true;
-    try { await copyImageToClipboard(imageCopyButton.dataset.copyImageId); }
-    catch (_) { showToast("Image could not be copied", 5000); }
-    finally { if (imageCopyButton.isConnected) imageCopyButton.disabled = false; }
+    const copied = await copyFromButton(imageCopyButton, () => copyImageToClipboard(imageCopyButton.dataset.copyImageId));
+    imageCopyButton.disabled = false;
+    if (!copied) showToast("Image could not be copied", 5000);
     return;
   }
   const codeButton = event.target.closest("[data-copy-code-index]");
@@ -4987,7 +5014,9 @@ elements.splitMessageList.addEventListener("click", async event => {
     const article = codeButton.closest("[data-message-id]");
     const message = state.messages.find(item => item.id === article?.dataset.messageId);
     const code = codeBlocksFor(message)[Number(codeButton.dataset.copyCodeIndex)]?.code;
-    if (code != null) navigator.clipboard.writeText(code).then(() => showToast("Code copied")).catch(() => showToast("Code could not be copied", 5000));
+    if (code == null) return;
+    if (await copyFromButton(codeButton, () => navigator.clipboard.writeText(code))) showToast("Code copied");
+    else showToast("Code could not be copied", 5000);
     return;
   }
   const image = event.target.closest(".message-media");
@@ -5057,7 +5086,7 @@ elements.messageList.addEventListener("click", async event => {
     event.preventDefault();
     event.stopPropagation();
     const dividerId = batchButton.closest("[data-message-id]").dataset.messageId;
-    if (batchButton.hasAttribute("data-batch-copy")) await copyBatch(dividerId);
+    if (batchButton.hasAttribute("data-batch-copy")) await copyBatch(dividerId, batchButton);
     else await saveBatchPictures(dividerId);
     return;
   }
@@ -5066,7 +5095,7 @@ elements.messageList.addEventListener("click", async event => {
     event.preventDefault();
     event.stopPropagation();
     const sectionId = sectionButton.closest("[data-section-id]").dataset.sectionId;
-    if (sectionButton.dataset.sectionAction === "copy") await copySectionBelow(sectionId);
+    if (sectionButton.dataset.sectionAction === "copy") await copySectionBelow(sectionId, sectionButton);
     if (sectionButton.dataset.sectionAction === "rename") openSectionDialog(sectionId);
     if (sectionButton.dataset.sectionAction === "delete") await deleteSection(sectionId);
     return;
@@ -5083,9 +5112,9 @@ elements.messageList.addEventListener("click", async event => {
     event.preventDefault();
     event.stopPropagation();
     imageCopyButton.disabled = true;
-    try { await copyImageToClipboard(imageCopyButton.dataset.copyImageId); }
-    catch (_) { showToast("Image could not be copied", 5000); }
-    finally { if (imageCopyButton.isConnected) imageCopyButton.disabled = false; }
+    const copied = await copyFromButton(imageCopyButton, () => copyImageToClipboard(imageCopyButton.dataset.copyImageId));
+    imageCopyButton.disabled = false;
+    if (!copied) showToast("Image could not be copied", 5000);
     return;
   }
   if (globalViewOpen) {
@@ -5102,7 +5131,9 @@ elements.messageList.addEventListener("click", async event => {
     const article = codeButton.closest("[data-message-id]");
     const message = state.messages.find(item => item.id === article?.dataset.messageId);
     const code = codeBlocksFor(message)[Number(codeButton.dataset.copyCodeIndex)]?.code;
-    if (code != null) navigator.clipboard.writeText(code).then(() => showToast("Code copied")).catch(() => showToast("Code could not be copied", 5000));
+    if (code == null) return;
+    if (await copyFromButton(codeButton, () => navigator.clipboard.writeText(code))) showToast("Code copied");
+    else showToast("Code could not be copied", 5000);
     return;
   }
   const collapseButton = event.target.closest("[data-toggle-message-collapse]");
@@ -5124,18 +5155,8 @@ elements.messageList.addEventListener("click", async event => {
     const message = state.messages.find(item => item.id === messageArticle?.dataset.messageId);
     if (!message) return;
     const textOnly = copyTrigger.classList.contains("caption-copy-trigger");
-    const label = textOnly ? "Copy text" : "Copy message";
-    navigator.clipboard.writeText(textOnly ? String(message.caption || "") : messagePlainText(message)).then(() => {
-      copyTrigger.classList.add("copied");
-      copyTrigger.setAttribute("aria-label", textOnly ? "Text copied" : "Message copied");
-      copyTrigger.title = "Copied";
-      setTimeout(() => {
-        if (!copyTrigger.isConnected) return;
-        copyTrigger.classList.remove("copied");
-        copyTrigger.setAttribute("aria-label", label);
-        copyTrigger.title = label;
-      }, 1400);
-    }).catch(() => showToast("Message could not be copied", 5000));
+    const text = textOnly ? String(message.caption || "") : messagePlainText(message);
+    if (!await copyFromButton(copyTrigger, () => navigator.clipboard.writeText(text))) showToast("Message could not be copied", 5000);
     return;
   }
   if (hasSelection() && messageArticle && !event.target.closest(".message-menu-trigger")) {

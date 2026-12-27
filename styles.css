@@ -288,9 +288,6 @@ body.marquee-selecting { user-select: none; cursor: crosshair; }
 #messageList > .message:not(.batch-divider):has(> .batch-number:not([hidden])) { max-width: min(760px, var(--bubble-max), calc(100% - 92px)); }
 .message:hover .message-menu-trigger, .message:hover .message-copy-trigger, .message-menu-trigger:focus-visible, .message-copy-trigger:focus-visible { opacity: 1; }
 .message-menu-trigger svg, .message-copy-trigger svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 2; }
-.message-copy-trigger .message-copy-feedback { display: none; color: var(--accent); stroke-width: 2.5; }
-.message-copy-trigger.copied .message-copy-icon { display: none; }
-.message-copy-trigger.copied .message-copy-feedback { display: block; }
 .image-message { width: min(520px, 68%); padding: 4px; }
 /* SC-44: no clipping, so the gutter buttons show; the tail stays hidden as when it was clipped. */
 .image-message:not(:has(> .batch-number:not([hidden])))::after { display: none; }
@@ -338,9 +335,6 @@ body.marquee-selecting { user-select: none; cursor: crosshair; }
 .message:hover .caption-copy-trigger, .caption-copy-trigger:focus-visible { opacity: 1; }
 .caption-copy-trigger:hover { color: #fff; background: #2a3942; }
 .caption-copy-trigger svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 2; }
-.caption-copy-trigger .message-copy-feedback { display: none; color: var(--accent); stroke-width: 2.5; }
-.caption-copy-trigger.copied .message-copy-icon { display: none; }
-.caption-copy-trigger.copied .message-copy-feedback { display: block; }
 .split-conversation .caption-copy-trigger, .global-message-list .caption-copy-trigger { display: none; }
 .marquee-selecting .caption-copy-trigger { opacity: 0 !important; pointer-events: none !important; }
 .image-message .message-meta { position: absolute; right: 8px; bottom: 7px; margin: 0; padding: 3px 5px; border-radius: 8px; background: rgba(11,20,26,.72); }
@@ -692,6 +686,24 @@ dialog:has(.chat-notes-card) { width: min(650px, calc(100% - 40px)); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; transition: none !important; }
 }
+
+/* SC-59: every copy button answers a click. With an icon: the icon becomes a green tick. With words: the
+   words stay in place unseen (the button keeps its size) and the tick is drawn over them. */
+button .message-copy-feedback { display: none; color: var(--accent); }
+.message-copy-trigger .message-copy-feedback, .caption-copy-trigger .message-copy-feedback, .image-copy-trigger .message-copy-feedback { stroke-width: 2.5; }
+button.copied .message-copy-icon { display: none; }
+button.copied .message-copy-feedback { display: block; }
+:is(.message-copy-trigger, .caption-copy-trigger, .image-copy-trigger):is(.copied, .copy-failed) { opacity: 1; }
+:is(.batch-action, .section-copy, #copySelectedButton, [data-copy-code-index]).copied { position: relative; color: transparent !important; }
+:is(.batch-action, .section-copy, #copySelectedButton, [data-copy-code-index]).copied::after { content: ""; position: absolute; top: calc(50% - 7px); left: calc(50% - 3px); box-sizing: border-box; width: 6px; height: 11px; border: solid var(--accent); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+@media (prefers-reduced-motion: no-preference) {
+  button.copied .message-copy-feedback { animation: copy-pop .28s ease-out; }
+  button.copied::after { animation: copy-pop-drawn .28s ease-out; }
+  button.copy-failed { animation: copy-shake .32s ease-in-out; }
+}
+@keyframes copy-pop { 0% { transform: scale(.4); } 60% { transform: scale(1.3); } 100% { transform: scale(1); } }
+@keyframes copy-pop-drawn { 0% { transform: rotate(45deg) scale(.4); } 60% { transform: rotate(45deg) scale(1.3); } 100% { transform: rotate(45deg) scale(1); } }
+@keyframes copy-shake { 0%, 100% { transform: translateX(0); } 20%, 60% { transform: translateX(-3px); } 40%, 80% { transform: translateX(3px); } }
 
 /* SC-30: batch dividers (messages drawn as a line), item numbers and picture numbers. */
 .message.batch-divider { align-self: stretch; width: auto; max-width: none; display: flex; align-items: center; gap: 10px; margin: 14px 0 8px; padding: 0; border-radius: 0; color: #8696a0; background: none; box-shadow: none; font-size: 12px; }

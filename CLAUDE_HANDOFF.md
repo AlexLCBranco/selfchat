@@ -27,6 +27,11 @@ Implementation-continuity record. Keep the states **Implemented**, **Tested**, *
 - **Not measured:** CPU of login, reference checks and stage commits on Cloudflare's machines (PBKDF2 at 5,000 iterations ~2 ms on this PC).
 - **Next (SC-22c, owner's go needed):** serve the app from the Worker (gated by the session); teach `store-core.js` the `staged`/`stageCommit` ops; switch the app's client to the cloud API with clock-then-tick and the close-tab warning; PC copy, second backup, migration verified message by message, switch-over with the owner's approval.
 
+## SC-59 copy buttons answer a click (2026-12-27, v3.31.0)
+
+- **Implemented:** `app.js` `copyFromButton(button, write)` runs one copy and `showCopyResult` puts the class `copied` or `copy-failed` on the button for 1 second (`COPY_FEEDBACK_MS`; a second click starts it again). Used by every copy button: message, text beside a picture, picture, Copy batch, Copy code, a section's "Copy everything below", and Copy in the selection bar. Buttons with an icon swap it for the tick; buttons with words keep them, unseen, so their size stays, and draw the tick over them (`styles.css` "SC-59"). The pop and the shake are only defined without "reduce motion". The menu's Copy closes the menu and keeps its toast.
+- **Tested:** `tests/copy-feedback.test.js` (6; 1300 and 412 px, failure, second click, reduce motion).
+
 ## SC-58 receipt notes (2026-12-24, v3.30.0)
 
 - **Implemented:** `app-core.js` `receiptPieces` takes the note off a line before the outcome is normalised; `parseReceipt` also returns `notes` (Map number → note); `applyReceipt` sets or deletes `becameNote` with `became`. `app.js` `receiptTagsHtml` draws `.receipt-note` after the tags (also in All Messages). See `DECISIONS.md` for the one-line block.
