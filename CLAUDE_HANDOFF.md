@@ -32,6 +32,8 @@ Implementation-continuity record. Keep the states **Implemented**, **Tested**, *
 - **Implemented:** `app.js` `copyFromButton(button, write)` runs one copy and `showCopyResult` puts the class `copied` or `copy-failed` on the button for 1 second (`COPY_FEEDBACK_MS`; a second click starts it again). Used by every copy button: message, text beside a picture, picture, Copy batch, Copy code, a section's "Copy everything below", and Copy in the selection bar. Buttons with an icon swap it for the tick; buttons with words keep them, unseen, so their size stays, and draw the tick over them (`styles.css` "SC-59"). The pop and the shake are only defined without "reduce motion". The menu's Copy closes the menu and keeps its toast.
 - **Tested:** `tests/copy-feedback.test.js` (6; 1300 and 412 px, failure, second click, reduce motion).
 
+- **Checks 2026-12-27 (v3.31.0):** `node --check` list; root `npm test` 234/234; `cloud` 95/95. **Pushed and deployed** (Worker version f90a74e4, 100% of traffic). The live site was checked only up to its sign-in: the version text is behind the login.
+
 ## SC-58 receipt notes (2026-12-24, v3.30.0)
 
 - **Implemented:** `app-core.js` `receiptPieces` takes the note off a line before the outcome is normalised; `parseReceipt` also returns `notes` (Map number → note); `applyReceipt` sets or deletes `becameNote` with `became`. `app.js` `receiptTagsHtml` draws `.receipt-note` after the tags (also in All Messages). See `DECISIONS.md` for the one-line block.
