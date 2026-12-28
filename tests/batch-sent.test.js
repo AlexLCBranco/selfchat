@@ -49,7 +49,7 @@ async function sendText(page, text) {
 const divider = page => page.locator("#messageList .batch-divider").first();
 const stateText = page => divider(page).locator(".batch-state").textContent();
 const visible = (page, selector) => divider(page).locator(selector).isVisible();
-const today = page => page.evaluate(() => new Date().toLocaleDateString("en-GB", { day: "numeric", month: "short" }));
+const today = page => page.evaluate(() => SelfChatAppCore.chatDayDate(new Date()).toLocaleDateString("en-GB", { day: "numeric", month: "short" }));
 const storedDivider = async server => (await request(server, "GET", "/api/export")).json.messages.find(message => message.type === "divider");
 const waitForState = (page, text) => page.waitForFunction(expected => document.querySelector("#messageList .batch-divider .batch-state")?.textContent === expected, text);
 const waitForNew = (page, text) => page.waitForFunction(expected => {

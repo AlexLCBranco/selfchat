@@ -541,7 +541,7 @@ test("SC-34: Copy batch on the phone marks the batch sent in the cloud log; offl
   }
   await page.waitForFunction(() => document.querySelectorAll("#messageList .delivery-status.pending").length === 0, null, { timeout: 30000 });
   const stored = async () => (await records()).flatMap(record => record.ops).filter(op => op.op === "put" && op.store === "messages" && op.value.id === dividerId).at(-1)?.value;
-  const day = await page.evaluate(() => new Date().toLocaleDateString("en-GB", { day: "numeric", month: "short" }));
+  const day = await page.evaluate(() => SelfChatAppCore.chatDayDate(new Date()).toLocaleDateString("en-GB", { day: "numeric", month: "short" }));
   const stateIs = text => page.waitForFunction(([id, expected]) => document.querySelector(`#messageList [data-message-id="${id}"] .batch-state`)?.textContent === expected, [dividerId, text]);
 
   await last().locator("[data-batch-copy]").tap();
