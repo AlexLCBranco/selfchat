@@ -10,7 +10,7 @@ Backlog batches (SC-30–SC-34): the divider button next to Send starts a batch;
 
 Several pictures (SC-40): pictures pasted, dropped or picked together, with or without text, are one message, drawn as a grid; click one to open it full size and use the arrows to go through them.
 
-Chat powers (SC-42): the batch tools above live in the Backlog chat only (chat menu → Make Backlog chat; the chat that already had the dividers is it from the start). The Bets chat (SC-39) is the other power.
+Chat powers (SC-42): the batch tools above live in the Backlog chat only (chat menu → Make Backlog chat; the chat that already had the dividers is it from the start). The Bets chat (SC-39), the To-do chat (SC-53) and the Ladders chat (SC-60) are the other powers.
 
 To-do chat (SC-53): right-click a chat (on the phone: its ⌄ button) → Make To-do chat. Every message there has a tick box (not dividers, stickers or replies). Ticked ones go under their day's "Done" fold; open ones from earlier days are kept together under "Open" at the bottom, and the chat list shows how many are open. Ticks also work without a connection.
 
@@ -21,6 +21,8 @@ Stickers on pictures (SC-41): with pictures waiting to send, pick a sticker and 
 Passwords and keys (SC-35): a message, caption or edit that looks like a password or key (a GitHub, Cloudflare or similar token, or one long word of mixed letters and digits) asks first: "This looks like a password or key. Save it as a message?" "Don't save" (also Enter or Escape) keeps the text where it was and saves nothing, not even as a draft; "Save anyway" saves it unchanged. The check runs on the device only.
 
 Rambles (SC-39): right-click a chat (on the phone: its ⌄ button) → Make Bets chat. Above its typing box, one row of today's games that have a bet in bettracker (the day ends at 05:00); tap one and every message you send is tied to it, until you tap it again. Under it, its bets: tap one to tie messages to that bet only. Each tied message shows a small tag; tap the tag, or "show" on a chip, to see only that game's or bet's messages (a bet's view also shows its game's own messages, marked). bettracker's 💬 links open those views (`?ramble=bet:<id>`, `?ramble=game:<date>:<game>`). ⟳ refreshes the list; offline the chips are the last list fetched. The list is read by SelfChat's cloud server with its own key (`RAMBLE_KEY`), which never reaches the browser.
+
+Ladders (SC-60): chat menu → Make Ladders chat. The same row then shows bettracker's ladders, the ones alive and the ones that ended today, each with its rung. The one that is on ties every message you send, until 05:00. A message's tag shows all of that ladder's messages; its menu has Open ladder (bettracker), Open board (the whiteboard) and Change ladder. bettracker's Chat links open that view (`?ramble=ladder:<id>`), also for a ladder that is over. A chat is the Bets chat or the Ladders chat, not both.
 
 The layout follows the window: two panes when wide, one pane with a back arrow under 700px, and split view from 1000px.
 

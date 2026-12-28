@@ -974,8 +974,68 @@
     }).filter(Boolean);
     // Games with a bet first, then the rest, each group in the feed's order (the rest by tip-off).
     const ordered = [...games.filter(game => game.hasBet), ...games.filter(game => !game.hasBet)];
+    // SC-60 (bettracker BT-263): the ladders alive and the ones that ended that day. An older feed has
+    // none, and the list then has no `ladders` at all.
+    const ladders = Array.isArray(value.ladders) ? { ladders: value.ladders.map(normalizeLadder).filter(Boolean) } : {};
     const schedule = value.nbaSchedule === "ok" || value.nbaSchedule === "missing" ? { nbaSchedule: value.nbaSchedule } : {};
-    return { date: value.date, games: ordered, ...schedule };
+    return { date: value.date, games: ordered, ...schedule, ...ladders };
+  }
+
+  // ---- SC-60: the Ladders chat ties a message to a bettracker ladder: `ramble` is then
+  // { ladder, ladderName, board }, with no day (a ladder runs over several). The name is the one it
+  // had when the message was sent; `board` is its whiteboard address, as the feed gives it.
+  const LADDER_STATES = ["waiting", "alive", "dead", "cashed", "over"];
+  const LADDERS_PAGE = "https://gauntlet-home.vercel.app/bets/ladders";
+
+  // Only an https address is ever opened.
+  function cleanHttps(value) {
+    if (typeof value !== "string" || value.length > 500) return "";
+    try {
+      const url = new URL(value);
+      return url.protocol === "https:" ? url.href : "";
+    } catch (_) {
+      return "";
+    }
+  }
+
+  function normalizeLadder(value) {
+    const id = cleanText(value?.id, 200);
+    if (!id) return null;
+    const board = cleanHttps(value.board);
+    return {
+      id,
+      name: cleanText(value.name, 200) || "Ladder",
+      status: LADDER_STATES.includes(value.status) ? value.status : "alive",
+      rung: Number.isInteger(value.rung) && value.rung > 0 ? value.rung : 1,
+      ...(board ? { board } : {})
+    };
+  }
+
+  function normalizeLadderTie(value) {
+    if (!value || typeof value !== "object") return null;
+    const ladder = cleanText(value.ladder, 200);
+    if (!ladder) return null;
+    const board = cleanHttps(value.board);
+    return { ladder, ladderName: cleanText(value.ladderName, 200) || "Ladder", ...(board ? { board } : {}) };
+  }
+
+  // The field a new message gets for the ladder that is on.
+  function ladderFieldFor(ladder) {
+    return ladder ? normalizeLadderTie({ ladder: ladder.id, ladderName: ladder.name, board: ladder.board }) : null;
+  }
+
+  // What a ladder's chip says after its name: "rung 2", and how it stands unless it is simply alive.
+  function ladderRungText(ladder) {
+    return `rung ${ladder.rung}${ladder.status === "alive" ? "" : ` · ${ladder.status}`}`;
+  }
+
+  function isLadderOver(ladder) {
+    return ["dead", "cashed", "over"].includes(ladder?.status);
+  }
+
+  // The ladder on bettracker's Ladders page, selected there.
+  function ladderPageUrl(id) {
+    return `${LADDERS_PAGE}?sel=${encodeURIComponent(`rollover:${id}`)}`;
   }
 
   function normalizeRamble(value) {
@@ -993,14 +1053,21 @@
   }
 
   function rambleTagText(ramble) {
+    const ladder = normalizeLadderTie(ramble);
+    if (ladder) return ladder.ladderName;
     const tie = normalizeRamble(ramble);
     if (!tie) return "";
     return tie.bet ? tie.betText : tie.gameName;
   }
 
-  // ?ramble=bet:<id> or ?ramble=game:<YYYY-MM-DD>:<game key> (bettracker BT-105 writes these).
+  // ?ramble=bet:<id> or ?ramble=game:<YYYY-MM-DD>:<game key> (bettracker BT-105 writes these), or
+  // ?ramble=ladder:<id> (BT-263).
   function parseRambleAddress(value) {
     const text = String(value || "").trim();
+    if (text.startsWith("ladder:")) {
+      const ladder = text.slice(7).trim();
+      return ladder && ladder.length <= 200 ? { kind: "ladder", ladder } : null;
+    }
     if (text.startsWith("bet:")) {
       const bet = text.slice(4).trim();
       return bet && bet.length <= 200 ? { kind: "bet", bet } : null;
@@ -1027,6 +1094,7 @@
   // Which messages a view shows: "own" (tied to the game, or to the bet), "game" (a bet's view
   // also shows its game's own messages, marked as the game's), or false.
   function rambleViewMatcher(view, messages, lists = []) {
+    if (view?.kind === "ladder") return message => normalizeLadderTie(message?.ramble)?.ladder === view.ladder ? "own" : false;
     if (view?.kind === "game") return message => {
       const tie = normalizeRamble(message?.ramble);
       return tie && tie.date === view.date && tie.game === view.game ? "own" : false;
@@ -1045,6 +1113,17 @@
 
   // The view's heading: the bet's or game's words, from its messages or the list.
   function rambleViewTitle(view, messages, lists = []) {
+    if (view?.kind === "ladder") {
+      // A ladder's name grows with its rungs: the newest list says it best, then its last message.
+      const newest = (lists || []).filter(Boolean).sort((a, b) => b.date.localeCompare(a.date));
+      for (const list of newest) {
+        const ladder = (list.ladders || []).find(item => item.id === view.ladder);
+        if (ladder) return ladder.name;
+      }
+      const last = (messages || []).filter(message => normalizeLadderTie(message?.ramble)?.ladder === view.ladder)
+        .sort((a, b) => String(a.createdAt || "").localeCompare(String(b.createdAt || ""))).pop();
+      return last ? normalizeLadderTie(last.ramble).ladderName : "Ladder";
+    }
     if (view?.kind === "bet") {
       const tie = (messages || []).map(message => normalizeRamble(message?.ramble)).find(item => item?.bet === view.bet);
       if (tie) return tie.betText;
@@ -1063,11 +1142,11 @@
     return "";
   }
 
-  // SC-46: changes a sent message's tie: a game, a bet of a game, or none (null). Returns whether
+  // SC-46: changes a sent message's tie: a game, a bet of a game, a ladder, or none (null). Returns whether
   // anything changed. Only the `ramble` field is touched (no "edited" mark: the words are the same).
   function setMessageRamble(message, ramble) {
     if (!message || typeof message !== "object") return false;
-    const next = ramble ? normalizeRamble(ramble) : null;
+    const next = ramble ? normalizeLadderTie(ramble) || normalizeRamble(ramble) : null;
     if (ramble && !next) return false;
     const had = Object.prototype.hasOwnProperty.call(message, "ramble");
     if (!next) {
@@ -1086,8 +1165,11 @@
   // `adopt` (optional) picks a chat for the power while no chat has the field at all (true or
   // false): it is how the update gave the power to the chat already using it, without writing
   // anything. Once the owner turns the power on or off anywhere, the field decides alone.
+  // `bar` (optional): powers that use the same bar above the typing box. A chat has one of them at
+  // most: getting one takes the other off that chat.
   const CHAT_POWERS = [
-    { key: "bets", field: "bets", name: "Bets chat", make: "Make Bets chat", unmake: "Not the Bets chat" },
+    { key: "bets", field: "bets", name: "Bets chat", make: "Make Bets chat", unmake: "Not the Bets chat", bar: "ramble" },
+    { key: "ladders", field: "ladders", name: "Ladders chat", make: "Make Ladders chat", unmake: "Not the Ladders chat", bar: "ramble" },
     { key: "backlog", field: "backlog", name: "Backlog chat", make: "Make Backlog chat", unmake: "Not the Backlog chat", adopt: chatWithMostDividers },
     { key: "todo", field: "todo", name: "To-do chat", make: "Make To-do chat", unmake: "Not the To-do chat" }
   ];
@@ -1137,6 +1219,7 @@
     };
     if (on) {
       chats.forEach(item => { if (item.id !== chatId && item[power.field] === true) off(item); });
+      if (power.bar) CHAT_POWERS.forEach(other => { if (other !== power && other.bar === power.bar) delete chat[other.field]; });
       if (chat[power.field] !== true) {
         chat[power.field] = true;
         chat.updatedAt = now;
@@ -1398,5 +1481,5 @@
     return result;
   }
 
-  return { readTodoTime, todoReminders, todoDueAt, isTodoDue, todoTickFields, todoSnoozeFields, todoRepeatFields, isTodo, isTodoDone, isTodoOpen, todoLayout, applyFields, withoutFields, CHAT_POWERS, chatPower, chatWithMostDividers, powerChatId, setChatPower, CHAT_DAY_START_HOUR, chatDayOf, chatDayDate, RAMBLE_DAY_START_HOUR, rambleDayOf, normalizeRambleList, normalizeRamble, rambleFieldFor, rambleTagText, parseRambleAddress, rambleBetGames, rambleViewMatcher, rambleViewTitle, setMessageRamble, findSecrets, needsSecretWarning, draftsWithoutSecrets, SECRET_WARNING, isBatchDivider, looksLikeDashDivider, isDashDividerText, batchNumbers, batchCopyText, batchImages, DEFAULT_PROJECTS, normalizeProjectName, parseProjectList, lastUsedProject, projectChoices, setMessageProject, ITEM_KINDS, normalizeKind, nextKind, setMessageKind, parseReceipt, normalizeReceiptOutcome, receiptTags, applyReceipt, batchReceiptStatus, receiptStatusText, batchSentStatus, sentDayText, setBatchSent, createTextSendController, sortChatsByPinAndActivity, groupGlobalMessages, reorderChat, moveChatByOffset, setChatPinned, setMessageFlag, messageMatchesFilters, normalizeMessageTags, setChatNote, resolveSplitChatId, duplicateMessage, parseFencedCode, moveMessages, moveMessagesToTrash, undoMessagesToTrash, messagePlainText, copySelectedText, chatSections, normalizeSectionName, addSection, renameSection, removeSection, sectionTimeBefore, buildTimeline, messagesBelowSection, sectionCopyText, resolveReply, createAttachmentBatch, messageImages, fitTextAtWord };
+  return { readTodoTime, todoReminders, todoDueAt, isTodoDue, todoTickFields, todoSnoozeFields, todoRepeatFields, isTodo, isTodoDone, isTodoOpen, todoLayout, applyFields, withoutFields, CHAT_POWERS, chatPower, chatWithMostDividers, powerChatId, setChatPower, CHAT_DAY_START_HOUR, chatDayOf, chatDayDate, RAMBLE_DAY_START_HOUR, rambleDayOf, normalizeRambleList, normalizeRamble, normalizeLadderTie, ladderFieldFor, ladderRungText, isLadderOver, ladderPageUrl, rambleFieldFor, rambleTagText, parseRambleAddress, rambleBetGames, rambleViewMatcher, rambleViewTitle, setMessageRamble, findSecrets, needsSecretWarning, draftsWithoutSecrets, SECRET_WARNING, isBatchDivider, looksLikeDashDivider, isDashDividerText, batchNumbers, batchCopyText, batchImages, DEFAULT_PROJECTS, normalizeProjectName, parseProjectList, lastUsedProject, projectChoices, setMessageProject, ITEM_KINDS, normalizeKind, nextKind, setMessageKind, parseReceipt, normalizeReceiptOutcome, receiptTags, applyReceipt, batchReceiptStatus, receiptStatusText, batchSentStatus, sentDayText, setBatchSent, createTextSendController, sortChatsByPinAndActivity, groupGlobalMessages, reorderChat, moveChatByOffset, setChatPinned, setMessageFlag, messageMatchesFilters, normalizeMessageTags, setChatNote, resolveSplitChatId, duplicateMessage, parseFencedCode, moveMessages, moveMessagesToTrash, undoMessagesToTrash, messagePlainText, copySelectedText, chatSections, normalizeSectionName, addSection, renameSection, removeSection, sectionTimeBefore, buildTimeline, messagesBelowSection, sectionCopyText, resolveReply, createAttachmentBatch, messageImages, fitTextAtWord };
 });

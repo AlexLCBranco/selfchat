@@ -3,6 +3,10 @@
 Shipped work only, newest first. Planned work is in `FEATURE_BACKLOG.md`, never here; unplanned ideas are in `IDEAS.md`.
 Entries before 2026-11-24 were backfilled from the old status table in `FEATURE_BACKLOG.md`.
 
+## 2026-12-28
+- SC-60 — A Ladders chat: messages tied to a ladder (v3.32.0)
+  Make a chat the Ladders chat and your ladders show above the typing box; the one that is on ties every message you send, a message's tag shows all of that ladder's messages, and its menu opens the ladder in bettracker or its board.
+
 ## 2026-12-27
 - SC-59 — Copy buttons show that they worked (v3.31.0)
   A click on any copy button turns it into a green tick with a small pop for about a second; a copy that fails shakes the button once and shows the error message.

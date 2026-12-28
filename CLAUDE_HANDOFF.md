@@ -27,6 +27,12 @@ Implementation-continuity record. Keep the states **Implemented**, **Tested**, *
 - **Not measured:** CPU of login, reference checks and stage commits on Cloudflare's machines (PBKDF2 at 5,000 iterations ~2 ms on this PC).
 - **Next (SC-22c, owner's go needed):** serve the app from the Worker (gated by the session); teach `store-core.js` the `staged`/`stageCommit` ops; switch the app's client to the cloud API with clock-then-tick and the close-tab warning; PC copy, second backup, migration verified message by message, switch-over with the owner's approval.
 
+## SC-60 the Ladders chat (2026-12-28, v3.32.0)
+
+- **Implemented:** `app-core.js`: power `ladders` (`bar: "ramble"`, exclusive with `bets`); `normalizeRambleList` keeps `ladders` from bettracker's feed (BT-263), so the cloud server passes them on; `normalizeLadderTie`, `ladderFieldFor`, `ladderPageUrl`; the address `ladder:<id>`. `app.js`: `rambleKindOf(chatId)` says which of the two a chat is; `drawLadderChips`, `retagLadderParts`, menu entries Open ladder and Open board. bettracker's address for one ladder (`/bets/ladders?sel=rollover:<id>`) is written in `LADDERS_PAGE`.
+- **Tested:** `tests/ladders-chat.test.js` (6), `cloud/test/ramble.test.mjs` and `cloud/test/sc39.test.mjs` "SC-60" (offline send). bettracker's feed is faked in all of them.
+- **Owner's step:** chat menu of "ladders" → Make Ladders chat (stored data: not done for the owner).
+
 ## SC-59 copy buttons answer a click (2026-12-27, v3.31.0)
 
 - **Implemented:** `app.js` `copyFromButton(button, write)` runs one copy and `showCopyResult` puts the class `copied` or `copy-failed` on the button for 1 second (`COPY_FEEDBACK_MS`; a second click starts it again). Used by every copy button: message, text beside a picture, picture, Copy batch, Copy code, a section's "Copy everything below", and Copy in the selection bar. Buttons with an icon swap it for the tick; buttons with words keep them, unseen, so their size stays, and draw the tick over them (`styles.css` "SC-59"). The pop and the shake are only defined without "reduce motion". The menu's Copy closes the menu and keeps its toast.

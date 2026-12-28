@@ -26,6 +26,7 @@ const BASE = `http://localhost:${PORT}`;
 const wrangler = path.join(root, "node_modules", "wrangler", "bin", "wrangler.js");
 const KEY = `ramble-${crypto.randomBytes(24).toString("hex")}`;
 const GAME = { key: "nba|nuggets|lakers", sport: "Basketball", name: "Nuggets @ Lakers" };
+const LADDER = { id: "l-1", name: "Ladder ×2 · Jokic 10+ ast", status: "alive", rung: 2, board: "https://gauntlet-home.vercel.app/?ladder=l-1" };
 let dir, server, browser, api, bettracker, bettrackerCalls = [];
 const errors = [];
 
@@ -36,7 +37,7 @@ before(async () => {
     const url = new URL(request.url, "http://x");
     bettrackerCalls.push({ path: url.pathname, date: url.searchParams.get("date"), key: request.headers["x-ramble-key"] });
     if (request.headers["x-ramble-key"] !== KEY) { response.writeHead(401).end("{}"); return; }
-    response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ date: url.searchParams.get("date"), games: [{ ...GAME, stake: 50, bets: [{ id: "b-1", kind: "bet", text: "Jokic 10+ assists", odds: "1.90", settled: false, stake: 20 }] }] }));
+    response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ date: url.searchParams.get("date"), games: [{ ...GAME, stake: 50, bets: [{ id: "b-1", kind: "bet", text: "Jokic 10+ assists", odds: "1.90", settled: false, stake: 20 }] }], ladders: [LADDER] }));
   });
   await new Promise(resolve => bettracker.listen(0, "127.0.0.1", resolve));
   execFileSync(process.execPath, [path.join(root, "scripts", "copy-app.mjs")], { stdio: "pipe" });
@@ -196,6 +197,40 @@ test("SC-46: on the cloud, a sent message's game is changed to a bet through the
   assert.equal(await page.isDisabled('#messageContextMenu [data-action="retag"]'), true);
   await page.keyboard.press("Escape");
   await context.setOffline(false);
+  await context.close();
+  assert.deepEqual(errors, []);
+});
+
+test("SC-60: on the cloud, a message tied to a ladder offline keeps its tie when it sends, stored once; the chips come from the last list; the ladder cannot be changed offline", async () => {
+  assert.equal((await api.commit([{ op: "put", store: "chats", value: { id: "ladders", name: "Ladders", emoji: "🪜", ladders: true, createdAt: new Date().toISOString() } }])).status, 200);
+  const { page, context } = await device();
+  await page.click('[data-chat-open-id="ladders"]');
+  await page.click('[data-ramble-ladder="l-1"]');
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  if (!await page.evaluate(() => Boolean(navigator.serviceWorker.controller))) {
+    await page.reload();
+    await appReady(page);
+    await page.click('[data-chat-open-id="ladders"]');
+  }
+  await until(page, async () => (await SelfChatDevice.loadRecords()).length > 0);
+  await context.setOffline(true);
+  await page.fill("#messageInput", "sweating rung two");
+  await page.press("#messageInput", "Enter");
+  await page.waitForSelector("#messageList .delivery-status.pending");
+  assert.equal(await page.textContent("#messageList .ramble-tag"), `Ladder${LADDER.name}`);
+  await page.reload();
+  await appReady(page);
+  await page.click('[data-chat-open-id="ladders"]').catch(() => {});
+  await page.waitForSelector('[data-ramble-ladder="l-1"][aria-pressed="true"]');
+  await page.waitForFunction(() => /Offline/.test(document.querySelector(".ramble-status")?.textContent || ""));
+  await page.locator("#messageList [data-message-id]").click({ button: "right" });
+  assert.equal(await page.isDisabled('#messageContextMenu [data-action="retag"]'), true);
+  await page.keyboard.press("Escape");
+  await context.setOffline(false);
+  await page.waitForFunction(() => document.querySelectorAll("#messageList .delivery-status.pending").length === 0, null, { timeout: 30000 });
+  const stored = await tiedPuts("sweating rung two");
+  assert.equal(stored.length, 1, "stored once");
+  assert.deepEqual(stored[0].value.ramble, { ladder: LADDER.id, ladderName: LADDER.name, board: LADDER.board });
   await context.close();
   assert.deepEqual(errors, []);
 });

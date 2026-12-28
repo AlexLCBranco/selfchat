@@ -112,3 +112,12 @@ test("SC-43: bettracker's whole NBA slate (BT-113) passes through: hasBet and nb
   assert.equal(body.nbaSchedule, "ok");
   assert.deepEqual(body.games.map(game => [game.name, game.hasBet]), [["Nuggets @ Lakers", true], ["Raptors @ Hornets", false]]);
 });
+
+test("SC-60: bettracker's ladders (BT-263) pass through with their name, state, rung and board only", async () => {
+  const ladder = { id: "l-1", name: "Ladder ×2 · Jokic", status: "alive", rung: 2, board: "https://gauntlet-home.vercel.app/?ladder=l-1" };
+  bettracker(() => Response.json({ ...DAY, ladders: [{ ...ladder, stake: 777, amount: 1000 }] }));
+  const { client } = await signedIn();
+  const text = await (await client.request("/api/ramble?date=2026-12-14")).text();
+  assert.deepEqual(JSON.parse(text).ladders, [ladder]);
+  assert.doesNotMatch(text, /777|1000|stake|amount/);
+});

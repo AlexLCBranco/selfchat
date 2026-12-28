@@ -805,6 +805,12 @@ span.batch-state.sent { color: #7dd3fc; }
 .ramble-tag span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ramble-tag b { flex: 0 0 auto; color: #8fe3cf; font-size: 9px; letter-spacing: .05em; text-transform: uppercase; }
 .ramble-tag-bet b { color: #ffd54f; }
+.ramble-tag-ladder b { color: #b9b4ff; }
+/* SC-60: a ladder's chip: a long name is cut, its rung is always whole. */
+.ramble-chip-group:has(.ladder-name) { max-width: min(340px, 82vw); }
+:is(.ramble-chip, .retag-chip):has(> .ladder-name) { display: flex; align-items: center; }
+.ladder-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ladder-name + small { flex: 0 0 auto; white-space: nowrap; }
 button.ramble-tag:hover { background: rgba(0,0,0,.35); }
 .message.ramble-of-game { box-shadow: inset 3px 0 0 #8fe3cf; }
 /* SC-45: a bubble's chips (game or bet tag, project, kind, receipt) and its time share one footer

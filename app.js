@@ -148,7 +148,8 @@ let messageWindow = null; // { chatId, size, total }: the newest size of the cha
 // SC-39 rambles (the Bets chat); see the SC-39 section below.
 const RAMBLE_LISTS_KEY = "selfchat-ramble-lists-v1"; // the last list fetched for each day (7 days)
 const RAMBLE_PICK_KEY = "selfchat-ramble-pick-v1"; // the chips that are on: { date, game: { key, name }, bet: { id, text } | null }
-let rambleView = null; // { chatId, kind: "game", date, game } or { chatId, kind: "bet", bet }
+const LADDER_PICK_KEY = "selfchat-ladder-pick-v1"; // SC-60: the ladder that is on: { date, id, name, board }
+let rambleView = null; // { chatId, kind: "game", date, game }, { chatId, kind: "bet", bet } or { chatId, kind: "ladder", ladder }
 const rambleGameMarks = new Set(); // in a bet's view: the messages that are its game's own
 let rambleOpenedChatId = null;
 let rambleLoading = false;
@@ -3450,7 +3451,7 @@ function clearPendingImages() {
 
 function updateComposerState() {
   elements.sendButton.disabled = !elements.messageInput.value.trim() && pendingImages.length === 0;
-  const tie = betsChatOpen() ? rambleFields().ramble : null;
+  const tie = rambleFields().ramble;
   elements.messageInput.placeholder = pendingImages.length ? "Add a caption" : tie ? `About ${SelfChatAppCore.rambleTagText(tie)}` : "Type a message";
 }
 
@@ -4965,9 +4966,14 @@ function openMessageContextMenu(messageElement, x, y) {
   const retagAction = elements.contextMenu.querySelector('[data-action="retag"]');
   const retagIds = !globalViewOpen && selectedMessage ? retagTargetIds(selectedMessage.id) : [];
   retagAction.hidden = divider || !retagIds.length;
-  retagAction.textContent = retagIds.length > 1 ? `Change game / bet of ${retagIds.length} messages` : selectedMessage?.ramble ? "Change game / bet" : "Add game / bet";
+  const retagWhat = rambleKindOf(selectedMessage?.chatId) === "ladders" ? "ladder" : "game / bet";
+  retagAction.textContent = retagIds.length > 1 ? `Change ${retagWhat} of ${retagIds.length} messages` : `${selectedMessage?.ramble ? "Change" : "Add"} ${retagWhat}`;
   retagAction.disabled = !connectedNow();
   retagAction.title = connectedNow() ? "" : "Needs a connection";
+  // SC-60: a message tied to a ladder opens it in bettracker, or its board on the whiteboard.
+  const ladderTie = SelfChatAppCore.normalizeLadderTie(selectedMessage?.ramble);
+  elements.contextMenu.querySelector('[data-action="open-ladder"]').hidden = !ladderTie;
+  elements.contextMenu.querySelector('[data-action="open-board"]').hidden = !ladderBoardOf(ladderTie);
   drawTodoMenu(selectedMessage);
   elements.contextMenu.hidden = false;
   elements.contextMenu.style.top = `${Math.max(6, Math.min(y, window.innerHeight - Math.max(465, elements.contextMenu.offsetHeight + 6)))}px`;
@@ -5042,6 +5048,13 @@ elements.messageList.addEventListener("click", async event => {
     event.preventDefault();
     event.stopPropagation();
     const messageId = rambleTag.closest("[data-message-id]")?.dataset.messageId;
+    // SC-60: a ladder's tag opens the ladder's view; inside that view it opens the picker.
+    const ladder = SelfChatAppCore.normalizeLadderTie(state.messages.find(item => item.id === messageId)?.ramble)?.ladder;
+    if (ladder && rambleView?.ladder !== ladder) {
+      closeRetagPicker();
+      await openRambleView({ kind: "ladder", ladder });
+      return;
+    }
     if (retag?.firstId === messageId) closeRetagPicker();
     else openRetagPicker(messageId, rambleTag);
     return;
@@ -5342,6 +5355,13 @@ elements.contextMenu.addEventListener("click", async event => {
       chip.hidden = false;
       openProjectPicker(message.id, chip);
     }
+    return;
+  }
+  if (action === "open-ladder" || action === "open-board") {
+    const tie = SelfChatAppCore.normalizeLadderTie(message.ramble);
+    const address = action === "open-board" ? ladderBoardOf(tie) : tie && SelfChatAppCore.ladderPageUrl(tie.ladder);
+    closeContextMenu();
+    if (address) window.open(address, "_blank", "noopener");
     return;
   }
   if (action === "retag") {
@@ -5927,13 +5947,19 @@ async function sendQueuedEdits() {
 // game that is on, its bets. What is on stays on: every message sent gets a `ramble` field. Chats
 // that are not the Bets chat do none of this. The list is kept on the device: the chips draw from
 // it at once, and it is asked for once when the chat opens and on the refresh button, never on a timer.
-function betsChatOf(chats = state.chats) {
-  const id = SelfChatAppCore.powerChatId("bets", chats, state.messages);
-  return chats.find(chat => chat.id === id) || null;
-}
-
 function betsChatOpen() {
   return !globalViewOpen && powerChatId("bets") === activeChat()?.id;
+}
+
+// SC-60: the Ladders chat (`ladders: true` on the chat) uses the same bar, list, view and picker as the
+// Bets chat, with ladders in place of games and bets. A chat is one of the two at most.
+function rambleKindOf(chatId) {
+  if (!chatId) return null;
+  return ["bets", "ladders"].find(key => powerChatId(key) === chatId) || null;
+}
+
+function openRambleKind() {
+  return globalViewOpen ? null : rambleKindOf(activeChat()?.id);
 }
 
 function rambleLists() {
@@ -5975,8 +6001,45 @@ function setRamblePick(pick) {
   } catch (_) {}
 }
 
-// The field a message sent now gets: none outside the Bets chat or with no chip on.
+// SC-60: the ladder that is on, kept as the game is: on this device, for the betting day.
+function ladderPick() {
+  try {
+    const pick = JSON.parse(localStorage.getItem(LADDER_PICK_KEY) || "null");
+    return pick?.id && pick.date === SelfChatAppCore.rambleDayOf() ? pick : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+function setLadderPick(ladder) {
+  try {
+    if (ladder) localStorage.setItem(LADDER_PICK_KEY, JSON.stringify({ date: SelfChatAppCore.rambleDayOf(), id: ladder.id, name: ladder.name, board: ladder.board }));
+    else localStorage.removeItem(LADDER_PICK_KEY);
+  } catch (_) {}
+}
+
+// Today's ladders as the chips show them; one that is on but no longer listed still shows, so it can
+// be turned off.
+function shownLadders() {
+  const list = rambleListFor(SelfChatAppCore.rambleDayOf());
+  const pick = ladderPick();
+  const ladders = [...(list?.ladders || [])];
+  if (pick && !ladders.some(ladder => ladder.id === pick.id)) ladders.push({ id: pick.id, name: pick.name, board: pick.board });
+  return { list, pick, ladders, active: pick && ladders.find(ladder => ladder.id === pick.id) };
+}
+
+// A ladder's board: kept on the message, else as a list on this device has it.
+function ladderBoardOf(tie) {
+  if (!tie) return "";
+  return tie.board || allRambleLists().flatMap(list => list.ladders || []).find(ladder => ladder.id === tie.ladder && ladder.board)?.board || "";
+}
+
+// The field a message sent now gets: none outside the Bets and Ladders chats or with no chip on.
 function rambleFields() {
+  if (openRambleKind() === "ladders") {
+    const ramble = SelfChatAppCore.ladderFieldFor(shownLadders().active);
+    return ramble ? { ramble } : {};
+  }
   if (!betsChatOpen()) return {};
   const pick = ramblePick();
   const ramble = pick && SelfChatAppCore.rambleFieldFor(pick.date, pick.game, pick.bet);
@@ -5995,6 +6058,12 @@ function rambleViewMessages(messages) {
 
 function rambleTagHtml(message, readOnly) {
   if (!message.ramble) return "";
+  const ladder = SelfChatAppCore.normalizeLadderTie(message.ramble);
+  if (ladder) {
+    const inner = `<b>Ladder</b><span>${escapeHtml(ladder.ladderName)}</span>`;
+    if (readOnly) return `<span class="ramble-tag ramble-tag-ladder">${inner}</span>`;
+    return `<button class="ramble-tag ramble-tag-ladder" type="button" data-ramble-tag title="Show this ladder's messages">${inner}</button>`;
+  }
   const tie = SelfChatAppCore.normalizeRamble(message.ramble);
   if (!tie) return "";
   const kind = tie.bet ? "Bet" : "Game";
@@ -6018,7 +6087,35 @@ function rambleChipHtml({ on, attrs, label, show, settled = false, noBet = false
   return `<span class="ramble-chip-group${on ? " on" : ""}${settled ? " settled" : ""}${noBet ? " no-bet" : ""}"><button class="ramble-chip" type="button" ${attrs} aria-pressed="${on}">${label}</button>${on ? `<button class="ramble-show" type="button" data-ramble-show="${show}" title="Show only these messages">show</button>` : ""}</span>`;
 }
 
+// SC-60: a ladder's name is cut when it is long; its rung never is.
+function ladderLabelHtml(ladder) {
+  return `<span class="ladder-name">${escapeHtml(ladder.name)}</span>${ladder.rung ? `<small>${escapeHtml(SelfChatAppCore.ladderRungText(ladder))}</small>` : ""}`;
+}
+
+function drawLadderChips() {
+  const { list, pick, ladders } = shownLadders();
+  const status = rambleLoading ? "Loading the ladders…" : rambleStatus || (!list ? "No list yet" : !list.ladders ? "bettracker sent no ladders" : !list.ladders.length ? "No ladders today" : "");
+  const row = $("#rambleGames");
+  const left = row.scrollLeft;
+  const bets = $("#rambleBets");
+  bets.hidden = true;
+  bets.closest(".ramble-scroll").hidden = true;
+  bets.innerHTML = "";
+  row.innerHTML = ladders.map(ladder => rambleChipHtml({
+    on: pick?.id === ladder.id,
+    settled: SelfChatAppCore.isLadderOver(ladder),
+    attrs: `data-ramble-ladder="${escapeHtml(ladder.id)}" title="${escapeHtml(ladder.name)}"`,
+    label: ladderLabelHtml(ladder),
+    show: "ladder"
+  })).join("") + (status ? `<span class="ramble-status">${escapeHtml(status)}</span>` : "");
+  row.scrollLeft = left;
+  if (rambleRevealPending) revealChip(row, row.querySelector(".ramble-chip-group.on"));
+  updateRambleScroller(row);
+  updateComposerState();
+}
+
 function drawRambleChips() {
+  if (openRambleKind() === "ladders") return drawLadderChips();
   const { list, pick, games } = rambleShownGames();
   const status = rambleLoading ? "Loading today's games…" : rambleStatus || (list && !list.games.length ? (list.nbaSchedule === "ok" ? "No games today" : "No games with a bet today") : !list ? "No list yet" : "");
   // SC-43: games with a bet first, then the day's other NBA games in a quieter style (by tip-off).
@@ -6168,8 +6265,8 @@ setupRambleScroller($("#rambleBets"));
 function rambleErrorText(status, code) {
   if (code === "RAMBLE_NOT_SET") return "The key for bettracker is not set";
   if (code === "RAMBLE_KEY_REFUSED") return "bettracker refused the key";
-  if (status === 401) return "Sign in again to load the games";
-  if (status === 404) return "The games list comes from the cloud";
+  if (status === 401) return "Sign in again to load the list";
+  if (status === 404) return "The list comes from the cloud";
   return "bettracker is not answering";
 }
 
@@ -6177,7 +6274,7 @@ async function fetchRambleList() {
   const date = SelfChatAppCore.rambleDayOf();
   rambleLoading = true;
   rambleStatus = "";
-  if (betsChatOpen()) drawRambleChips();
+  if (openRambleKind()) drawRambleChips();
   try {
     const response = await fetch(`/api/ramble?date=${date}`, { credentials: "same-origin", cache: "no-store" });
     const body = await response.json().catch(() => null);
@@ -6188,13 +6285,14 @@ async function fetchRambleList() {
     rambleStatus = rambleListFor(date) ? "Offline · the last list" : "Offline · no list yet";
   } finally {
     rambleLoading = false;
-    if (betsChatOpen()) drawRambleChips();
+    if (openRambleKind()) drawRambleChips();
   }
 }
 
 function renderRambleBar(chat) {
   const bar = $("#rambleBar");
-  if (!chat?.bets) {
+  const kind = rambleKindOf(chat?.id);
+  if (!kind) {
     rambleOpenedChatId = null;
     if (!bar.hidden) {
       bar.hidden = true;
@@ -6203,6 +6301,11 @@ function renderRambleBar(chat) {
     return;
   }
   bar.hidden = false;
+  const what = kind === "ladders" ? "ladders" : "games";
+  $("#rambleGames").setAttribute("aria-label", `Today's ${what}`);
+  const refresh = bar.querySelector("[data-ramble-refresh]");
+  refresh.title = `Refresh today's ${what}`;
+  refresh.setAttribute("aria-label", refresh.title);
   const opening = rambleOpenedChatId !== chat.id;
   if (opening) rambleRevealPending = true;
   drawRambleChips();
@@ -6222,16 +6325,17 @@ function renderRambleViewStatus() {
   const chatMessages = state.messages.filter(message => message.chatId === rambleView.chatId);
   const count = messagesFor().length;
   const marked = rambleGameMarks.size;
-  $("#rambleViewKind").textContent = rambleView.kind === "bet" ? "Bet" : "Game";
+  $("#rambleViewKind").textContent = { bet: "Bet", ladder: "Ladder" }[rambleView.kind] || "Game";
   $("#rambleViewTitle").textContent = SelfChatAppCore.rambleViewTitle(rambleView, chatMessages, allRambleLists());
   $("#rambleViewCount").textContent = `${count} message${count === 1 ? "" : "s"}${marked ? ` · ${marked} of the game` : ""}`;
   box.hidden = false;
 }
 
 async function openRambleView(view) {
-  const chat = betsChatOf();
+  const power = SelfChatAppCore.chatPower(view.kind === "ladder" ? "ladders" : "bets");
+  const chat = state.chats.find(item => item.id === powerChatId(power.key));
   if (!chat) {
-    showToast("No Bets chat yet: open a chat's ⌄ menu in the list, then Make Bets chat", 6000);
+    showToast(`No ${power.name} yet: open a chat's ⌄ menu in the list, then ${power.make}`, 6000);
     return false;
   }
   if (globalViewOpen || state.activeChatId !== chat.id) await selectChat(chat.id);
@@ -6249,7 +6353,7 @@ function closeRambleView({ render = true } = {}) {
   if (render) renderMessages({ scroll: "bottom" });
 }
 
-// bettracker's links: ?ramble=bet:<id> and ?ramble=game:<date>:<game key> open that view.
+// bettracker's links: ?ramble=bet:<id>, ?ramble=game:<date>:<game key> and ?ramble=ladder:<id> open that view.
 async function openRambleFromLocation() {
   const params = new URLSearchParams(location.search);
   const raw = params.get("ramble");
@@ -6277,6 +6381,9 @@ async function toggleChatPower(key, chatId) {
   try {
     await saveState();
     powerChatMemo = null;
+    // SC-60: a view belongs to the power its chat had.
+    if (rambleView && rambleKindOf(rambleView.chatId) !== (rambleView.kind === "ladder" ? "ladders" : "bets")) closeRambleView({ render: false });
+    rambleOpenedChatId = null;
     render();
     showToast(making ? `${chat.name} is the ${power.name}` : `${chat.name} is no longer the ${power.name}`);
   } catch (_) {
@@ -6307,6 +6414,19 @@ $("#rambleBar").addEventListener("click", event => {
   if (event.target.closest("[data-ramble-refresh]")) return void fetchRambleList();
   const { date, pick, games } = rambleShownGames();
   const show = event.target.closest("[data-ramble-show]");
+  const ladderChip = event.target.closest("[data-ramble-ladder]");
+  if (ladderChip) {
+    const { ladders, pick: on } = shownLadders();
+    const ladder = ladders.find(item => item.id === ladderChip.dataset.rambleLadder);
+    setLadderPick(!ladder || on?.id === ladder.id ? null : ladder);
+    rambleRevealPending = true;
+    return drawRambleChips();
+  }
+  if (show?.dataset.rambleShow === "ladder") {
+    const on = ladderPick();
+    if (on) void openRambleView({ kind: "ladder", ladder: on.id });
+    return;
+  }
   if (show) {
     if (pick) void openRambleView(show.dataset.rambleShow === "bet" && pick.bet ? { kind: "bet", bet: pick.bet.id } : { kind: "game", date: pick.date, game: pick.game.key });
     return;
@@ -6339,23 +6459,22 @@ function connectedNow() {
   return serverReachable && navigator.onLine !== false;
 }
 
-function isBetsChat(chatId) {
-  return Boolean(chatId) && powerChatId("bets") === chatId;
-}
-
 function retagTargetIds(messageId) {
   const selected = selectedActionMessageIds();
   const ids = selected.includes(messageId) ? selected : [messageId];
   return ids.filter(id => {
     const message = state.messages.find(item => item.id === id);
-    return message && message.type !== "divider" && isBetsChat(message.chatId);
+    return message && message.type !== "divider" && rambleKindOf(message.chatId);
   });
 }
 
-// SC-52: the selection bar's "Game / bet" (Bets chat only) opens the picker for every selected message.
+// SC-52: the selection bar's "Game / bet" (Bets chat; "Ladder" in the Ladders chat) opens the picker for
+// every selected message.
 function updateRetagSelectedButton() {
   const button = $("#retagSelectedButton");
-  const selected = globalViewOpen || !isBetsChat(state.activeChatId) ? [] : selectedActionMessageIds();
+  const kind = globalViewOpen ? null : rambleKindOf(state.activeChatId);
+  const selected = kind ? selectedActionMessageIds() : [];
+  button.textContent = kind === "ladders" ? "Ladder" : "Game / bet";
   button.hidden = !selected.some(id => retagTargetIds(id).length);
   button.disabled = !connectedNow();
   button.title = button.disabled ? "Needs a connection" : "";
@@ -6365,9 +6484,11 @@ function retagMessages() {
   return (retag?.ids || []).map(id => state.messages.find(item => item.id === id)).filter(Boolean);
 }
 
+const retagWords = () => retag?.kind === "ladders" ? "ladder" : "game or bet";
+
 // What stops the change now, in words; "" when it can be saved.
 function retagBlocker() {
-  if (!connectedNow()) return "Changing the game or bet needs a connection";
+  if (!connectedNow()) return `Changing the ${retagWords()} needs a connection`;
   if (retagMessages().some(message => pendingSends.has(message.id))) return "Still waiting to be stored (clock): change it once it has its tick";
   return "";
 }
@@ -6390,33 +6511,79 @@ function retagGames() {
   return { list, games };
 }
 
+// SC-60: the ladders to pick from: the ones alive now, the ones that ended on the message's day, and
+// what the messages are tied to now.
+function retagLadders() {
+  const dayList = retag.list || rambleListFor(retag.date);
+  const ladders = [];
+  const add = ladder => { if (ladder && !ladders.some(item => item.id === ladder.id)) ladders.push(ladder); };
+  [rambleListFor(SelfChatAppCore.rambleDayOf()), dayList].forEach(list => list?.ladders?.forEach(add));
+  retagMessages().forEach(message => {
+    const tie = SelfChatAppCore.normalizeLadderTie(message.ramble);
+    if (tie) add({ id: tie.ladder, name: tie.ladderName, board: tie.board });
+  });
+  add(retag.draft.ladder);
+  return { list: dayList, ladders };
+}
+
+const retagChipHtml = ({ on, attrs, label, noBet = false }) => `<button class="retag-chip${on ? " on" : ""}${noBet ? " no-bet" : ""}" type="button" ${attrs} aria-pressed="${on}">${label}</button>`;
+
+function retagLadderParts(first, count) {
+  const { ladders } = retagLadders();
+  const { draft } = retag;
+  const tied = Boolean(SelfChatAppCore.normalizeLadderTie(first.ramble));
+  return {
+    title: count > 1 ? `Ladder of ${count} messages` : tied ? "Change ladder" : "Add ladder",
+    rows: `<div class="retag-row retag-ladders" role="group" aria-label="Ladders">${ladders.map(ladder => retagChipHtml({ on: draft.ladder?.id === ladder.id, noBet: SelfChatAppCore.isLadderOver(ladder), attrs: `data-retag-ladder="${escapeHtml(ladder.id)}" title="${escapeHtml(ladder.name)}"`, label: ladderLabelHtml(ladder) })).join("")}</div>`,
+    status: retag.loading ? "Loading the ladders…" : retag.status || (ladders.length ? "" : "No ladders to pick from"),
+    show: tied ? "Show this ladder's messages" : "",
+    ready: Boolean(draft.ladder)
+  };
+}
+
+function retagGameParts(first, count) {
+  const { list, games } = retagGames();
+  const { draft } = retag;
+  const tie = SelfChatAppCore.normalizeRamble(first.ramble);
+  const active = draft.game && games.find(game => game.key === draft.game.key);
+  return {
+    title: count > 1 ? `Game or bet of ${count} messages` : tie ? "Change game / bet" : "Add game / bet",
+    rows: `<div class="retag-row retag-games" role="group" aria-label="Games">${games.map(game => retagChipHtml({ on: draft.game?.key === game.key, noBet: game.hasBet === false, attrs: `data-retag-game="${escapeHtml(game.key)}" title="${escapeHtml(game.name)}"`, label: escapeHtml(game.name) })).join("")}</div>`
+      + (active?.bets.length ? `<div class="retag-row retag-bets" role="group" aria-label="Bets of this game">${active.bets.map(bet => retagChipHtml({ on: draft.bet?.id === bet.id, attrs: `data-retag-bet="${escapeHtml(bet.id)}" title="${escapeHtml(bet.text)}"`, label: `${escapeHtml(bet.text)}${bet.odds ? `<small>${escapeHtml(bet.odds)}</small>` : ""}` })).join("")}</div>` : ""),
+    status: retag.loading ? "Loading the day's games…" : retag.status || (!games.length ? (list ? "No games that day" : "No list for that day") : ""),
+    show: tie ? `Show this ${tie.bet ? "bet" : "game"}'s messages` : "",
+    ready: Boolean(draft.game)
+  };
+}
+
 function drawRetagPicker() {
   const picker = $("#retagPicker");
   if (!retag) return;
   const messages = retagMessages();
   const first = messages.find(message => message.id === retag.firstId) || messages[0];
   if (!first) return closeRetagPicker();
-  const { list, games } = retagGames();
-  const { draft } = retag;
   const blocker = retagBlocker();
-  const tie = SelfChatAppCore.normalizeRamble(first.ramble);
   const count = messages.length;
-  const title = count > 1 ? `Game or bet of ${count} messages` : tie ? "Change game / bet" : "Add game / bet";
+  const { title, rows, status, show, ready } = (retag.kind === "ladders" ? retagLadderParts : retagGameParts)(first, count);
   const day = new Date(`${retag.date}T12:00:00`);
-  const status = retag.loading ? "Loading the day's games…" : retag.status || (!games.length ? (list ? "No games that day" : "No list for that day") : "");
-  const chip = ({ on, attrs, label, noBet = false }) => `<button class="retag-chip${on ? " on" : ""}${noBet ? " no-bet" : ""}" type="button" ${attrs} aria-pressed="${on}">${label}</button>`;
-  const active = draft.game && games.find(game => game.key === draft.game.key);
+  const hadFocus = picker.contains(document.activeElement);
   picker.innerHTML = `<div class="retag-head"><strong>${escapeHtml(title)}</strong><span>${escapeHtml(dayFormat.format(day))}</span></div>`
-    + `<div class="retag-row retag-games" role="group" aria-label="Games">${games.map(game => chip({ on: draft.game?.key === game.key, noBet: game.hasBet === false, attrs: `data-retag-game="${escapeHtml(game.key)}" title="${escapeHtml(game.name)}"`, label: escapeHtml(game.name) })).join("")}</div>`
-    + (active?.bets.length ? `<div class="retag-row retag-bets" role="group" aria-label="Bets of this game">${active.bets.map(bet => chip({ on: draft.bet?.id === bet.id, attrs: `data-retag-bet="${escapeHtml(bet.id)}" title="${escapeHtml(bet.text)}"`, label: `${escapeHtml(bet.text)}${bet.odds ? `<small>${escapeHtml(bet.odds)}</small>` : ""}` })).join("")}</div>` : "")
+    + rows
     + (status ? `<p class="retag-status">${escapeHtml(status)}</p>` : "")
     + (blocker ? `<p class="retag-status retag-blocked">${escapeHtml(blocker)}</p>` : "")
     + `<div class="retag-actions">`
-    + (count === 1 && tie ? `<button type="button" data-retag-show>Show this ${tie.bet ? "bet" : "game"}'s messages</button>` : "")
+    + (count === 1 && show ? `<button type="button" data-retag-show>${show}</button>` : "")
     + `<span></span>`
     + (messages.some(message => message.ramble) ? `<button type="button" data-retag-none${blocker ? " disabled" : ""}>None</button>` : "")
     + `<button type="button" data-retag-cancel>Cancel</button>`
-    + `<button class="primary" type="button" data-retag-save${blocker || !draft.game ? " disabled" : ""}>Save</button></div>`;
+    + `<button class="primary" type="button" data-retag-save${blocker || !ready ? " disabled" : ""}>Save</button></div>`;
+  // Drawn again while it is open (the list arrived): the keyboard stays in the picker.
+  if (hadFocus) focusRetagPicker();
+}
+
+function focusRetagPicker() {
+  const picker = $("#retagPicker");
+  (picker.querySelector(".retag-chip.on") || picker.querySelector(".retag-chip") || picker.querySelector("[data-retag-cancel]"))?.focus();
 }
 
 function placeRetagPicker(anchor) {
@@ -6440,18 +6607,25 @@ function openRetagPicker(messageId, anchor) {
   if (!ids.length || !message) return;
   closeContextMenu();
   closeProjectPicker();
+  const kind = rambleKindOf(message.chatId);
   const tie = SelfChatAppCore.normalizeRamble(message.ramble);
+  const ladder = SelfChatAppCore.normalizeLadderTie(message.ramble);
   const date = tie?.date || SelfChatAppCore.rambleDayOf(new Date(message.createdAt));
   retag = {
-    ids, firstId: messageId, date, list: null, loading: false, status: "",
-    draft: { game: tie ? { key: tie.game, name: tie.gameName } : null, bet: tie?.bet ? { id: tie.bet, text: tie.betText } : null }
+    ids, kind, firstId: messageId, date, list: null, loading: false, status: "",
+    draft: kind === "ladders"
+      ? { ladder: ladder ? { id: ladder.ladder, name: ladder.ladderName, board: ladder.board } : null }
+      : { game: tie ? { key: tie.game, name: tie.gameName } : null, bet: tie?.bet ? { id: tie.bet, text: tie.betText } : null }
   };
   const picker = $("#retagPicker");
+  picker.setAttribute("aria-label", kind === "ladders" ? "Ladder of this message" : "Game or bet of this message");
   drawRetagPicker();
   picker.hidden = false;
   placeRetagPicker(anchor);
-  (picker.querySelector(".retag-chip.on") || picker.querySelector(".retag-chip") || picker.querySelector("[data-retag-cancel]"))?.focus();
-  if (!rambleListFor(date)) void fetchRetagList(date);
+  focusRetagPicker();
+  // A list kept before the update has no ladders in it: it is asked for again.
+  const kept = rambleListFor(date);
+  if (!kept || (kind === "ladders" && !kept.ladders)) void fetchRetagList(date);
 }
 
 function closeRetagPicker() {
@@ -6486,6 +6660,7 @@ async function saveRetag(ramble) {
   const blocker = retagBlocker();
   if (blocker) return void showToast(blocker, 5000);
   const messages = retagMessages();
+  const what = retagWords();
   const wasSelection = selectedActionMessageIds().includes(retag?.firstId);
   closeRetagPicker();
   const now = new Date().toISOString();
@@ -6498,7 +6673,7 @@ async function saveRetag(ramble) {
     }
   });
   if (!before.size) return;
-  const words = ramble ? `About ${SelfChatAppCore.rambleTagText(ramble)}` : "No game or bet";
+  const words = ramble ? `About ${SelfChatAppCore.rambleTagText(ramble)}` : `No ${what}`;
   try {
     await saveState();
     // As after Move: a message that left the open game's view must not stay selected out of sight.
@@ -6514,7 +6689,7 @@ async function saveRetag(ramble) {
       Object.assign(message, copy);
     });
     renderMessages({ scroll: "preserve" });
-    showToast(error?.code === "QUEUED" ? error.message : "The game or bet could not be changed (it needs a connection)", 5000);
+    showToast(error?.code === "QUEUED" ? error.message : `The ${what} could not be changed (it needs a connection)`, 5000);
   }
 }
 
@@ -6523,14 +6698,26 @@ $("#retagPicker").addEventListener("click", event => {
   const button = event.target.closest("button");
   if (!button || button.disabled) return;
   if (button.hasAttribute("data-retag-cancel")) return closeRetagPicker();
-  if (button.hasAttribute("data-retag-save")) return void saveRetag(SelfChatAppCore.rambleFieldFor(retag.date, retag.draft.game, retag.draft.bet));
+  if (button.hasAttribute("data-retag-save")) return void saveRetag(retag.kind === "ladders"
+    ? SelfChatAppCore.ladderFieldFor(retag.draft.ladder)
+    : SelfChatAppCore.rambleFieldFor(retag.date, retag.draft.game, retag.draft.bet));
   if (button.hasAttribute("data-retag-none")) return void saveRetag(null);
   if (button.hasAttribute("data-retag-show")) {
-    const tie = SelfChatAppCore.normalizeRamble(retagMessages()[0]?.ramble);
+    const ramble = retagMessages()[0]?.ramble;
+    const tie = SelfChatAppCore.normalizeRamble(ramble);
+    const ladder = SelfChatAppCore.normalizeLadderTie(ramble);
     closeRetagPicker();
-    if (tie) void openRambleView(tie.bet ? { kind: "bet", bet: tie.bet } : { kind: "game", date: tie.date, game: tie.game });
+    if (ladder) void openRambleView({ kind: "ladder", ladder: ladder.ladder });
+    else if (tie) void openRambleView(tie.bet ? { kind: "bet", bet: tie.bet } : { kind: "game", date: tie.date, game: tie.game });
     return;
   }
+  if (button.dataset.retagLadder !== undefined) {
+    const id = button.dataset.retagLadder;
+    retag.draft = { ladder: retag.draft.ladder?.id === id ? null : retagLadders().ladders.find(item => item.id === id) || null };
+    drawRetagPicker();
+    return void $("#retagPicker").querySelector(`[data-retag-ladder="${CSS.escape(id)}"]`)?.focus();
+  }
+  if (retag.kind === "ladders") return;
   const { games } = retagGames();
   if (button.dataset.retagGame !== undefined) {
     const game = games.find(item => item.key === button.dataset.retagGame);

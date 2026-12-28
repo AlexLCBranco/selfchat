@@ -55,7 +55,6 @@ IDs are SC-1, SC-2, ... (never reused or renumbered). Status: Candidate → Appr
 
 | ID | Feature | Notes |
 |---|---|---|
-| SC-60 | A Ladders chat: messages tied to a ladder | Owner, 2026-12-26 (with a picture of his "ladders" chat): "also figure out a way of linking ladders and the ladder boards and the ladder selchat thing". The way chosen in Claude chat, not confirmed by the owner: a new chat power "Ladders" in `CHAT_POWERS` (chat menu → Make Ladders chat; his "ladders" chat is the one). Above the typing box, a row of chips: the ladders alive and the ones that ended today, from bettracker's ramble feed (`ladders` in `GET /api/ramble`, BT-263), each with its name and rung. The chip that is on ties every message sent (`ramble: ladder:<id>` on the message, as games and bets do in the Bets chat); a tag on the message opens that ladder's view (all its messages); the tag's menu has "Open ladder" (bettracker) and "Open board" (the `board` address from the feed). `?ramble=ladder:<id>` opens the Ladders chat on that ladder's view, also for a ladder that is over. SC-46's picker changes a message's ladder afterwards. Offline rules as the Bets chat. No stored message is changed by the update. Blocked: waits for bettracker BT-263 **Batch:** B |
 
 ## Candidate
 
