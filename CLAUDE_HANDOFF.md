@@ -33,6 +33,8 @@ Implementation-continuity record. Keep the states **Implemented**, **Tested**, *
 - **Tested:** `tests/ladders-chat.test.js` (6), `cloud/test/ramble.test.mjs` and `cloud/test/sc39.test.mjs` "SC-60" (offline send). bettracker's feed is faked in all of them.
 - **Owner's step:** chat menu of "ladders" → Make Ladders chat (stored data: not done for the owner).
 
+- **Checks 2026-12-28 (v3.32.0):** `node --check` list; root `npm test` 240/240; `cloud` 97/97. The first run, at 02:00, failed 4 SC-34 tests, also on the old code: they expected the calendar day where the app shows the 06:00 day (SC-51); the tests now ask the app's own day. **Pushed and deployed** (Worker version 295665af, 100% of traffic). The live site was checked only up to its sign-in: the version text and the real ladder list are behind the login.
+
 ## SC-59 copy buttons answer a click (2026-12-27, v3.31.0)
 
 - **Implemented:** `app.js` `copyFromButton(button, write)` runs one copy and `showCopyResult` puts the class `copied` or `copy-failed` on the button for 1 second (`COPY_FEEDBACK_MS`; a second click starts it again). Used by every copy button: message, text beside a picture, picture, Copy batch, Copy code, a section's "Copy everything below", and Copy in the selection bar. Buttons with an icon swap it for the tick; buttons with words keep them, unseen, so their size stays, and draw the tick over them (`styles.css` "SC-59"). The pop and the shake are only defined without "reduce motion". The menu's Copy closes the menu and keeps its toast.
