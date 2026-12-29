@@ -428,7 +428,7 @@ test("SC-30 batches: pictures sent together are one item, a reply to an older ba
   assert.deepEqual(["p1", "p2", "p3", "p4", "r", "f"].map(id => [numbers.get(id).item, numbers.get(id).img]), [[1, 1], [1, 2], [1, 3], [2, 4], [3, null], [4, null]]);
   assert.equal(numbers.has("d1"), false);
   assert.deepEqual({ items: batches.get("d2").items, images: batches.get("d2").images }, { items: 5, images: 4 });
-  assert.equal(core.batchCopyText(messages, "d2"), "1. three shots (img 1, img 2, img 3)\n2. (img 4)\n3. about the first batch\n4. notes.txt\n5.");
+  assert.equal(core.batchCopyText(messages, "d2"), "new feature backlog batch\n\n1. three shots (img 1, img 2, img 3)\n2. (img 4)\n3. about the first batch\n4. notes.txt\n5.");
   assert.deepEqual(core.batchImages(messages, "d2").map(item => item.img), [1, 2, 3, 4]);
   assert.equal(core.batchCopyText(messages, "missing"), "");
   assert.equal(core.messagePlainText({ type: "divider" }), "");
@@ -463,7 +463,7 @@ test("SC-31 project chips: the copied line starts with the item's projects; choi
     { id: "r", text: "more", replyToId: "c", project: "FootyKit", projectAt: at(60), createdAt: at(40) },
     { id: "s", text: "again", replyToId: "a", project: "SelfChat", projectAt: at(70), createdAt: at(45) }
   ];
-  assert.equal(core.batchCopyText(messages, "d"), "1. [Gauntlet] [SelfChat] one again\n2. two\n3. [FootyKit] three more");
+  assert.equal(core.batchCopyText(messages, "d"), "new feature backlog batch\n\n1. [Gauntlet] [SelfChat] one again\n2. two\n3. [FootyKit] three more");
   assert.equal(core.lastUsedProject(messages), "FootyKit");
   assert.deepEqual(core.projectChoices([], messages), ["FootyKit", "BetTracker", "BacklogKit", "CalendarKit", "Gauntlet", "StatMuse Builder", "SelfChat", "RotationKit", "other"]);
   assert.deepEqual(core.projectChoices(["Mine"], messages), ["FootyKit", "Mine", "SelfChat", "Gauntlet"]);
@@ -487,7 +487,7 @@ test("SC-32 kind chips: Build → Idea → Question → Build; the copied line h
     { id: "r", text: "more", replyToId: "a", kind: "question", createdAt: at(40) },
     { id: "x", text: "four", kind: "nonsense", createdAt: at(45) }
   ];
-  assert.equal(core.batchCopyText(messages, "d"), "1. [idea] [question] one more\n2. two\n3. [Gauntlet] [question] three\n4. four");
+  assert.equal(core.batchCopyText(messages, "d"), "new feature backlog batch\n\n1. [idea] [question] one more\n2. two\n3. [Gauntlet] [question] three\n4. four");
   assert.deepEqual(core.ITEM_KINDS, ["build", "idea", "question"]);
   assert.equal(core.nextKind(undefined), "idea");
   assert.equal(core.nextKind("idea"), "question");

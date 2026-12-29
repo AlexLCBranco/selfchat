@@ -1752,7 +1752,7 @@ function batchDividerHtml(message, readOnly) {
   return `<article class="message batch-divider${hasSelection() ? " selection-mode" : ""}${selected ? " selected" : ""}${readOnly ? " global-message" : ""}" data-message-id="${id}" aria-selected="${selected}">
     <span class="batch-divider-line" aria-hidden="true"></span>
     <span class="batch-summary">Batch</span><span class="batch-status" hidden>${readOnly ? `<span class="batch-state" hidden></span>` : `<button class="batch-state" type="button" data-batch-state hidden></button>`}<span class="batch-new" hidden></span><span class="batch-receipt" hidden></span></span>
-    ${readOnly ? "" : `<button class="batch-action" type="button" data-batch-copy title="Copy every item of this batch as a numbered list">Copy batch</button><button class="batch-action" type="button" data-batch-receipt title="Paste the receipt Claude chat sent back for this batch">Paste receipt</button><button class="batch-action" type="button" data-batch-pictures title="Save this batch's pictures as img 1, img 2, …" hidden>Save pictures</button><button class="message-menu-trigger" type="button" aria-label="Divider options"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg></button>`}
+    ${readOnly ? "" : `<button class="batch-action" type="button" data-batch-copy title="Copy every item of this batch as a numbered list and save its pictures">Copy batch</button><button class="batch-action" type="button" data-batch-receipt title="Paste the receipt Claude chat sent back for this batch">Paste receipt</button><button class="batch-action" type="button" data-batch-pictures title="Save this batch's pictures as img 1, img 2, …" hidden>Save pictures</button><button class="message-menu-trigger" type="button" aria-label="Divider options"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg></button>`}
     <span class="batch-divider-line" aria-hidden="true"></span>
     <span class="message-meta">${messageMetaHtml(message)}</span>
     <span class="batch-break" aria-hidden="true"></span>
@@ -2405,17 +2405,28 @@ async function sendDivider({ typed = false } = {}) {
   elements.messageInput.focus();
 }
 
+// SC-63: one click copies the list and also saves the batch's pictures (a clipboard cannot hold both).
 async function copyBatch(dividerId, button) {
-  const text = SelfChatAppCore.batchCopyText(messagesFor(), dividerId, messagePlainText);
+  // Read once: the chat may be switched while the pictures are being saved.
+  const messages = [...messagesFor()];
+  const text = SelfChatAppCore.batchCopyText(messages, dividerId, messagePlainText);
   if (!text) return showToast("Nothing in this batch yet");
   if (!await copyFromButton(button, () => navigator.clipboard.writeText(text))) return showToast("Batch could not be copied", 5000);
-  const count = SelfChatAppCore.batchNumbers(messagesFor()).batches.get(dividerId)?.items || 0;
-  const copied = `Batch copied · ${count} item${count === 1 ? "" : "s"}`;
+  const count = SelfChatAppCore.batchNumbers(messages).batches.get(dividerId)?.items || 0;
+  const items = `${count} item${count === 1 ? "" : "s"}`;
+  const pictures = SelfChatAppCore.batchImages(messages, dividerId);
+  if (pictures.length) showToast(`Copied ${items} · saving pictures…`, 60000);
   // SC-34: copying marks the batch sent today; Undo puts back what it said before.
-  const previous = messagesFor().find(message => message.id === dividerId)?.sentAt || null;
+  const previous = messages.find(message => message.id === dividerId)?.sentAt || null;
   const result = await changeBatchSent(dividerId, new Date().toISOString());
-  if (result === "failed") return showToast(`${copied} · not marked sent (needs a connection)`, 5000);
-  showToast(`${copied} · marked sent`, 6000, { label: "Undo", run: () => changeBatchSent(dividerId, previous, "Undo could not be saved (needs a connection)") });
+  const unmarked = result === "failed" ? " · not marked sent (needs a connection)" : "";
+  const undo = unmarked ? null : { label: "Undo", run: () => changeBatchSent(dividerId, previous, "Undo could not be saved (needs a connection)") };
+  if (!pictures.length) return showToast(`Batch copied · ${items}${unmarked || " · marked sent"}`, unmarked ? 5000 : 6000, undo);
+  const saved = await downloadBatchPictures(dividerId, pictures);
+  const all = saved === pictures.length;
+  const savedText = !saved ? "pictures could not be saved"
+    : `saved ${all ? saved : `${saved} of ${pictures.length}`} picture${pictures.length === 1 ? "" : "s"} to Downloads: drag ${saved === 1 ? "it" : "them"} into the chat together`;
+  showToast(`Copied ${items} · ${savedText}${unmarked}`, 8000, undo);
 }
 
 // SC-34: sets or clears the divider's `sentAt` and saves it; an edit, so it needs a connection.
@@ -2446,16 +2457,38 @@ async function markBatchOpen(dividerId) {
   if (result === "saved") showToast("Batch marked open", 6000, { label: "Undo", run: () => changeBatchSent(dividerId, previous, "Undo could not be saved (needs a connection)") });
 }
 
-// Each picture of the batch downloaded as "img N" (its own file type), in order.
-async function saveBatchPictures(dividerId) {
-  const pictures = SelfChatAppCore.batchImages(messagesFor(), dividerId);
-  if (!pictures.length) return showToast("No pictures in this batch");
+// Each picture of the batch downloaded as "img N" (its own file type), in order; returns how many
+// were handed to the browser. A second click while it runs joins the first instead of saving twice.
+const batchPictureSaves = new Map(); // dividerId → the save that is running
+function downloadBatchPictures(dividerId, pictures) {
+  if (!batchPictureSaves.has(dividerId)) {
+    batchPictureSaves.set(dividerId, runPictureDownloads(pictures).finally(() => batchPictureSaves.delete(dividerId)));
+  }
+  return batchPictureSaves.get(dividerId);
+}
+
+// Chrome silently drops every download after the 10th started within a second, so the 11th waits until
+// the one ten before it is old enough (counted across saves, not per batch).
+const DOWNLOADS_AT_ONCE = 10;
+const DOWNLOAD_WINDOW_MS = 1200;
+const downloadStarts = [];
+async function waitForDownloadSlot() {
+  const oldest = downloadStarts.at(-DOWNLOADS_AT_ONCE);
+  const wait = oldest === undefined ? 0 : oldest + DOWNLOAD_WINDOW_MS - performance.now();
+  if (wait > 0) await new Promise(resolve => setTimeout(resolve, wait));
+  downloadStarts.push(performance.now());
+  downloadStarts.splice(0, downloadStarts.length - DOWNLOADS_AT_ONCE);
+}
+
+async function runPictureDownloads(pictures) {
   let saved = 0;
+  if (!("download" in HTMLAnchorElement.prototype)) return saved;
   for (const { image, img } of pictures) {
     try {
       const record = await getImage(image.imageId);
       if (!record?.blob) continue;
       const extension = (String(image.imageName || "").match(/\.([a-z0-9]{1,5})$/i)?.[1] || String(record.blob.type || "image/png").split("/")[1] || "png").toLowerCase();
+      await waitForDownloadSlot();
       const url = URL.createObjectURL(record.blob);
       const link = document.createElement("a");
       link.href = url;
@@ -2467,6 +2500,13 @@ async function saveBatchPictures(dividerId) {
       saved += 1;
     } catch (_) {}
   }
+  return saved;
+}
+
+async function saveBatchPictures(dividerId) {
+  const pictures = SelfChatAppCore.batchImages(messagesFor(), dividerId);
+  if (!pictures.length) return showToast("No pictures in this batch");
+  const saved = await downloadBatchPictures(dividerId, pictures);
   showToast(saved === pictures.length ? `${saved} picture${saved === 1 ? "" : "s"} saved` : `${saved} of ${pictures.length} pictures saved`, saved === pictures.length ? 1800 : 5000);
 }
 

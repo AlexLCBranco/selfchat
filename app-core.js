@@ -444,12 +444,13 @@
     return { numbers, batches };
   }
 
-  // The text pasted into Claude chat: one numbered line per item; a picture's caption is followed
-  // by "(img N)"; joined messages follow on the same line.
+  // The text pasted into Claude chat: the heading (SC-63), an empty line, then one numbered line per
+  // item; a picture's caption is followed by "(img N)"; joined messages follow on the same line.
+  const BATCH_COPY_HEADING = "new feature backlog batch";
   function batchCopyText(messages, dividerId, labelForMessage = messagePlainText) {
     const { numbers, batches } = batchNumbers(messages);
     const batch = batches.get(dividerId);
-    if (!batch) return "";
+    if (!batch?.items) return "";
     const byId = new Map((messages || []).map(message => [message.id, message]));
     const items = new Map();
     batch.itemIds.forEach(id => {
@@ -489,13 +490,14 @@
       if (!kinds.has(item)) kinds.set(item, []);
       if (!kinds.get(item).includes(kind)) kinds.get(item).push(kind);
     });
-    return [...items.entries()].map(([item, entry]) => `${item}. ${[
+    const list = [...items.entries()].map(([item, entry]) => `${item}. ${[
       ...(projects.get(item) || []).map(project => `[${project}]`),
       ...(kinds.get(item) || []).map(kind => `[${kind}]`),
       ...entry.parts.map(part => part.imgs
         ? [part.caption, `(${part.imgs.join(", ")})`].filter(Boolean).join(" ")
         : part.text)
     ].join(" ")}`.trimEnd()).join("\n");
+    return `${BATCH_COPY_HEADING}\n\n${list}`;
   }
 
   // SC-31: one project chip per message. The list of projects is the owner's (editable in

@@ -86,7 +86,9 @@ test("a divider numbers the batch, a reply joins its item, Copy batch gives the 
   assert.equal(await page.isVisible("#messageList .batch-divider >> nth=1 >> [data-batch-pictures]"), false, "no pictures in the second batch");
 
   await page.locator("#messageList .batch-divider").first().locator("[data-batch-copy]").click();
-  assert.equal(await page.evaluate(() => window.__copied.at(-1)), "1. one\n2. two (img 1) follow\n3. three");
+  assert.equal(await page.evaluate(() => window.__copied.at(-1)), "new feature backlog batch\n\n1. one\n2. two (img 1) follow\n3. three");
+
+  await page.waitForFunction(() => /saved 1 picture to Downloads/.test(document.querySelector("#toast")?.textContent || "")); // SC-63
 
   // Save pictures downloads them named by their number.
   const download = page.waitForEvent("download");

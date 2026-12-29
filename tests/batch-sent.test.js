@@ -77,7 +77,7 @@ test("SC-34: Copy batch marks the batch sent with the day; a later item shows \"
   await waitForState(page, sent);
   assert.match(await page.textContent("#toast"), /Batch copied · 3 items · marked sent/);
   assert.equal(await page.locator("#toast button").textContent(), "Undo");
-  assert.equal(await page.evaluate(() => window.__copied.at(-1)), "1. one\n2. two\n3. three");
+  assert.equal(await page.evaluate(() => window.__copied.at(-1)), "new feature backlog batch\n\n1. one\n2. two\n3. three");
   const first = (await storedDivider(server)).sentAt;
   assert.ok(Date.parse(first) > 0, "the send time is stored on the divider");
   assert.equal(await visible(page, ".batch-new"), false, "nothing new yet");
@@ -96,7 +96,7 @@ test("SC-34: Copy batch marks the batch sent with the day; a later item shows \"
   await copyBatch(page);
   await waitForNew(page, "");
   assert.ok(Date.parse((await storedDivider(server)).sentAt) > Date.parse(first));
-  assert.equal(await page.evaluate(() => window.__copied.at(-1)), "1. one\n2. two\n3. three\n4. four");
+  assert.equal(await page.evaluate(() => window.__copied.at(-1)), "new feature backlog batch\n\n1. one\n2. two\n3. three\n4. four");
   assert.deepEqual(errors, []);
 });
 

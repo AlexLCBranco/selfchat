@@ -76,15 +76,15 @@ test("SC-32: one tap moves a kind chip Build → Idea → Question → Build; Co
   assert.equal(await page.$eval(kindChip("one"), chip => getComputedStyle(chip).opacity), "0", "Build is not shown at rest");
   await page.hover(bubble("one"));
   assert.equal(await page.$eval(kindChip("one"), chip => getComputedStyle(chip).opacity), "1", "the empty chip shows on hover");
-  assert.equal(await copyBatch(page), "1. one\n2. two\n3. three", "Build writes nothing");
+  assert.equal(await copyBatch(page), "new feature backlog batch\n\n1. one\n2. two\n3. three", "Build writes nothing");
 
   // Each kind, one tap at a time, and back to Build.
   await tapKind(page, "one", "Idea");
-  assert.equal(await copyBatch(page), "1. [idea] one\n2. two\n3. three");
+  assert.equal(await copyBatch(page), "new feature backlog batch\n\n1. [idea] one\n2. two\n3. three");
   await tapKind(page, "one", "Question");
-  assert.equal(await copyBatch(page), "1. [question] one\n2. two\n3. three");
+  assert.equal(await copyBatch(page), "new feature backlog batch\n\n1. [question] one\n2. two\n3. three");
   await tapKind(page, "one", "Build");
-  assert.equal(await copyBatch(page), "1. one\n2. two\n3. three");
+  assert.equal(await copyBatch(page), "new feature backlog batch\n\n1. one\n2. two\n3. three");
 
   // Next to the project chip, on the same line: the kind comes after the project.
   await tapKind(page, "two", "Idea");
@@ -95,7 +95,7 @@ test("SC-32: one tap moves a kind chip Build → Idea → Question → Build; Co
   await page.waitForSelector(`${projectChip("three")}.set:text-is("Gauntlet")`);
   const [project, kind] = await Promise.all([page.$eval(projectChip("three"), el => el.getBoundingClientRect().toJSON()), page.$eval(kindChip("three"), el => el.getBoundingClientRect().toJSON())]);
   assert.ok(Math.abs(project.top - kind.top) < 2 && kind.left > project.right, "the kind chip sits right after the project chip");
-  assert.equal(await copyBatch(page), "1. one\n2. [idea] two\n3. [Gauntlet] [question] three");
+  assert.equal(await copyBatch(page), "new feature backlog batch\n\n1. one\n2. [idea] two\n3. [Gauntlet] [question] three");
 
   // Stored on the message itself; Build leaves no field.
   const exported = (await request(server, "GET", "/api/export")).json.messages;
@@ -109,7 +109,7 @@ test("SC-32: one tap moves a kind chip Build → Idea → Question → Build; Co
   assert.equal(await page.textContent(kindChip("two")), "Idea");
   assert.equal(await page.isHidden(kindChip("one")), false);
   assert.equal(await page.$eval(kindChip("one"), chip => chip.classList.contains("set")), false);
-  assert.equal(await copyBatch(page), "1. one\n2. [idea] two\n3. [Gauntlet] [question] three");
+  assert.equal(await copyBatch(page), "new feature backlog batch\n\n1. one\n2. [idea] two\n3. [Gauntlet] [question] three");
   assert.deepEqual(errors, []);
 });
 
@@ -132,7 +132,7 @@ test("SC-32: the keyboard moves the kind, quick taps are each saved in turn, a r
   await page.click(kindChip("alpha follow-up"));
   await page.click(kindChip("alpha follow-up"));
   await page.waitForSelector(`${kindChip("alpha follow-up")}.set:text-is("Question")`);
-  assert.equal(await copyBatch(page), "1. [idea] [question] alpha alpha follow-up");
+  assert.equal(await copyBatch(page), "new feature backlog batch\n\n1. [idea] [question] alpha alpha follow-up");
   const exported = (await request(server, "GET", "/api/export")).json.messages;
   assert.equal(exported.find(message => message.text === "alpha follow-up").kind, "question");
 

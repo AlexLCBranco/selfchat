@@ -362,7 +362,7 @@ test("SC-31: a project chip set on the phone is stored on the message, kept offl
     if (Date.now() > deadline) throw new Error("the project was not stored on the message");
     await new Promise(resolve => setTimeout(resolve, 200));
   }
-  assert.equal(await copy(), "1. [Gauntlet] chip item a\n2. chip item b");
+  assert.equal(await copy(), "new feature backlog batch\n\n1. [Gauntlet] chip item a\n2. chip item b");
 
   // Offline and reopened: the chip comes from this device's copy and is still copied.
   await readyForOffline(page);
@@ -371,7 +371,7 @@ test("SC-31: a project chip set on the phone is stored on the message, kept offl
   await page.reload();
   await appReady(page);
   await page.waitForSelector(`${chipOf(a)}.set:text-is("Gauntlet")`);
-  assert.equal(await copy(), "1. [Gauntlet] chip item a\n2. chip item b");
+  assert.equal(await copy(), "new feature backlog batch\n\n1. [Gauntlet] chip item a\n2. chip item b");
   // Offline is send-only: a chip cannot be set until the connection returns, and does not pretend it was.
   await page.tap(chipOf(b));
   await page.tap('#projectPicker [data-project-choice="FootyKit"]');
@@ -416,7 +416,7 @@ test("SC-32: a kind chip tapped on the phone is stored on the message, kept offl
 
   // Build is the start value: the empty chip is there to tap on a touch screen, and copies as nothing.
   assert.equal(await page.$eval(kindOf(a), chip => getComputedStyle(chip).opacity !== "0"), true, "the empty kind chip is visible on a phone");
-  assert.equal(await copy(), "1. kind item a\n2. kind item b\n3. kind item c");
+  assert.equal(await copy(), "new feature backlog batch\n\n1. kind item a\n2. kind item b\n3. kind item c");
   // One tap each: a → Idea; b → Idea → Question (with a project); c Idea → Question → Build.
   await page.tap(kindOf(a));
   await page.waitForSelector(`${kindOf(a)}.set:text-is("Idea")`);
@@ -439,7 +439,7 @@ test("SC-32: a kind chip tapped on the phone is stored on the message, kept offl
     await new Promise(resolve => setTimeout(resolve, 200));
   }
   assert.equal(await storedKind(c), undefined, "Build is stored as no field");
-  assert.equal(await copy(), "1. [idea] kind item a\n2. [Gauntlet] [question] kind item b\n3. kind item c");
+  assert.equal(await copy(), "new feature backlog batch\n\n1. [idea] kind item a\n2. [Gauntlet] [question] kind item b\n3. kind item c");
 
   // Offline and reopened: the kinds come from this device's copy and are still copied.
   await readyForOffline(page);
@@ -449,7 +449,7 @@ test("SC-32: a kind chip tapped on the phone is stored on the message, kept offl
   await appReady(page);
   await page.waitForSelector(`${kindOf(b)}.set:text-is("Question")`);
   assert.equal(await page.textContent(kindOf(a)), "Idea");
-  assert.equal(await copy(), "1. [idea] kind item a\n2. [Gauntlet] [question] kind item b\n3. kind item c");
+  assert.equal(await copy(), "new feature backlog batch\n\n1. [idea] kind item a\n2. [Gauntlet] [question] kind item b\n3. kind item c");
   // Offline is send-only: a kind cannot be set until the connection returns, and does not pretend it was.
   await page.tap(kindOf(c));
   await page.waitForFunction(() => /Kind could not be saved/.test(document.querySelector("#toast")?.textContent || ""));
@@ -546,7 +546,7 @@ test("SC-34: Copy batch on the phone marks the batch sent in the cloud log; offl
 
   await last().locator("[data-batch-copy]").tap();
   await stateIs(`Sent ${day}`);
-  assert.equal(await page.evaluate(() => window.__copied.at(-1)), "1. sent item a\n2. sent item b");
+  assert.equal(await page.evaluate(() => window.__copied.at(-1)), "new feature backlog batch\n\n1. sent item a\n2. sent item b");
   for (const deadline = Date.now() + 10000; ;) {
     if (Date.parse((await stored())?.sentAt) > 0) break;
     if (Date.now() > deadline) throw new Error("the send was not stored on the divider");
@@ -571,7 +571,7 @@ test("SC-34: Copy batch on the phone marks the batch sent in the cloud log; offl
   // Offline: the batch is still copied, but not marked sent, and says so; "Sent" cannot be undone either.
   await last().locator("[data-batch-copy]").tap();
   await page.waitForFunction(() => /not marked sent/.test(document.querySelector("#toast")?.textContent || ""));
-  assert.equal(await page.evaluate(() => window.__copied.at(-1)), "1. sent item a\n2. sent item b\n3. sent item c");
+  assert.equal(await page.evaluate(() => window.__copied.at(-1)), "new feature backlog batch\n\n1. sent item a\n2. sent item b\n3. sent item c");
   assert.equal(await last().locator(".batch-new").textContent(), "1 new since sent");
   await last().locator("button.batch-state").tap();
   await page.waitForFunction(() => /Could not be marked open/.test(document.querySelector("#toast")?.textContent || ""));
@@ -579,6 +579,64 @@ test("SC-34: Copy batch on the phone marks the batch sent in the cloud log; offl
   await context.setOffline(false);
   await context.close();
   assert.equal((await stored()).sentAt, sentAt);
+  assert.deepEqual(errors, []);
+});
+
+test("SC-63: on the phone Copy batch also saves the pictures; offline it saves what this device holds and says the batch was not marked sent", async () => {
+  const context = await browser.newContext({ ...PHONE, acceptDownloads: true });
+  await context.addInitScript(() => {
+    window.__copied = [];
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async text => { window.__copied.push(text); }, readText: async () => "", write: async () => {} } });
+  });
+  const page = await context.newPage();
+  watch(page);
+  const names = [];
+  page.on("download", download => names.push(download.suggestedFilename()));
+  await page.goto(BASE);
+  if (await page.locator("#password").count()) {
+    await page.fill("#password", PASSWORD);
+    await page.press("#password", "Enter");
+  }
+  await appReady(page);
+  await ensureBacklogChat(page);
+  await page.click("#dividerButton");
+  await page.waitForFunction(() => [...document.querySelectorAll("#messageList .batch-divider")].at(-1)?.querySelector(".delivery-status.seen"), null, { timeout: 30000 });
+  await page.setInputFiles("#imageInput", { name: "dot.png", mimeType: "image/png", buffer: PNG });
+  await page.fill("#messageInput", "phone shot");
+  await page.press("#messageInput", "Enter");
+  await page.waitForSelector('#messageList .image-caption:text-is("phone shot")');
+  await page.waitForFunction(() => document.querySelectorAll("#messageList .delivery-status.pending").length === 0, null, { timeout: 30000 });
+  const last = () => page.locator("#messageList .batch-divider").last();
+  const toastIs = text => page.waitForFunction(expected => document.querySelector("#toast span")?.textContent === expected, text);
+  const list = "new feature backlog batch\n\n1. phone shot (img 1)";
+
+  await last().locator("[data-batch-copy]").tap();
+  await toastIs("Copied 1 item · saved 1 picture to Downloads: drag it into the chat together");
+  assert.equal(await page.evaluate(() => window.__copied.at(-1)), list);
+  await page.waitForTimeout(300);
+  assert.deepEqual(names, ["img 1.png"]);
+
+  // Reopened once online, so this device keeps the picture; then offline and reopened: the list and
+  // the picture come from its own copy.
+  await readyForOffline(page);
+  await page.reload();
+  await appReady(page);
+  await until(page, async () => {
+    const message = state.messages.find(item => item.caption === "phone shot");
+    const file = attachmentIndex()[SelfChatAppCore.messageImages(message)[0].imageId];
+    return Boolean((await SelfChatDevice.getFile(file.hash))?.blob);
+  });
+  await until(page, async () => (await SelfChatDevice.loadRecords()).some(record => record.ops.some(op => op.op === "put" && op.value?.caption === "phone shot")));
+  await context.setOffline(true);
+  await page.reload();
+  await appReady(page);
+  await last().locator("[data-batch-copy]").tap();
+  await toastIs("Copied 1 item · saved 1 picture to Downloads: drag it into the chat together · not marked sent (needs a connection)");
+  assert.equal(await page.evaluate(() => window.__copied.at(-1)), list);
+  await page.waitForTimeout(300);
+  assert.deepEqual(names, ["img 1.png", "img 1.png"]);
+  await context.setOffline(false);
+  await context.close();
   assert.deepEqual(errors, []);
 });
 

@@ -59,7 +59,7 @@ test("in a batch each picture of a message has its own img number and Copy batch
   assert.deepEqual(numbers.get("p").imgs, [1, 2, 3]);
   assert.equal(numbers.get("p").item, 2);
   assert.deepEqual(numbers.get("q").imgs, [4]);
-  assert.equal(core.batchCopyText(messages, "d"), "1. first\n2. three shots (img 1, img 2, img 3)\n3. (img 4)");
+  assert.equal(core.batchCopyText(messages, "d"), "new feature backlog batch\n\n1. first\n2. three shots (img 1, img 2, img 3)\n3. (img 4)");
   assert.deepEqual(core.batchImages(messages, "d").map(entry => [entry.image.imageId, entry.img]), [["a", 1], ["b", 2], ["c", 3], ["z", 4]]);
 });
 
@@ -171,7 +171,10 @@ test("a picture message in a batch numbers each picture, copies, replies, goes t
 
   await page.click("#messageList .batch-divider [data-batch-copy]");
   await page.waitForFunction(() => window.__copied.length > 0);
-  assert.equal(await page.evaluate(() => window.__copied.at(-1)), "1. first item\n2. three shots (img 1, img 2, img 3)");
+  assert.equal(await page.evaluate(() => window.__copied.at(-1)), "new feature backlog batch\n\n1. first item\n2. three shots (img 1, img 2, img 3)");
+
+  await page.waitForFunction(() => /saved 3 pictures to Downloads/.test(document.querySelector("#toast")?.textContent || "")); // SC-63
+  await page.waitForTimeout(300);
 
   // Save pictures: img 1, img 2, img 3 in order.
   const names = [];

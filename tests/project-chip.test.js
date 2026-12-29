@@ -94,7 +94,7 @@ test("SC-31: set, change and clear a project chip; Copy batch starts each line w
   await page.waitForSelector("#projectPicker", { state: "hidden" });
   await pick(page, "two", "FootyKit");
   await pick(page, "three", "SelfChat");
-  assert.equal(await copyBatch(page), "1. [Gauntlet] one\n2. [FootyKit] two\n3. [SelfChat] three");
+  assert.equal(await copyBatch(page), "new feature backlog batch\n\n1. [Gauntlet] one\n2. [FootyKit] two\n3. [SelfChat] three");
 
   // Change one, clear another ("No project" shows only when a chip is set).
   await pick(page, "one", "CalendarKit");
@@ -102,7 +102,7 @@ test("SC-31: set, change and clear a project chip; Copy batch starts each line w
   assert.equal(await page.isVisible('#projectPicker [data-project-choice=""]'), true);
   await page.click('#projectPicker [data-project-choice=""]');
   await page.waitForSelector(`${chip("two")}:not(.set)`, { state: "attached" });
-  assert.equal(await copyBatch(page), "1. [CalendarKit] one\n2. two\n3. [SelfChat] three");
+  assert.equal(await copyBatch(page), "new feature backlog batch\n\n1. [CalendarKit] one\n2. two\n3. [SelfChat] three");
 
   // Stored on the message itself.
   const exported = (await request(server, "GET", "/api/export")).json.messages;
@@ -113,7 +113,7 @@ test("SC-31: set, change and clear a project chip; Copy batch starts each line w
   await openNba(page);
   await page.waitForSelector(`${chip("one")}.set:text-is("CalendarKit")`);
   assert.equal(await page.textContent(chip("three")), "SelfChat");
-  assert.equal(await copyBatch(page), "1. [CalendarKit] one\n2. two\n3. [SelfChat] three");
+  assert.equal(await copyBatch(page), "new feature backlog batch\n\n1. [CalendarKit] one\n2. two\n3. [SelfChat] three");
   assert.deepEqual(errors, []);
 });
 
@@ -134,7 +134,7 @@ test("SC-31: the message menu sets a project, a reply's chip joins its item's li
   await page.click('#projectPicker [data-project-choice="BetTracker"]');
   await page.waitForSelector(`${chip("alpha")}.set:text-is("BetTracker")`);
   await pick(page, "alpha follow-up", "RotationKit");
-  assert.equal(await copyBatch(page), "1. [BetTracker] [RotationKit] alpha alpha follow-up");
+  assert.equal(await copyBatch(page), "new feature backlog batch\n\n1. [BetTracker] [RotationKit] alpha alpha follow-up");
 
   // Settings → Backlog projects: the owner's own list; the last used still comes first, and a
   // project already used stays offered.
