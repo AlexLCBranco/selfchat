@@ -27,6 +27,10 @@ Implementation-continuity record. Keep the states **Implemented**, **Tested**, *
 - **Not measured:** CPU of login, reference checks and stage commits on Cloudflare's machines (PBKDF2 at 5,000 iterations ~2 ms on this PC).
 - **Next (SC-22c, owner's go needed):** serve the app from the Worker (gated by the session); teach `store-core.js` the `staged`/`stageCommit` ops; switch the app's client to the cloud API with clock-then-tick and the close-tab warning; PC copy, second backup, migration verified message by message, switch-over with the owner's approval.
 
+## Batch A of 2026-12-28: SC-61, SC-62
+
+- **SC-61 (v3.33.0) implemented:** `openMoveDialog` lists `sortChatsByPinAndActivity` instead of by name; `chatOptionHtml` (also the split view list) puts 📌 before a pinned name, as the share list does. The row says the chat of the message is left out "as today"; before, it was in the list, only not preselected. Now it is left out, except when the selected messages are of several chats (All Messages). The first choice is preselected (the first pinned chat). **Tested:** `tests/move-picker.test.js` (2, both fail on v3.32.0).
+
 ## SC-60 the Ladders chat (2026-12-28, v3.32.0)
 
 - **Implemented:** `app-core.js`: power `ladders` (`bar: "ramble"`, exclusive with `bets`); `normalizeRambleList` keeps `ladders` from bettracker's feed (BT-263), so the cloud server passes them on; `normalizeLadderTie`, `ladderFieldFor`, `ladderPageUrl`; the address `ladder:<id>`. `app.js`: `rambleKindOf(chatId)` says which of the two a chat is; `drawLadderChips`, `retagLadderParts`, menu entries Open ladder and Open board. bettracker's address for one ladder (`/bets/ladders?sel=rollover:<id>`) is written in `LADDERS_PAGE`.

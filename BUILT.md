@@ -4,6 +4,8 @@ Shipped work only, newest first. Planned work is in `FEATURE_BACKLOG.md`, never 
 Entries before 2026-11-24 were backfilled from the old status table in `FEATURE_BACKLOG.md`.
 
 ## 2026-12-28
+- SC-61 — "Move message": pinned chats first (v3.33.0)
+  The "Move to" list shows the chats in the order of your chat list, pinned ones first with a 📌, and leaves out the chat the message is in; the split view and "share to SelfChat" lists show the 📌 too.
 - SC-60 — A Ladders chat: messages tied to a ladder (v3.32.0)
   Make a chat the Ladders chat and your ladders show above the typing box; the one that is on ties every message you send, a message's tag shows all of that ladder's messages, and its menu opens the ladder in bettracker or its board.
 

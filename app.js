@@ -1105,7 +1105,7 @@ function renderSplitConversation() {
   if (!chat) return;
 
   const orderedChats = SelfChatAppCore.sortChatsByPinAndActivity(state.chats, state.messages).filter(item => item.id !== state.activeChatId);
-  elements.splitChatSelect.innerHTML = orderedChats.map(item => `<option value="${escapeHtml(item.id)}">${escapeHtml(item.name)}</option>`).join("");
+  elements.splitChatSelect.innerHTML = orderedChats.map(chatOptionHtml).join("");
   elements.splitChatSelect.value = chat.id;
   setChatAvatarElement(elements.splitChatAvatar, chat);
   setChatAvatarElement(elements.splitEmptyAvatar, chat);
@@ -1182,6 +1182,11 @@ function reorderChatTo(chatId, targetId, placement) {
 
 function moveChatByOffset(chatId, offset) {
   return saveChatOrder(updatedAt => SelfChatAppCore.moveChatByOffset(state.chats, state.messages, chatId, offset, updatedAt));
+}
+
+// SC-61: one chat in a list to pick from. An option holds only text, so the pin mark is a character.
+function chatOptionHtml(chat) {
+  return `<option value="${escapeHtml(chat.id)}">${chat.pinnedAt ? "📌 " : ""}${escapeHtml(chat.name)}</option>`;
 }
 
 function switchChatByOffset(offset) {
@@ -3716,13 +3721,13 @@ function openMoveDialog(messageIds) {
   pendingMoveMessageIds = [...selectedMessageIds];
   const count = selectedMessageIds.size;
   elements.moveTitle.textContent = count === 1 ? "Move message" : `Move ${count} messages`;
-  elements.moveDestination.innerHTML = [...state.chats]
-    .sort((a, b) => (a.id === "unsorted" ? -1 : b.id === "unsorted" ? 1 : a.name.localeCompare(b.name)))
-    .map(chat => `<option value="${escapeHtml(chat.id)}">${escapeHtml(chat.name)}</option>`).join("");
-  const first = state.messages.find(message => selectedMessageIds.has(message.id));
-  const alternative = state.chats.find(chat => chat.id !== first?.chatId);
-  if (alternative) elements.moveDestination.value = alternative.id;
-  elements.confirmMoveButton.disabled = false;
+  // SC-61: the chats in the order of the chat list, without the one the messages are in
+  // (messages of several chats, picked in All Messages, can go to any chat).
+  const fromChatIds = new Set(state.messages.filter(message => selectedMessageIds.has(message.id)).map(message => message.chatId));
+  const destinations = SelfChatAppCore.sortChatsByPinAndActivity(state.chats, state.messages)
+    .filter(chat => fromChatIds.size > 1 || !fromChatIds.has(chat.id));
+  elements.moveDestination.innerHTML = destinations.map(chatOptionHtml).join("") || '<option value="">No other chat</option>';
+  elements.confirmMoveButton.disabled = !destinations.length;
   elements.confirmMoveButton.textContent = "Move";
   elements.moveDialog.showModal();
 }
@@ -6763,7 +6768,7 @@ async function openIncomingShare() {
   const files = incomingShare.files || [];
   $("#shareSummary").textContent = [files.length ? `${files.length} file${files.length === 1 ? "" : "s"}` : "", text ? `“${text.length > 120 ? `${text.slice(0, 120)}…` : text}”` : ""].filter(Boolean).join(" · ") || "Nothing to send";
   const chats = SelfChatAppCore.sortChatsByPinAndActivity(state.chats, state.messages);
-  $("#shareChatList").innerHTML = chats.map(chat => `<button class="share-chat-choice" type="button" data-share-chat-id="${escapeHtml(chat.id)}"><span class="share-chat-emoji" aria-hidden="true">${escapeHtml(chat.emoji || "💬")}</span><span>${escapeHtml(chat.name)}</span></button>`).join("");
+  $("#shareChatList").innerHTML = chats.map(chat => `<button class="share-chat-choice" type="button" data-share-chat-id="${escapeHtml(chat.id)}"><span class="share-chat-emoji" aria-hidden="true">${escapeHtml(chat.emoji || "💬")}</span><span>${chat.pinnedAt ? "📌 " : ""}${escapeHtml(chat.name)}</span></button>`).join("");
   $("#shareDialog").showModal();
 }
 
