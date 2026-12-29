@@ -33,6 +33,8 @@ Implementation-continuity record. Keep the states **Implemented**, **Tested**, *
 
 - **SC-64 (v3.34.1) implemented:** the edit button in `index.html`'s `#messageContextMenu` moved to just before Delete. **Tested:** `tests/menu-order.test.js` (fails on v3.34.0).
 
+- **Checks 2026-12-29 (v3.34.1):** `node --check` list; root `npm test` 248/248; `cloud` 98/98 on the second run (on the first every test passed, but three files failed deleting their own temp folders: Windows EPERM in the `after` hook of `app-cloud`, `phone` and `sc49`). **Pushed and deployed** (Worker version 768cf63f, 100% of traffic). The live site was checked only up to its sign-in: the version text is behind the login.
+
 ## Batch A of 2026-12-28: SC-61, SC-62
 
 - **SC-61 (v3.33.0) implemented:** `openMoveDialog` lists `sortChatsByPinAndActivity` instead of by name; `chatOptionHtml` (also the split view list) puts 📌 before a pinned name, as the share list does. The row says the chat of the message is left out "as today"; before, it was in the list, only not preselected. Now it is left out, except when the selected messages are of several chats (All Messages). The first choice is preselected (the first pinned chat). **Tested:** `tests/move-picker.test.js` (2, both fail on v3.32.0).
