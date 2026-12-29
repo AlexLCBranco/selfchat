@@ -4944,7 +4944,6 @@ function openMessageContextMenu(messageElement, x, y) {
   // SC-38: on a picture with text, Copy copies the text (the picture has its own copy button).
   elements.contextMenu.querySelector('[data-action="copy"]').textContent = selectedMessage?.type === "image" && selectedMessage.caption ? "Copy text" : "Copy";
   elements.contextMenu.querySelector('[data-action="edit"]').hidden = selectedMessage?.type === "sticker";
-  elements.contextMenu.querySelector('[data-action="edit"]').textContent = selectedMessage?.type === "image" || selectedMessage?.type === "file" ? "Edit caption" : "Edit";
   elements.contextMenu.querySelector('[data-action="star"]').textContent = selectedMessage?.starredAt ? "Unstar message" : "Star message";
   elements.contextMenu.querySelector('[data-action="pin"]').textContent = selectedMessage?.pinnedAt ? "Unpin message" : "Pin message";
   elements.contextMenu.querySelector('[data-action="title"]').textContent = selectedMessage?.title ? "Rename message" : "Add message title";

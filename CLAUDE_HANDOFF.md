@@ -31,6 +31,8 @@ Implementation-continuity record. Keep the states **Implemented**, **Tested**, *
 
 - **SC-61 (v3.33.0) implemented:** `openMoveDialog` lists `sortChatsByPinAndActivity` instead of by name; `chatOptionHtml` (also the split view list) puts 📌 before a pinned name, as the share list does. The row says the chat of the message is left out "as today"; before, it was in the list, only not preselected. Now it is left out, except when the selected messages are of several chats (All Messages). The first choice is preselected (the first pinned chat). **Tested:** `tests/move-picker.test.js` (2, both fail on v3.32.0).
 
+- **SC-62 (v3.33.1) implemented:** the menu line is fixed text in `index.html` ("Edit message"); the switch between "Edit caption" and "Edit" in `openMessageContextMenu` is gone. The edit box, its toast and the shortcuts list never said "caption". **Tested:** `tests/caption-copy.test.js` "SC-62" (text, file, picture with and without text; fails on v3.33.0).
+
 ## SC-60 the Ladders chat (2026-12-28, v3.32.0)
 
 - **Implemented:** `app-core.js`: power `ladders` (`bar: "ramble"`, exclusive with `bets`); `normalizeRambleList` keeps `ladders` from bettracker's feed (BT-263), so the cloud server passes them on; `normalizeLadderTie`, `ladderFieldFor`, `ladderPageUrl`; the address `ladder:<id>`. `app.js`: `rambleKindOf(chatId)` says which of the two a chat is; `drawLadderChips`, `retagLadderParts`, menu entries Open ladder and Open board. bettracker's address for one ladder (`/bets/ladders?sel=rollover:<id>`) is written in `LADDERS_PAGE`.

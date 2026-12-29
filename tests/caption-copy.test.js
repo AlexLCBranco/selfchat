@@ -173,3 +173,32 @@ test("SC-38 phone: the message menu of a picture with text says Copy text and co
   assert.deepEqual(await page.evaluate(() => window.__copied), [TEXT]);
   assert.deepEqual(errors, []);
 });
+
+test("SC-62: the menu says \"Edit message\" on a text, a picture (with and without text) and a file, and still edits the text under a picture", async t => {
+  const { page, errors } = await openApp(t);
+  const menuLine = async article => {
+    await article.click({ button: "right", position: { x: 12, y: 12 } });
+    const text = await page.textContent('#messageContextMenu [data-action="edit"]');
+    await page.keyboard.press("Escape");
+    return text;
+  };
+  await sendText(page, "plain text message");
+  assert.equal(await menuLine(page.locator("#messageList .text-message").last()), "Edit message");
+
+  await page.setInputFiles("#imageInput", { name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("notes") });
+  await page.press("#messageInput", "Enter");
+  await page.waitForSelector("#messageList .file-message");
+  assert.equal(await menuLine(page.locator("#messageList .file-message").last()), "Edit message");
+
+  await page.setInputFiles("#imageInput", { name: "bare.png", mimeType: "image/png", buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64") });
+  await page.press("#messageInput", "Enter");
+  await page.waitForSelector("#messageList .image-message .message-media:not([hidden])");
+  assert.equal(await menuLine(picture(page)), "Edit message");
+  await sendTallPicture(page, "under the picture");
+  assert.equal(await menuLine(picture(page)), "Edit message");
+
+  await picture(page).click({ button: "right", position: { x: 12, y: 12 } });
+  await page.click('#messageContextMenu [data-action="edit"]');
+  assert.equal(await page.inputValue(".inline-message-edit textarea"), "under the picture");
+  assert.deepEqual(errors, []);
+});

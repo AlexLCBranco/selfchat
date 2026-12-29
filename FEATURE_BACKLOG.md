@@ -55,7 +55,6 @@ IDs are SC-1, SC-2, ... (never reused or renumbered). Status: Candidate → Appr
 
 | ID | Feature | Notes |
 |---|---|---|
-| SC-62 | "Edit message" in place of "Edit caption" | Owner, 2026-12-28, picture of a message's menu (Reply, Copy text, Copy message link, Star message, Pin message, Add message title, Edit tags, Duplicate message, Edit caption, Add sticker, Set project, Add section above, Select, Move, Delete): "should be edit message instead of edit caption". The menu line reads "Edit message" on every kind of message, with or without a picture; what it opens and does is unchanged. The same word in the window it opens, its toast and the shortcuts list, if they say "caption". Tests: the menu of a picture message and of a text message both say "Edit message". **Batch:** A |
 
 ## Candidate
 
