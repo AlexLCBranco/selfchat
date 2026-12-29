@@ -31,6 +31,8 @@ Implementation-continuity record. Keep the states **Implemented**, **Tested**, *
 
 - **SC-63 (v3.34.0) implemented:** `batchCopyText` writes the heading "new feature backlog batch" and an empty line first. `copyBatch` then also runs `downloadBatchPictures` (shared with "Save pictures"; a second click joins the running save) and its toast counts what was handed to the browser. Found while testing: Chrome silently drops every download after the 10th started within about a second ("Save pictures" had this too), so `waitForDownloadSlot` spaces them. A picture sent in the same session is not in the phone's offline copy until the app has loaded it once; offline the toast then says it could not be saved. **Tested:** `tests/batch-copy-pictures.test.js` (3, all fail on v3.33.1), `cloud/test/phone.test.mjs` "SC-63".
 
+- **SC-64 (v3.34.1) implemented:** the edit button in `index.html`'s `#messageContextMenu` moved to just before Delete. **Tested:** `tests/menu-order.test.js` (fails on v3.34.0).
+
 ## Batch A of 2026-12-28: SC-61, SC-62
 
 - **SC-61 (v3.33.0) implemented:** `openMoveDialog` lists `sortChatsByPinAndActivity` instead of by name; `chatOptionHtml` (also the split view list) puts 📌 before a pinned name, as the share list does. The row says the chat of the message is left out "as today"; before, it was in the list, only not preselected. Now it is left out, except when the selected messages are of several chats (All Messages). The first choice is preselected (the first pinned chat). **Tested:** `tests/move-picker.test.js` (2, both fail on v3.32.0).

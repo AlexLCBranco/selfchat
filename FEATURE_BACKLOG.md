@@ -55,7 +55,6 @@ IDs are SC-1, SC-2, ... (never reused or renumbered). Status: Candidate → Appr
 
 | ID | Feature | Notes |
 |---|---|---|
-| SC-64 | "Edit message" is the second to last item of a message's menu | **In short:** In the menu of a message, "Edit message" moves down to sit right above "Delete", as in WhatsApp. Owner, 2026-12-29 (pictures of WhatsApp's menu, where "Editar" is second to last above "Apagar", and of SelfChat's menu: Reply, Copy text, Copy message link, Star message, Pin message, Add message title, Edit tags, Duplicate message, Edit message, Add sticker, Set project, Add section above, Select, Move, Delete): "make edit message the second to last button just like on whatsapp keep everything else as is placement wise unless u have a suggestion here". Only that item moves: the new order ends "… Duplicate message, Add sticker, Set project, Add section above, Select, Move, Edit message, Delete". Every other item keeps its place, name and what it does, on the PC and on the phone, and in every kind of chat. Claude chat made no other suggestion. Tests: the menu's order; "Edit message" still opens the edit. Estimate: build ~15 min. **Batch:** A |
 
 ## Candidate
 

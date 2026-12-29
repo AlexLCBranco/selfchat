@@ -4,6 +4,8 @@ Shipped work only, newest first. Planned work is in `FEATURE_BACKLOG.md`, never 
 Entries before 2026-11-24 were backfilled from the old status table in `FEATURE_BACKLOG.md`.
 
 ## 2026-12-29
+- SC-64 — "Edit message" is the second to last item of a message's menu (v3.34.1)
+  In a message's menu "Edit message" now sits right above "Delete"; everything else is where it was.
 - SC-63 — Copy batch starts with "new feature backlog batch" and saves the pictures in the same click (v3.34.0)
   One click on "Copy batch" copies the list under that first line and saves the batch's pictures (img 1, img 2, …) to Downloads, all of them also when there are more than ten.
 
