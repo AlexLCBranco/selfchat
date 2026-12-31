@@ -55,6 +55,7 @@ IDs are SC-1, SC-2, ... (never reused or renumbered). Status: Candidate → Appr
 
 | ID | Feature | Notes |
 |---|---|---|
+| SC-65 | Smaller screens and split screen | Approved by the owner 2026-12-31 (Claude chat): "we gotta fix the view of all our websites on smaller screens and split screens", "i started using a smaller monitor and our fucking shit loses a lot of value", "it should go fro all my apps". SelfChat must already adapt to any window size (owner, 2026-12-07): this item checks it and fixes what fails. Size that comes first: his smaller monitor, 1280 x 1024 at 100% scale, a full browser window of about 1280 x 890 (measure it); then 960 and 640 wide (half screens) and his big window (about 1900 x 870). At each: no sideways scroll, no text over other text, every control reachable, in every chat kind (plain, Backlog, Bets, the to-do chat) with the lists and bars they add. Read CalendarKit's `docs/NARROW.md` (written by its CK-201) for the order in which things give way, once it exists. An automated test walks the sizes and fails on overflow or overlap. Must not make the app slower (SC-36). |
 
 ## Candidate
 
