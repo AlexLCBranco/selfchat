@@ -3,6 +3,10 @@
 Shipped work only, newest first. Planned work is in `FEATURE_BACKLOG.md`, never here; unplanned ideas are in `IDEAS.md`.
 Entries before 2026-11-24 were backfilled from the old status table in `FEATURE_BACKLOG.md`.
 
+## 2027-01-01
+- SC-65 — Smaller screens and split screen (v3.35.0)
+  Every kind of chat fits in the small monitor, in half screens and in the big window: long chat names end in "…", the batch buttons stay on one row, and the search bar's × stays beside the words.
+
 ## 2026-12-29
 - SC-64 — "Edit message" is the second to last item of a message's menu (v3.34.1)
   In a message's menu "Edit message" now sits right above "Delete"; everything else is where it was.

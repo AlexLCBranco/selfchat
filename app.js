@@ -3497,7 +3497,12 @@ function clearPendingImages() {
 function updateComposerState() {
   elements.sendButton.disabled = !elements.messageInput.value.trim() && pendingImages.length === 0;
   const tie = rambleFields().ramble;
-  elements.messageInput.placeholder = pendingImages.length ? "Add a caption" : tie ? `About ${SelfChatAppCore.rambleTagText(tie)}` : "Type a message";
+  const placeholder = pendingImages.length ? "Add a caption" : tie ? `About ${SelfChatAppCore.rambleTagText(tie)}` : "Type a message";
+  if (elements.messageInput.placeholder !== placeholder) {
+    elements.messageInput.placeholder = placeholder;
+    // A long one takes two lines in a narrow window; the box follows it both ways (SC-65).
+    resizeComposer();
+  }
 }
 
 // SC-35: text that looks like a password or key asks first. An ordinary message takes no extra
@@ -4989,7 +4994,7 @@ function openMessageContextMenu(messageElement, x, y) {
   elements.contextMenu.querySelector('[data-action="title"]').textContent = selectedMessage?.title ? "Rename message" : "Add message title";
   const selectedActions = selectedActionMessageIds();
   elements.contextMenu.querySelector('[data-action="move"]').textContent = selectedActions.length > 1 ? `Move ${selectedActions.length} messages` : "Move";
-  elements.contextMenu.style.left = `${Math.min(x, window.innerWidth - 160)}px`;
+  elements.contextMenu.style.left = `${Math.max(6, Math.min(x, window.innerWidth - 176))}px`;
   elements.contextMenu.querySelector('[data-action="section"]').hidden = globalViewOpen;
   const divider = selectedMessage?.type === "divider";
   ["reply", "copy", "star", "pin", "title", "tags", "duplicate", "edit", "section"].forEach(name => {

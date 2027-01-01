@@ -85,7 +85,7 @@ svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width:
 .chat-row-avatar img, .chat-avatar img, .empty-avatar img, .result-icon img, .avatar-preview img, .avatar-editor-preview img { width: 100%; height: 100%; object-fit: cover; }
 .chat-row-body { min-width: 0; align-self: stretch; display: grid; align-content: center; border-bottom: 1px solid rgba(134,150,160,.14); }
 .chat-row.active .chat-row-body, .chat-row:hover .chat-row-body { border-color: transparent; }
-.chat-row-line { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.chat-row-line { min-width: 0; display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
 .chat-row-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 16px; font-weight: 500; }
 .chat-row-time { flex: 0 0 auto; color: var(--muted); font-size: 11px; }
 .chat-row-preview { margin-top: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 13px; }
@@ -765,8 +765,10 @@ span.batch-state.sent { color: #7dd3fc; }
 #receiptInput { width: 100%; min-height: 200px; resize: vertical; font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
 .receipt-error { margin: 0 0 12px; color: #ff8a80; font-size: 12px; line-height: 1.5; }
 .receipt-error[hidden] { display: none; }
-@media (max-width: 600px) {
-  /* Phone: the line, summary and tick on one row; the buttons centred under it. */
+/* By the width of the conversation, not of the window: beside the chat list or the split view it is narrow too (SC-65). */
+#messageList { container: messages / inline-size; }
+@container messages (max-width: 599px) {
+  /* The line, summary and tick on one row; the buttons centred under it. */
   .message.batch-divider { flex-wrap: wrap; justify-content: center; row-gap: 6px; gap: 8px; }
   .batch-break { display: block; flex-basis: 100%; height: 0; }
   .message.batch-divider .batch-action, .message.batch-divider .message-menu-trigger { order: 2; }
@@ -807,7 +809,7 @@ span.batch-state.sent { color: #7dd3fc; }
 .ramble-tag-bet b { color: #ffd54f; }
 .ramble-tag-ladder b { color: #b9b4ff; }
 /* SC-60: a ladder's chip: a long name is cut, its rung is always whole. */
-.ramble-chip-group:has(.ladder-name) { max-width: min(340px, 82vw); }
+.ramble-chip-group:has(.ladder-name) { max-width: min(340px, calc(100% - 44px)); }
 :is(.ramble-chip, .retag-chip):has(> .ladder-name) { display: flex; align-items: center; }
 .ladder-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ladder-name + small { flex: 0 0 auto; white-space: nowrap; }
@@ -929,3 +931,21 @@ button.todo-time.due:hover, button.todo-time.due:focus-visible { background: #ff
 @media (pointer: coarse) { button.todo-time { line-height: 27px; } }
 .context-menu [data-todo-choice] { padding-left: 24px; color: #aebac1; }
 #todoTimeInput { color-scheme: dark; }
+
+/* SC-65: smaller screens and split screen. What a wide minimum would push out of a narrow conversation: a code
+   or file bubble also leaves room for its tick box or number and its buttons (min-width wins over max-width). */
+#messageList > .message { --bubble-room: 58px; }
+#messageList > .message:has(> .batch-number:not([hidden])) { --bubble-room: 92px; }
+#messageList > .message:has(> .todo-tick) { --bubble-room: 96px; }
+#messageList > .message:has(> .todo-tick):has(> .batch-number:not([hidden])) { --bubble-room: 128px; }
+#messageList > .message:has(.message-code-block) { min-width: min(538px, var(--bubble-max), calc(100% - var(--bubble-room))); }
+#messageList > .file-message { min-width: min(280px, var(--bubble-max), calc(100% - var(--bubble-room))); }
+/* The search bar on more than one row: its × stays at the end of the first, beside the words. */
+.message-search { container: search / inline-size; }
+@container search (max-width: 820px) {
+  .message-search > svg { order: -3; }
+  .message-search > input[type="search"] { order: -2; flex-basis: calc(100% - 67px); }
+  .message-search > #closeMessageSearch { order: -1; }
+}
+/* One line at any width; the whole list is in Settings. */
+.keyboard-hint { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
