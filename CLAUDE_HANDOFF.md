@@ -34,6 +34,7 @@ Implementation-continuity record. Keep the states **Implemented**, **Tested**, *
 - **Tested:** `tests/screen-sizes.test.js` (15) with the checker `tests/fit.js`: 13 sizes from 360 to 1900, in the plain, Backlog, Bets, Ladders and To-do chats, All Messages, split view, every dialog and menu. A new chat kind, bar or dialog goes on its list (dialogs are found by themselves). `SELFCHAT_SHOTS=<folder>` saves a picture of every state. Fails on v3.34.1. It does not look at the image viewer (`tests/layout.test.js` does).
 - **Speed (SC-36):** 3,000 made-up messages at 1280 x 889, v3.34.1 and v3.35.0: opening a chat 16 and 16 ms, a resize 0.6 and 0.6 ms, All Messages 509–512 and 503–504 ms.
 - **Trap:** the container is `.conversation`, not `#messageList`. A container inside the scroller turns off the browser's scroll anchoring, and the view jumps when older messages load (`tests/long-chat.test.js` caught it).
+- **Checks 2027-01-01 (v3.35.0):** `node --check` list; root `npm test` 263/263 (the first run failed 1, the trap above, fixed before the push); `cloud` 98/98. **Pushed and deployed** (Worker version 19d5d02d, 100% of traffic). The live site was checked only up to its sign-in: the version text is behind the login.
 
 ## Batch A of 2026-12-29: SC-63, SC-64
 
