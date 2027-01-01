@@ -766,8 +766,9 @@ span.batch-state.sent { color: #7dd3fc; }
 .receipt-error { margin: 0 0 12px; color: #ff8a80; font-size: 12px; line-height: 1.5; }
 .receipt-error[hidden] { display: none; }
 /* By the width of the conversation, not of the window: beside the chat list or the split view it is narrow too (SC-65). */
-#messageList { container: messages / inline-size; }
-@container messages (max-width: 599px) {
+/* Never on the list itself: inside a container the browser stops holding the view still while older messages load. */
+.conversation { container: conversation / inline-size; }
+@container conversation (max-width: 639px) {
   /* The line, summary and tick on one row; the buttons centred under it. */
   .message.batch-divider { flex-wrap: wrap; justify-content: center; row-gap: 6px; gap: 8px; }
   .batch-break { display: block; flex-basis: 100%; height: 0; }
