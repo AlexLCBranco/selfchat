@@ -2415,18 +2415,101 @@ async function copyBatch(dividerId, button) {
   const count = SelfChatAppCore.batchNumbers(messages).batches.get(dividerId)?.items || 0;
   const items = `${count} item${count === 1 ? "" : "s"}`;
   const pictures = SelfChatAppCore.batchImages(messages, dividerId);
+  // Started before the Sent mark is saved: Chrome lets a page ask for folder access only right after the click.
+  const saving = saveCopiedBatch(dividerId, text, pictures);
   if (pictures.length) showToast(`Copied ${items} · saving pictures…`, 60000);
   // SC-34: copying marks the batch sent today; Undo puts back what it said before.
   const previous = messages.find(message => message.id === dividerId)?.sentAt || null;
   const result = await changeBatchSent(dividerId, new Date().toISOString());
   const unmarked = result === "failed" ? " · not marked sent (needs a connection)" : "";
   const undo = unmarked ? null : { label: "Undo", run: () => changeBatchSent(dividerId, previous, "Undo could not be saved (needs a connection)") };
-  if (!pictures.length) return showToast(`Batch copied · ${items}${unmarked || " · marked sent"}`, unmarked ? 5000 : 6000, undo);
-  const saved = await downloadBatchPictures(dividerId, pictures);
-  const all = saved === pictures.length;
-  const savedText = !saved ? "pictures could not be saved"
-    : `saved ${all ? saved : `${saved} of ${pictures.length}`} picture${pictures.length === 1 ? "" : "s"} to Downloads: drag ${saved === 1 ? "it" : "them"} into the chat together`;
-  showToast(`Copied ${items} · ${savedText}${unmarked}`, 8000, undo);
+  const { saved, folder, problem } = await saving;
+  const note = problem ? ` · ${problem}` : "";
+  if (!pictures.length) {
+    const place = folder ? ` · saved in ${folder}` : "";
+    return showToast(`Batch copied · ${items}${place}${note}${unmarked || " · marked sent"}`, unmarked ? 5000 : place || note ? 8000 : 6000, undo);
+  }
+  const amount = `${saved === pictures.length ? saved : `${saved} of ${pictures.length}`} picture${pictures.length === 1 ? "" : "s"}`;
+  const savedText = folder ? `saved ${saved ? amount : "the text, but no pictures,"} in ${folder}`
+    : !saved ? "pictures could not be saved"
+      : `saved ${amount} to Downloads: drag ${saved === 1 ? "it" : "them"} into the chat together`;
+  showToast(`Copied ${items} · ${savedText}${note}${unmarked}`, 8000, undo);
+}
+
+// SC-66: a copied batch goes into a folder of its own inside the batches folder the owner picked.
+// Without one (never picked, no access, gone), its pictures are downloaded as before. Never throws.
+const copiedBatchSaves = new Map(); // dividerId → the save that is running; a second click joins it
+function saveCopiedBatch(dividerId, text, pictures) {
+  if (!copiedBatchSaves.has(dividerId)) {
+    copiedBatchSaves.set(dividerId, runCopiedBatchSave(dividerId, text, pictures).finally(() => copiedBatchSaves.delete(dividerId)));
+  }
+  return copiedBatchSaves.get(dividerId);
+}
+
+async function runCopiedBatchSave(dividerId, text, pictures) {
+  let problem = "";
+  const parent = await SelfChatDevice.getBatchFolder();
+  if (parent) {
+    try {
+      if (await batchFolderAllowed(parent)) return { ...await writeBatchFolder(parent, text, pictures), problem };
+      problem = "batches folder not used: Chrome has no access to it";
+    } catch (error) {
+      problem = error?.name === "NotFoundError" ? "batches folder not found: choose it again in Settings" : "batches folder could not be written";
+    }
+  }
+  return { saved: pictures.length ? await downloadBatchPictures(dividerId, pictures) : 0, folder: "", problem };
+}
+
+async function batchFolderAllowed(folder) {
+  const access = { mode: "readwrite" };
+  return await folder.queryPermission(access) === "granted" || await folder.requestPermission(access) === "granted";
+}
+
+// One at a time, so two batches copied in the same minute never choose the same new folder.
+let batchFolderQueue = Promise.resolve();
+function writeBatchFolder(parent, text, pictures) {
+  const work = batchFolderQueue.then(() => runBatchFolderWrite(parent, text, pictures));
+  batchFolderQueue = work.catch(() => {});
+  return work;
+}
+
+async function runBatchFolderWrite(parent, text, pictures) {
+  const now = new Date();
+  let attempt = 1;
+  while (await folderHas(parent, SelfChatAppCore.batchFolderName(now, attempt))) attempt += 1;
+  const name = SelfChatAppCore.batchFolderName(now, attempt);
+  const folder = await parent.getDirectoryHandle(name, { create: true });
+  let saved = 0;
+  for (const { image, img } of pictures) {
+    const record = await getImage(image.imageId).catch(() => null);
+    if (!record?.blob) continue;
+    await writeFolderFile(folder, SelfChatAppCore.batchPictureFileName(img, image.imageName, record.blob.type), record.blob);
+    saved += 1;
+  }
+  await writeFolderFile(folder, "batch.txt", text);
+  return { saved, folder: `${parent.name}\\${name}` };
+}
+
+async function folderHas(parent, name) {
+  try {
+    await parent.getDirectoryHandle(name);
+    return true;
+  } catch (error) {
+    if (error?.name === "NotFoundError") return false;
+    if (error?.name === "TypeMismatchError") return true; // a file has that name
+    throw error;
+  }
+}
+
+async function writeFolderFile(folder, name, content) {
+  const writer = await (await folder.getFileHandle(name, { create: true })).createWritable();
+  try {
+    await writer.write(content);
+    await writer.close();
+  } catch (error) {
+    await writer.abort().catch(() => {});
+    throw error;
+  }
 }
 
 // SC-34: sets or clears the divider's `sentAt` and saves it; an edit, so it needs a connection.
@@ -2487,12 +2570,11 @@ async function runPictureDownloads(pictures) {
     try {
       const record = await getImage(image.imageId);
       if (!record?.blob) continue;
-      const extension = (String(image.imageName || "").match(/\.([a-z0-9]{1,5})$/i)?.[1] || String(record.blob.type || "image/png").split("/")[1] || "png").toLowerCase();
       await waitForDownloadSlot();
       const url = URL.createObjectURL(record.blob);
       const link = document.createElement("a");
       link.href = url;
-      link.download = `img ${img}.${extension}`;
+      link.download = SelfChatAppCore.batchPictureFileName(img, image.imageName, record.blob.type);
       document.body.append(link);
       link.click();
       link.remove();
@@ -5348,6 +5430,37 @@ $("#projectsButton").addEventListener("click", () => {
   openProjectsDialog();
 });
 $("#cancelProjectsButton").addEventListener("click", () => $("#projectsDialog").close());
+// SC-66: where Copy batch writes; only where the browser can give a page access to a folder.
+const batchFolderDialog = $("#batchFolderDialog");
+async function showBatchFolder() {
+  const folder = await SelfChatDevice.getBatchFolder();
+  $("#batchFolderName").textContent = folder ? folder.name : "None: pictures go to Downloads";
+  $("#forgetBatchFolderButton").hidden = !folder;
+}
+$("#batchFolderButton").hidden = typeof window.showDirectoryPicker !== "function";
+$("#batchFolderButton").addEventListener("click", async () => {
+  await showBatchFolder();
+  elements.settingsDialog.close();
+  batchFolderDialog.showModal();
+});
+$("#closeBatchFolderButton").addEventListener("click", () => batchFolderDialog.close());
+$("#forgetBatchFolderButton").addEventListener("click", async () => {
+  await SelfChatDevice.setBatchFolder(null);
+  batchFolderDialog.close();
+  showToast("Copy batch saves pictures to Downloads again", 4000);
+});
+$("#chooseBatchFolderButton").addEventListener("click", async () => {
+  let folder;
+  try {
+    folder = await window.showDirectoryPicker({ id: "selfchat-batches", mode: "readwrite", startIn: "documents" });
+  } catch (error) {
+    if (error?.name !== "AbortError") showToast("The folder could not be opened", 5000);
+    return; // closed without choosing: the folder chosen before stays
+  }
+  const kept = await SelfChatDevice.setBatchFolder(folder);
+  batchFolderDialog.close();
+  showToast(kept ? `Copy batch now saves in ${folder.name}` : `Copy batch saves in ${folder.name} until this page is closed`, 4000);
+});
 $("#cancelReceiptButton").addEventListener("click", () => $("#receiptDialog").close());
 $("#receiptForm").addEventListener("submit", event => {
   event.preventDefault();

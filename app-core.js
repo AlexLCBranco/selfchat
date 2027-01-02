@@ -500,6 +500,20 @@
     return `${BATCH_COPY_HEADING}\n\n${list}`;
   }
 
+  // SC-66: a copied batch's own folder, "2027-01-01 1719" (local time); "(2)", "(3)"… when that
+  // minute already has one. `attempt` counts from 1.
+  function batchFolderName(date, attempt = 1) {
+    const two = value => String(value).padStart(2, "0");
+    const name = `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())} ${two(date.getHours())}${two(date.getMinutes())}`;
+    return attempt > 1 ? `${name} (${attempt})` : name;
+  }
+
+  // "img 3.png": the number in the copied list, with the picture's own file type.
+  function batchPictureFileName(img, imageName, type) {
+    const extension = String(imageName || "").match(/\.([a-z0-9]{1,5})$/i)?.[1] || String(type || "image/png").split("/")[1] || "png";
+    return `img ${img}.${extension.toLowerCase()}`;
+  }
+
   // SC-31: one project chip per message. The list of projects is the owner's (editable in
   // Settings); the project last set on any message is offered first, then the list, then any
   // other project already used in these messages (so a project added on another device shows).
@@ -1483,5 +1497,5 @@
     return result;
   }
 
-  return { readTodoTime, todoReminders, todoDueAt, isTodoDue, todoTickFields, todoSnoozeFields, todoRepeatFields, isTodo, isTodoDone, isTodoOpen, todoLayout, applyFields, withoutFields, CHAT_POWERS, chatPower, chatWithMostDividers, powerChatId, setChatPower, CHAT_DAY_START_HOUR, chatDayOf, chatDayDate, RAMBLE_DAY_START_HOUR, rambleDayOf, normalizeRambleList, normalizeRamble, normalizeLadderTie, ladderFieldFor, ladderRungText, isLadderOver, ladderPageUrl, rambleFieldFor, rambleTagText, parseRambleAddress, rambleBetGames, rambleViewMatcher, rambleViewTitle, setMessageRamble, findSecrets, needsSecretWarning, draftsWithoutSecrets, SECRET_WARNING, isBatchDivider, looksLikeDashDivider, isDashDividerText, batchNumbers, batchCopyText, batchImages, DEFAULT_PROJECTS, normalizeProjectName, parseProjectList, lastUsedProject, projectChoices, setMessageProject, ITEM_KINDS, normalizeKind, nextKind, setMessageKind, parseReceipt, normalizeReceiptOutcome, receiptTags, applyReceipt, batchReceiptStatus, receiptStatusText, batchSentStatus, sentDayText, setBatchSent, createTextSendController, sortChatsByPinAndActivity, groupGlobalMessages, reorderChat, moveChatByOffset, setChatPinned, setMessageFlag, messageMatchesFilters, normalizeMessageTags, setChatNote, resolveSplitChatId, duplicateMessage, parseFencedCode, moveMessages, moveMessagesToTrash, undoMessagesToTrash, messagePlainText, copySelectedText, chatSections, normalizeSectionName, addSection, renameSection, removeSection, sectionTimeBefore, buildTimeline, messagesBelowSection, sectionCopyText, resolveReply, createAttachmentBatch, messageImages, fitTextAtWord };
+  return { readTodoTime, todoReminders, todoDueAt, isTodoDue, todoTickFields, todoSnoozeFields, todoRepeatFields, isTodo, isTodoDone, isTodoOpen, todoLayout, applyFields, withoutFields, CHAT_POWERS, chatPower, chatWithMostDividers, powerChatId, setChatPower, CHAT_DAY_START_HOUR, chatDayOf, chatDayDate, RAMBLE_DAY_START_HOUR, rambleDayOf, normalizeRambleList, normalizeRamble, normalizeLadderTie, ladderFieldFor, ladderRungText, isLadderOver, ladderPageUrl, rambleFieldFor, rambleTagText, parseRambleAddress, rambleBetGames, rambleViewMatcher, rambleViewTitle, setMessageRamble, findSecrets, needsSecretWarning, draftsWithoutSecrets, SECRET_WARNING, isBatchDivider, looksLikeDashDivider, isDashDividerText, batchNumbers, batchCopyText, batchFolderName, batchPictureFileName, batchImages, DEFAULT_PROJECTS, normalizeProjectName, parseProjectList, lastUsedProject, projectChoices, setMessageProject, ITEM_KINDS, normalizeKind, nextKind, setMessageKind, parseReceipt, normalizeReceiptOutcome, receiptTags, applyReceipt, batchReceiptStatus, receiptStatusText, batchSentStatus, sentDayText, setBatchSent, createTextSendController, sortChatsByPinAndActivity, groupGlobalMessages, reorderChat, moveChatByOffset, setChatPinned, setMessageFlag, messageMatchesFilters, normalizeMessageTags, setChatNote, resolveSplitChatId, duplicateMessage, parseFencedCode, moveMessages, moveMessagesToTrash, undoMessagesToTrash, messagePlainText, copySelectedText, chatSections, normalizeSectionName, addSection, renameSection, removeSection, sectionTimeBefore, buildTimeline, messagesBelowSection, sectionCopyText, resolveReply, createAttachmentBatch, messageImages, fitTextAtWord };
 });

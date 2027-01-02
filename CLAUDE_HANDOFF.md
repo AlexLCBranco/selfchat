@@ -27,6 +27,13 @@ Implementation-continuity record. Keep the states **Implemented**, **Tested**, *
 - **Not measured:** CPU of login, reference checks and stage commits on Cloudflare's machines (PBKDF2 at 5,000 iterations ~2 ms on this PC).
 - **Next (SC-22c, owner's go needed):** serve the app from the Worker (gated by the session); teach `store-core.js` the `staged`/`stageCommit` ops; switch the app's client to the cloud API with clock-then-tick and the close-tab warning; PC copy, second backup, migration verified message by message, switch-over with the owner's approval.
 
+## SC-66 batches folder (2027-01-01, v3.36.0)
+
+- **Implemented:** `app.js` `saveCopiedBatch` (folder, or `downloadBatchPictures` as the fallback), dialog `#batchFolderDialog`; `app-core.js` `batchFolderName`, `batchPictureFileName`; `device-store.js` `getBatchFolder`/`setBatchFolder` (own database `selfchat-batch-folder-v1`, not cleared by signing out).
+- **Chrome's permission:** per Chrome's documentation (122 and later) a stored folder is asked about again on a later visit with "Allow this time", "Allow on every visit", "Don't allow"; after "Allow on every visit" it does not ask again, and an installed app is not asked. The question must come right after the click, so the save starts before the Sent mark is stored. Not tried with the real prompt: test tools cannot answer it.
+- **Tested:** `tests/batch-folder.test.js` (6) on a real folder handle from the browser's private file system; picker and permission answers are stubbed. Speed: 20 pictures of about 1 MB written in 0.3 s, longest frame 48 ms.
+- **Owner's step:** Settings → Batches folder → Choose folder, once.
+
 ## SC-65 smaller screens and split screen (2027-01-01, v3.35.0)
 
 - **Found and fixed (`styles.css` "SC-65", `app.js`):** a long chat name pushed the chat list sideways and hid the time and pin, at every size (`.chat-row-line` had no `min-width: 0`); the copy button of a code message was outside the window in the to-do chat at 640 (a bubble's `min-width` wins over its `max-width`, so it now leaves the same room); the batch line broke in the middle of its buttons and the search bar's × went to a row of its own wherever the conversation is narrow in a wide window (both are now container queries: the conversation's width decides, not the window's); a message's menu could stick out 10px at the right edge; the typing box stayed two lines tall after a chat whose hint took two; a ladder's chip was wider than its row on the phone; the shortcuts line under the typing box stays on one line.

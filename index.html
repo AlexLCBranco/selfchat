@@ -47,7 +47,7 @@
       </div>
       <div class="sidebar-foot">
         <span class="local-status"><span class="status-dot" aria-hidden="true"></span>Saved on this PC</span>
-        <span class="app-version" title="SelfChat version">v3.35.0</span>
+        <span class="app-version" title="SelfChat version">v3.36.0</span>
       </div>
     </aside>
 
@@ -382,6 +382,16 @@
     </form>
   </dialog>
 
+  <dialog id="batchFolderDialog">
+    <div class="dialog-card compact">
+      <div class="dialog-label">BACKLOG</div>
+      <h2>Batches folder</h2>
+      <p class="dialog-copy">Now: <strong id="batchFolderName" style="overflow-wrap: anywhere"></strong></p>
+      <p class="dialog-copy">"Copy batch" makes a new folder in here for each batch, with its pictures and the copied text (batch.txt). Make a folder of its own for this, for example "SelfChat batches" inside Documents. If Chrome asks for access again later, choose "Allow on every visit". The choice is kept on this device.</p>
+      <div class="dialog-actions"><button class="button secondary" id="forgetBatchFolderButton" type="button" hidden>Stop using it</button><button class="button secondary" id="closeBatchFolderButton" type="button">Cancel</button><button class="button primary" id="chooseBatchFolderButton" type="button">Choose folder</button></div>
+    </div>
+  </dialog>
+
   <dialog id="receiptDialog">
     <form class="dialog-card compact" id="receiptForm">
       <div class="dialog-label">BATCH RECEIPT</div>
@@ -430,6 +440,7 @@
       <button class="option-row" id="openTrashButton" type="button"><span>Trash</span><b id="trashCount">0</b></button>
       <button class="option-row" id="shortcutsButton" type="button"><span>Keyboard shortcuts</span><b>?</b></button>
       <button class="option-row" id="projectsButton" type="button"><span>Backlog projects</span><b>→</b></button>
+      <button class="option-row" id="batchFolderButton" type="button"><span>Batches folder</span><b>→</b></button>
       <button class="option-row" id="phoneRemindersButton" type="button" aria-pressed="false" hidden><span>Ring for to-dos on this device</span><b>Off</b></button>
       <button class="option-row" id="signOutButton" type="button" hidden><span>Sign out of this device</span><b>→</b></button>
       <div class="install-section">
@@ -618,8 +629,8 @@
   <script src="storage-core.js?v=12"></script>
   <script src="store-core.js?v=3"></script>
   <script src="cloud-client.js?v=2"></script>
-  <script src="device-store.js?v=1"></script>
-  <script src="app-core.js?v=34"></script>
-  <script src="app.js?v=90"></script>
+  <script src="device-store.js?v=2"></script>
+  <script src="app-core.js?v=35"></script>
+  <script src="app.js?v=91"></script>
 </body>
 </html>

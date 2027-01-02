@@ -179,6 +179,47 @@
   const shareDelete = id => remove("shares", id);
   const clearShares = () => clear("shares");
 
+  // ---- The batches folder (SC-66) --------------------------------------------------------------
+
+  // The folder the owner picked for copied batches (a FileSystemDirectoryHandle). It has a small
+  // database of its own: a new store in the one above would need a version change, which waits for
+  // every open tab and the service worker, and the send queue must never wait for that.
+  const FOLDER_DB_NAME = "selfchat-batch-folder-v1";
+  let folderInMemory = null;
+
+  function folderDb() {
+    return new Promise((resolve, reject) => {
+      const request = indexedDB.open(FOLDER_DB_NAME, 1);
+      request.onupgradeneeded = () => request.result.createObjectStore("folder");
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+  }
+  async function withFolderStore(mode, work) {
+    const db = await folderDb();
+    try {
+      return await new Promise((resolve, reject) => {
+        const tx = db.transaction("folder", mode);
+        const request = work(tx.objectStore("folder"));
+        tx.oncomplete = () => resolve(request.result);
+        tx.onabort = () => reject(tx.error);
+      });
+    } finally { db.close(); }
+  }
+  async function getBatchFolder() {
+    if (folderInMemory) return folderInMemory;
+    try { folderInMemory = await withFolderStore("readonly", store => store.get("batches")) || null; } catch (_) {}
+    return folderInMemory;
+  }
+  // null forgets it. Returns false when this browser could only keep it until the page closes.
+  async function setBatchFolder(handle) {
+    folderInMemory = handle || null;
+    try {
+      await withFolderStore("readwrite", store => handle ? store.put(handle, "batches") : store.delete("batches"));
+      return true;
+    } catch (_) { return false; }
+  }
+
   // The text a share becomes in the composer: the text, then the link if the text lacks it.
   function shareText({ title = "", text = "", url = "" } = {}) {
     const body = String(text || "").trim() || String(title || "").trim();
@@ -192,6 +233,7 @@
     getFile, putFile, clearFiles,
     outboxAll, outboxPut, outboxDelete, shouldWait, flushOutbox,
     sharePut, shareGet, shareDelete, clearShares, shareText,
+    getBatchFolder, setBatchFolder,
     _memory: memory
   };
 });

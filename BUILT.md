@@ -4,6 +4,8 @@ Shipped work only, newest first. Planned work is in `FEATURE_BACKLOG.md`, never 
 Entries before 2026-11-24 were backfilled from the old status table in `FEATURE_BACKLOG.md`.
 
 ## 2027-01-01
+- SC-66 — Copy batch saves its pictures in a batches folder (v3.36.0)
+  Pick a folder once in Settings → Batches folder; each Copy batch then makes a new folder in it, named by day and time, with the pictures and batch.txt, and the message at the bottom names it.
 - SC-65 — Smaller screens and split screen (v3.35.0)
   Every kind of chat fits in the small monitor, in half screens and in the big window: long chat names end in "…", the batch buttons stay on one row, and the search bar's × stays beside the words.
 
