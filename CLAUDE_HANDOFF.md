@@ -32,6 +32,7 @@ Implementation-continuity record. Keep the states **Implemented**, **Tested**, *
 - **Implemented:** `app.js` `saveCopiedBatch` (folder, or `downloadBatchPictures` as the fallback), dialog `#batchFolderDialog`; `app-core.js` `batchFolderName`, `batchPictureFileName`; `device-store.js` `getBatchFolder`/`setBatchFolder` (own database `selfchat-batch-folder-v1`, not cleared by signing out).
 - **Chrome's permission:** per Chrome's documentation (122 and later) a stored folder is asked about again on a later visit with "Allow this time", "Allow on every visit", "Don't allow"; after "Allow on every visit" it does not ask again, and an installed app is not asked. The question must come right after the click, so the save starts before the Sent mark is stored. Not tried with the real prompt: test tools cannot answer it.
 - **Tested:** `tests/batch-folder.test.js` (6) on a real folder handle from the browser's private file system; picker and permission answers are stubbed. Speed: 20 pictures of about 1 MB written in 0.3 s, longest frame 48 ms.
+- **Checks 2027-01-01 (v3.36.0):** `node --check` list; root `npm test` 269/269; `cloud` 98/98 on the second run (on the first every test passed, but `sc49` failed deleting its own temp folder: Windows EPERM, as on 2026-12-29).
 - **Owner's step:** Settings → Batches folder → Choose folder, once.
 
 ## SC-65 smaller screens and split screen (2027-01-01, v3.35.0)
